@@ -2,51 +2,117 @@ import {loadCountryCatalog} from './country-loader.js';
 await loadCountryCatalog();
 import {regions,countries,countryInfo,countryLabel,normalizeCountry,supplierRegion} from './supplier-geography.js';
 import {addPagerAfter} from './pagination.js';
-import {login,logout,currentUser,listSuppliers,saveSupplier,syncAuthShell} from './cloud.js';
-import {categories,validateSupplier,filterSuppliers,sortSuppliers} from './suppliers.js';
+import {login,logout,currentUser,supplierPage,supplierSummary,saveSupplier,syncAuthShell} from './cloud.js';
+import {categories,validateSupplier,statuses} from './suppliers.js';
 const $ = id => document.getElementById(id);
 let suppliers = [], editingId = null,page=1,activeCategory='';
+let summary=[],total=0,requestId=0,summaryId=0,hasPage=false,hasSummary=false,searchTimer;
 function option(value,label=value) {const o=document.createElement('option');o.value=value;o.textContent=label;return o;}
 for(const region of regions) { $('region-filter').append(option(region)); $('supplier-form').elements.namedItem('region').append(option(region)); }
 for(const [country,label] of countries) $('supplier-countries').append(option(country,label));
 function updateCountryFilter() {
  const previous=$('country-filter').value, region=$('region-filter').value;
- const values=[...new Set(suppliers.filter(s=>!region||supplierRegion(s)===region).map(s=>normalizeCountry(s.country)).filter(Boolean))].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),'zh-CN'));
+ const values=[...new Set(summary.filter(s=>!region||supplierRegion(s)===region).map(s=>normalizeCountry(s.country)).filter(Boolean))].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),'zh-CN'));
  $('country-filter').replaceChildren(option('','全部国家'),...values.map(value=>option(value,countryLabel(value))));
  $('country-filter').value=values.includes(previous)?previous:'';
 }
-const pager=addPagerAfter($('empty'),'supplier',(value)=>{page=value;render();});
+const pager=addPagerAfter($('empty'),'supplier',(value)=>{page=value;loadPage();});
 function categoryButton(label,value,count) {
  const button=document.createElement('button');button.type='button';button.className='category-filter';button.dataset.category=value;
  button.setAttribute('aria-pressed',String(activeCategory===value));button.textContent=`${label} ${count}`;
- button.addEventListener('click',()=>{activeCategory=value;page=1;render();});return button;
+ button.addEventListener('click',()=>{activeCategory=value;page=1;loadPage();});return button;
 }
 function renderCategoryFilters() {
- const counts=new Map(categories.map(category=>[category,suppliers.filter(s=>s.category===category).length]));
- $('category-filters').replaceChildren(categoryButton('全部','',suppliers.length),...categories.filter(category=>counts.get(category)>0).map(category=>categoryButton(category,category,counts.get(category))));
+ const counts=new Map(categories.map(category=>[category,summary.filter(s=>s.category===category).length]));
+ $('category-filters').replaceChildren(categoryButton('全部','',summary.length),...categories.filter(category=>counts.get(category)>0).map(category=>categoryButton(category,category,counts.get(category))));
 }
-async function loadCloud() {
- $('add').disabled=true;
- try { suppliers=await listSuppliers(); updateCountryFilter(); render(); $('notice').textContent='云端数据已同步。'; $('add').disabled=false; }
- catch(error) {suppliers=[];render();$('notice').textContent=error.message;}
+function literal(value){return '"'+value.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}
+function buildQuery(){
+ const sort=$('sort-filter').value,order={name:'company_name.asc',country:'country.asc,city.asc',category:'supplier_type.asc,company_name.asc'}[sort]||'created_at.desc';
+ const params=new URLSearchParams({select:'*',order:order+',id.asc',limit:String(pager.size),offset:String((page-1)*pager.size)});
+ const conditions=[],region=$('region-filter').value,country=$('country-filter').value,q=$('search').value.trim();
+ if(activeCategory==='其他')conditions.push('or(supplier_type.eq.其他,supplier_type.is.null,supplier_type.eq."")');
+ else if(activeCategory)params.set('supplier_type','eq.'+activeCategory);
+ const status=$('filter').value;
+ if(status===statuses[0])conditions.push('or(status.eq.pending,status.is.null)');
+ if(status===statuses[1])params.set('status','eq.active');
+ if(status===statuses[2])params.set('status','in.(inactive,blacklisted)');
+ function geography(predicate){
+  const pairs=new Map();
+  for(const row of summary.filter(predicate)){
+   const raw=row.country,area=row.region;
+   if(!pairs.has(raw))pairs.set(raw,new Set());
+   pairs.get(raw).add(area);
+  }
+  const clauses=[];
+  for(const [raw,areas] of pairs){
+   const match=raw?'country.eq.'+literal(raw):'or(country.is.null,country.eq."")';
+   if(countryInfo(raw)?.[2]||!region&&!q){clauses.push(match);continue;}
+   const alternatives=[...areas].map(v=>v?'region.eq.'+literal(v):'or(region.is.null,region.eq."")');
+   clauses.push('and('+match+',or('+alternatives.join(',')+'))');
+  }
+  return clauses;
+ }
+ if(region||country){
+  const places=geography(s=>(!region||supplierRegion(s)===region)&&(!country||normalizeCountry(s.country)===country));
+  if(!places.length)return null;
+  conditions.push('or('+places.join(',')+')');
+ }
+ if(q){
+  const pattern=literal('%'+q.replace(/[\\%_]/g,'\\$&')+'%');
+  const fields=['company_name','contact_name','main_routes','supplier_type','phone','email','city'];
+  const clauses=fields.map(f=>f+'.ilike.'+pattern);
+  clauses.push(...geography(s=>[countryLabel(s.country),supplierRegion(s)].some(v=>v&&v.toLowerCase().includes(q.toLowerCase()))));
+  conditions.push('or('+clauses.join(',')+')');
+ }
+ if(conditions.length)params.set('and','('+conditions.join(',')+')');
+ return params;
+}
+async function loadPage(){
+ const id=++requestId,user=currentUser()?.id;
+ if(!user)return;
+ try{
+  const params=buildQuery(),result=params?await supplierPage(params):{rows:[],total:0};
+  if(id!==requestId||currentUser()?.id!==user)return;
+  const last=Math.max(1,Math.ceil(result.total/pager.size));
+  if(page>last){page=last;return loadPage();}
+  suppliers=result.rows;total=result.total;hasPage=true;
+  render();$('add').disabled=false;$('notice').textContent='供应商列表已更新。';
+ }catch(error){
+  if(id!==requestId||currentUser()?.id!==user)return;
+  $('notice').textContent=(hasPage?'刷新失败，保留上次列表。':'读取失败。')+error.message+' 请点击刷新重试。';
+  $('empty').hidden=true;
+ }
+}
+async function loadCloud(){
+ const id=++summaryId,user=currentUser()?.id;
+ const firstPage=loadPage();
+ try{
+  const data=await supplierSummary();
+  if(id!==summaryId||currentUser()?.id!==user)return;
+  summary=data;hasSummary=true;updateCountryFilter();render();
+  if($('region-filter').value||$('country-filter').value||$('search').value.trim())await loadPage();
+ }catch(error){
+  await firstPage;
+  if(id===summaryId&&currentUser()?.id===user)$('notice').textContent+=' 分类统计更新失败，可点击刷新重试。';
+ }
 }
 function authUI() {syncAuthShell();}
 $('login-form').addEventListener('submit',async event=>{event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;try {await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await loadCloud();}catch(error){$('login-error').textContent=error.message;}finally{button.disabled=false;}});
-$('logout').addEventListener('click',async()=>{try{await logout();}catch{}suppliers=[];render();authUI();});
+$('logout').addEventListener('click',async()=>{++requestId;++summaryId;clearTimeout(searchTimer);try{await logout();}catch{}suppliers=[];summary=[];total=0;hasPage=false;hasSummary=false;render();authUI();});
 $('refresh').addEventListener('click',loadCloud);
 function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
 function render() {
-  $('total').textContent = suppliers.length;
-  $('active').textContent = suppliers.filter(s => s.status === '合作中').length;
-  $('pending').textContent = suppliers.filter(s => s.status === '待评估').length;
-  const visible = sortSuppliers(filterSuppliers(suppliers, $('search').value, $('filter').value,{category:activeCategory,region:$('region-filter').value,country:$('country-filter').value}),$('sort-filter').value);
-  renderCategoryFilters();
-  $('count').textContent = `显示 ${visible.length} / ${suppliers.length} 家`;
+  $('total').textContent=hasSummary?summary.length:'—';
+  $('active').textContent=hasSummary?summary.filter(s=>s.status==='合作中').length:'—';
+  $('pending').textContent=hasSummary?summary.filter(s=>s.status==='待评估').length:'—';
+  if(hasSummary)renderCategoryFilters();else $('category-filters').replaceChildren();
+  $('count').textContent=hasPage?'匹配 '+total+' 家':'';
   const filters=[activeCategory,$('region-filter').value,$('country-filter').selectedOptions[0]?.textContent,$('filter').value,$('search').value&&`搜索“${$('search').value}”`].filter(value=>value&&!String(value).startsWith('全部'));
   $('filter-summary').textContent=filters.length?filters.join(' · '):'全部供应商';
   $('rows').replaceChildren();
-  const paging=pager.update(visible.length,page);page=paging.page;
-  for (const s of visible.slice(paging.start,paging.end)) {
+  pager.update(total,page);
+  for (const s of suppliers) {
     const tr = document.createElement('tr');
     const name = cell(s.name), route = document.createElement('small'); route.textContent = s.routes||'暂无服务线路'; name.append(route);
     const contact=cell(s.contact||'—'), phone=cell(s.phone||'—'), email=cell(s.email||'—');
@@ -58,8 +124,8 @@ function render() {
     const location=cell(countryLabel(s.country)||'未填写'),city=document.createElement('small');city.textContent=s.city||'城市未填写';location.append(city);
     tr.append(name,category,cell(supplierRegion(s)||'未分类'),location,contact,phone,email,status,action); $('rows').append(tr);
   }
-  $('empty').hidden = visible.length > 0;
-  $('empty').textContent = suppliers.length ? '没有匹配的供应商，请调整搜索条件。' : '暂无供应商，点击“新增供应商”开始录入。';
+  $('empty').hidden = !hasPage || suppliers.length > 0;
+  $('empty').textContent = summary.length || !hasSummary ? '没有匹配的供应商，请调整搜索条件。' : '暂无供应商，点击“新增供应商”开始录入。';
 }
 function openEditor(s) {
   editingId = s?.id ?? null; $('supplier-form').reset(); $('form-error').textContent = '';
@@ -70,17 +136,16 @@ function openEditor(s) {
 }
 $('add').addEventListener('click', () => openEditor());
 for(const id of ['close','cancel']) $(id).addEventListener('click', () => $('editor').close());
-$('region-filter').addEventListener('change',()=>{page=1;updateCountryFilter();render();});
-$('clear-supplier-filters').addEventListener('click',()=>{for(const id of ['search','filter','region-filter','country-filter'])$(id).value='';$('sort-filter').value='newest';activeCategory='';page=1;updateCountryFilter();render();});
+$('region-filter').addEventListener('change',()=>{page=1;updateCountryFilter();loadPage();});
+$('clear-supplier-filters').addEventListener('click',()=>{for(const id of ['search','filter','region-filter','country-filter'])$(id).value='';$('sort-filter').value='newest';activeCategory='';page=1;updateCountryFilter();loadPage();});
 $('supplier-form').elements.namedItem('country').addEventListener('change',event=>{const info=countryInfo(event.target.value);$('supplier-form').elements.namedItem('region').value=info?.[2]||'';});
-for(const id of ['search','filter','country-filter','sort-filter'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=1;render();});
+for(const id of ['search','filter','country-filter','sort-filter'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=1;if(id==='search'){clearTimeout(searchTimer);searchTimer=setTimeout(loadPage,250);}else loadPage();});
 $('supplier-form').addEventListener('submit', async event => {
  event.preventDefault();const button=event.currentTarget.querySelector('[type=submit]');button.disabled=true;
  try {
   const data=validateSupplier(Object.fromEntries(new FormData(event.currentTarget)));
-  const saved=await saveSupplier(data,editingId);
-  suppliers=editingId?suppliers.map(s=>s.id===editingId?saved:s):[saved,...suppliers];
-  updateCountryFilter();render();$('editor').close();$('notice').textContent='供应商已保存到云端。';
+  await saveSupplier(data,editingId);
+  $('editor').close();await loadCloud();
  } catch(error) {$('form-error').textContent=error.message;} finally {button.disabled=false;}
 });
 render();authUI();if(currentUser())loadCloud();

@@ -3,11 +3,16 @@ const key = 'sb_publishable_nB2eShVqNNkND-zOSHYSnQ_Pf2xtBgp';
 let session;
 try { session = JSON.parse(sessionStorage.getItem('supplier-auth') || 'null'); } catch { session = null; }
 function remember(value) { session = value; if(value) sessionStorage.setItem('supplier-auth',JSON.stringify(value)); else sessionStorage.removeItem('supplier-auth'); if(typeof document!=='undefined')syncAuthShell(); }
-async function request(path, options = {}, token) {
+async function request(path, options = {}, token, withCount=false) {
  const response = await fetch(url + path, {...options, headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} : {}),...options.headers}});
  const data = await response.json().catch(()=>null);
  if(response.status===401&&session&&!path.startsWith('/auth/v1/token')){remember(null);if(typeof location!=='undefined')location.replace('/login.html');}
  if(!response.ok) throw new Error(data?.msg || data?.message || data?.error_description || '数据库请求失败，请检查网络和登录状态。');
+ if(withCount){
+  const total=response.headers.get('content-range')?.split('/').pop();
+  if(!/^\d+$/.test(total||''))throw Error('未取得供应商数量，请刷新重试。');
+  return {rows:data.map(fromRow),total:Number(total)};
+ }
  return data;
 }
 export async function login(email,password) {
@@ -61,6 +66,17 @@ export async function logout() {
 const statuses = {active:'合作中',pending:'待评估',inactive:'暂停合作',blacklisted:'暂停合作'};
 export function fromRow(r) {return {id:r.id,name:r.company_name,country:r.country||'',region:r.region||'',city:r.city||'',contact:r.contact_name||'',category:r.supplier_type||'其他',phone:r.phone||'',email:r.email||'',routes:r.main_routes||'',notes:r.notes||'',status:statuses[r.status]||'待评估',createdAt:r.created_at,updatedAt:r.updated_at};}
 export function toRow(s) {return {company_name:s.name,country:s.country,region:s.region,city:s.city,contact_name:s.contact,supplier_type:s.category,phone:s.phone,email:s.email,main_routes:s.routes,notes:s.notes,status:{'合作中':'active','待评估':'pending','暂停合作':'inactive'}[s.status],updated_at:new Date().toISOString()};}
+export async function supplierPage(params){
+ return request('/rest/v1/suppliers?'+params,{headers:{Prefer:'count=exact'}},await token(),true);
+}
+export async function supplierSummary(){
+ const result=[];
+ for(let offset=0;;offset+=500){
+  const rows=await cloudRequest('suppliers?select=country,region,status,supplier_type&order=id&limit=500&offset='+offset);
+  result.push(...rows.map(fromRow));
+  if(rows.length<500)return result;
+ }
+}
 export async function listSuppliers() {
  const result=[]; const access=await token();
  for(let offset=0;;offset+=500) {const rows=await request(`/rest/v1/suppliers?select=*&order=created_at.desc,id.asc&limit=500&offset=${offset}`,{},access);result.push(...rows.map(fromRow)); if(rows.length<500)break;}
