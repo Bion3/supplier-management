@@ -15,3 +15,19 @@ export const regions=[
  {id:'westasia',zh:'西亚 / 中东',en:'West Asia / Middle East',bounds:[25,64,44,12]},
  {id:'southasia',zh:'南亚',en:'South Asia',bounds:[59,91,38,5]}
 ];
+
+const regionMembers={
+europe:'mala warsaw hamburg duisburg paris milan budapest brest minsk prague rotterdam munich verona liege katowice vienna belgrade london gdansk constanta',
+russia:'moscow stpetersburg zabaikalsk chita irkutsk novosibirsk yekaterinburg naushki ulanude astrakhan makhachkala vladivostok khabarovsk',
+china:'xian zhengzhou wuhan yiwu shenzhen alashankou khorgos suzhou nanjing chengdu manzhouli erlian xuzhou shijiazhuang jinan shenyang changchun harbin kashgar shanghai ningbo kunming nanning',
+central:'almaty tashkent aktau dostyk altynkol ashgabat mary atyrau beineu bereket turkmenbashi bukhara sarakhs termez kyrgyz andijan kuryk astana bishkek dushanbe samarkand',
+southeast:'vientiane luangprabang bangkok laemchabang hanoi haiphong hochiminh phnompenh sihanoukville yangon kualalumpur portklang singapore jakarta surabaya manila',
+westasia:'baku tehran istanbul incheh astara rasht anzali abbas tbilisi kars poti jebel riyadh jordan haifa faw baghdad mosul alat',
+southasia:'mumbai torghundi mazar kharlachi karachi islamabad gwadar herat'
+};
+export function nodeInRegion(node,region){
+ if(region==='all')return true;
+ if(regionMembers[region])return regionMembers[region].split(' ').includes(node.id);
+ const b=regions.find(r=>r.id===region)?.bounds;
+ return !!b&&node.lon>=b[0]&&node.lon<=b[1]&&node.lat<=b[2]&&node.lat>=b[3];
+}

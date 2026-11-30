@@ -1,6 +1,5 @@
 import {stationNamesEn,mapTerms,corridorEnglish,normalizeSearch} from './logistics-map-locale.js';
-import {regionalHubs,regions} from './logistics-regions.js';
-import {setLanguage} from './ui-language.js';
+import {regionalHubs,regions,nodeInRegion} from './logistics-regions.js';
 import {hubs,routes} from './logistics-base-network.js';
 import {extraHubs,corridors,corridorNodeIds} from './logistics-corridors.js';
 const $=id=>document.getElementById(id),svg=$('corridor-map'),NS='http://www.w3.org/2000/svg';
@@ -25,8 +24,9 @@ function draw(){
  for(const c of corridors){const active=selected==='all'||selected===String(c.id);for(const s of c.segments){const line=el('path',{d:path(s.nodes.map(id=>[nodes[id].lon,nodes[id].lat])),class:'route',stroke:c.color,'stroke-width':active?3:1.5,opacity:active?.9:.12,'stroke-dasharray':s.kind==='sea'?'2 6':s.kind==='planned'?'9 6':'none'},lines);const t=el('title',{},line);t.textContent=cName(c)+' · '+cStatus(c);line.addEventListener('click',()=>select(c.id));if(active)s.nodes.forEach(id=>visible.add(id));}}
  if($('base-network').checked&&selected==='all')hubs.forEach(h=>visible.add(h.id));
  regionalHubs.forEach(h=>visible.add(h.id));
- renderStations([...visible]);
- $('node-count').textContent=language==='en'?`${visible.size} nodes · Click a node for related corridors`:`当前 ${visible.size} 个点位 · 点击圆点查看关联通道`;
+ const filtered=[...visible].filter(id=>nodeInRegion(nodes[id],$('map-region').value||'all'));
+ renderStations(filtered);
+ $('node-count').textContent=language==='en'?`${filtered.length} nodes · Click a node for related corridors`:`当前 ${filtered.length} 个点位 · 点击圆点查看关联通道`;
 }
 let visibleStationIds=[];
 function renderStations(ids=visibleStationIds){
@@ -34,18 +34,22 @@ function renderStations(ids=visibleStationIds){
  const rect=svg.getBoundingClientRect(),scale=Math.max(view[2]/Math.max(1,rect.width),view[3]/Math.max(1,rect.height));
  const font=11*scale,boxes=[];
  for(const id of ids){const h=nodes[id],[x,y]=project([h.lon,h.lat]);
+ if(x<view[0]||x>view[0]+view[2]||y<view[1]||y>view[1]+view[3])continue;
  const dot=el('circle',{cx:x,cy:y,r:3*scale,class:'station',tabindex:0,role:'button','aria-label':stationName(h)},markers);
  const title=el('title',{},dot);title.textContent=stationName(h);
+ let tooltip;const reveal=()=>{tooltip?.remove();tooltip=el('text',{x:x+7*scale,y:y-8*scale,class:'station-label station-hover'},markers);tooltip.style.fontSize=font+'px';tooltip.textContent=stationName(h);};const hide=()=>tooltip?.remove();dot.addEventListener('pointerenter',reveal);dot.addEventListener('pointerleave',hide);dot.addEventListener('focus',reveal);dot.addEventListener('blur',hide);
  const activate=()=>showStation(id);dot.addEventListener('click',activate);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}});
  if(x<view[0]||x>view[0]+view[2]||y<view[1]||y>view[1]+view[3])continue;
  const width=[...stationName(h)].reduce((sum,ch)=>sum+(/[\u2e80-\uffff]/.test(ch)?font:font*.6),0),height=font*1.2;
  let box;
- // Keep every name; move nearby labels away from each other and connect them to the exact point.
- for(let ring=0;ring<16&&!box;ring++)for(const [dx,dy] of [[7, -7-ring*15],[7,12+ring*15],[-7-width/scale,-7-ring*15],[-7-width/scale,12+ring*15]]){
- const candidate={x:Math.max(view[0]+3*scale,Math.min(x+dx*scale,view[0]+view[2]-width-3*scale)),y:Math.max(view[1]+height,Math.min(y+dy*scale,view[1]+view[3]-3*scale)),w:width,h:height};
- if(!boxes.some(b=>candidate.x<b.x+b.w+3*scale&&candidate.x+candidate.w+3*scale>b.x&&candidate.y-height<b.y+3*scale&&candidate.y+3*scale>b.y-b.h)){box=candidate;break;}}
- box??={x:x+7*scale,y:y-7*scale,w:width,h:height};boxes.push(box);
- el('path',{d:`M${x},${y} L${Math.max(box.x,Math.min(x,box.x+box.w))},${box.y-font*.4}`,stroke:'#7b929a','stroke-width':.6,fill:'none','vector-effect':'non-scaling-stroke','pointer-events':'none'},markers);
+ // Only place names immediately next to their point. Never draw label leader lines.
+ for(const [dx,dy] of [[7,-7],[7,15],[-7-width/scale,-7],[-7-width/scale,15]]){
+ const candidate={x:x+dx*scale,y:y+dy*scale,w:width,h:height};
+ if(candidate.x<view[0]||candidate.x+width>view[0]+view[2]||candidate.y-height<view[1]||candidate.y>view[1]+view[3])continue;
+ if(!boxes.some(b=>candidate.x<b.x+b.w+3*scale&&candidate.x+width+3*scale>b.x&&candidate.y-height<b.y+3*scale&&candidate.y+3*scale>b.y-b.h)){box=candidate;break;}
+ }
+ if(!box)continue;
+ boxes.push(box);
  const label=el('text',{x:box.x,y:box.y,class:'station-label'},markers);label.style.fontSize=font+'px';label.style.strokeWidth=2.5*scale+'px';label.textContent=stationName(h);
  }
 }
@@ -57,17 +61,16 @@ $('corridor-filter').replaceChildren();const all=document.createElement('option'
 for(const c of corridors){const o=document.createElement('option');o.value=c.id;o.textContent=c.id+'. '+cName(c);$('corridor-filter').append(o);const b=document.createElement('button');b.className='corridor-card';b.dataset.id=c.id;b.style.setProperty('--route-color',c.color);b.setAttribute('aria-pressed','false');const strong=document.createElement('strong');strong.textContent=c.id+'  '+cName(c);const en=document.createElement('small');en.textContent=c.en;const status=document.createElement('small');status.textContent=cStatus(c);b.append(strong,en,status);b.onclick=()=>select(c.id);$('corridor-cards').append(b);}
 }
 $('corridor-filter').onchange=e=>select(e.target.value);$('base-network').onchange=draw;
-function regionView(id){const region=regions.find(r=>r.id===id);const [w,e,n,s]=region.bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);$('map-region').value=id;setView([x,y,right-x,bottom-y]);}
+function regionView(id){const region=regions.find(r=>r.id===id);const [w,e,n,s]=region.bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);$('map-region').value=id;setView([x,y,right-x,bottom-y]);draw();$('station-search').dispatchEvent(new Event('input'));}
 $('map-region').onchange=e=>regionView(e.target.value);$('full-view').onclick=()=>regionView('all');$('caspian-view').onclick=()=>regionView('caspian');
 function zoom(f){const w=Math.max(160,Math.min(1400,view[2]*f)),h=w*view[3]/view[2];setView([view[0]+(view[2]-w)/2,view[1]+(view[3]-h)/2,w,h]);}
 $('zoom-in').onclick=()=>zoom(.8);$('zoom-out').onclick=()=>zoom(1.25);svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9);},{passive:false});
 let drag;svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,v:[...view]};if(!e.target.classList.contains('route')&&!e.target.classList.contains('station'))svg.setPointerCapture(e.pointerId);});svg.addEventListener('pointermove',e=>{if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const r=svg.getBoundingClientRect(),scale=Math.max(view[2]/r.width,view[3]/r.height);setView([drag.v[0]-(e.clientX-drag.x)*scale,drag.v[1]-(e.clientY-drag.y)*scale,view[2],view[3]]);});svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);svg.addEventListener('pointerleave',()=>drag=null);
-$('station-search').oninput=e=>{const q=normalizeSearch(e.target.value.trim()),results=$('station-results');results.replaceChildren();if(!q)return;const matches=Object.values(nodes).filter(h=>normalizeSearch(h.label+' '+h.id+' '+(h.en||stationNamesEn[h.id]||'')).includes(q)).slice(0,10);if(!matches.length)results.textContent=tr('未找到匹配站点');for(const h of matches){const b=document.createElement('button');b.className='secondary';b.textContent=stationName(h);b.onclick=()=>{const [x,y]=project([h.lon,h.lat]);setView([x-160,y-110,320,220]);const circle=el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#d62b42','stroke-width':2},markers);const title=el('title',{},circle);title.textContent=stationName(h);showStation(h.id);};results.append(b);}};
+$('station-search').oninput=e=>{const q=normalizeSearch(e.target.value.trim()),results=$('station-results');results.replaceChildren();if(q)results.closest('details').open=true;const matches=Object.values(nodes).filter(h=>nodeInRegion(h,$('map-region').value||'all')).filter(h=>normalizeSearch(h.label+' '+h.id+' '+(h.en||stationNamesEn[h.id]||'')).includes(q));if(!matches.length)results.textContent=tr('未找到匹配站点');for(const h of matches){const b=document.createElement('button');b.className='secondary';b.textContent=stationName(h);b.onclick=()=>{const [x,y]=project([h.lon,h.lat]);setView([x-160,y-110,320,220]);const circle=el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#d62b42','stroke-width':2},markers);const title=el('title',{},circle);title.textContent=stationName(h);showStation(h.id);};results.append(b);}};
 function refreshLanguage(){
  const focus=focusedStation;
  document.querySelectorAll('[data-map-text]').forEach(el=>el.textContent=tr(el.dataset.mapText));
- $('map-language').value=language;
- const region=$('map-region').value||'caspian';$('map-region').replaceChildren();for(const r of regions){const o=document.createElement('option');o.value=r.id;o.textContent=language==='en'?r.en:r.zh;$('map-region').append(o);}$('map-region').value=region;
+ const region=$('map-region').value||'all';$('map-region').replaceChildren();for(const r of regions){const o=document.createElement('option');o.value=r.id;o.textContent=language==='en'?r.en:r.zh;$('map-region').append(o);}$('map-region').value=region;
  $('station-search').placeholder=language==='en'?'Baku, Hamburg, Kashgar…':'巴库、汉堡、喀什…';
  svg.setAttribute('aria-label',language==='en'?'Interactive Eurasian logistics map':'欧亚物流通道交互地图');
  $('zoom-in').setAttribute('aria-label',language==='en'?'Zoom in':'放大地图');$('zoom-out').setAttribute('aria-label',language==='en'?'Zoom out':'缩小地图');
@@ -75,7 +78,6 @@ function refreshLanguage(){
  renderCards();select(selected);if(focus)showStation(focus);$('station-search').dispatchEvent(new Event('input'));renderMapStatus();
 }
 function renderMapStatus(){ $('map-status').textContent=tr(mapState==='loading'?'正在加载地理底图…':mapState==='ready'?'城市级通道示意 · 可通过通道卡片查看完整节点列表':'底图加载失败，线路与节点仍可查看，请刷新重试。')+' '+tr('区域点位仅供定位，未标注连线不代表已开通运输服务。'); }
-$('map-language').onchange=e=>setLanguage(e.target.value);
 window.addEventListener('ui-language-change',e=>{language=e.detail==='en'?'en':'zh-CN';refreshLanguage();});
 window.addEventListener('storage',e=>{if(e.key==='eurasiago-ui-language'){language=e.newValue==='en'?'en':'zh-CN';refreshLanguage();}});
 refreshLanguage();

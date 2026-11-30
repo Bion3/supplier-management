@@ -40,6 +40,7 @@ export function applyLanguage(){
   for(const attribute of ['placeholder','aria-label','title'])if(element.hasAttribute(attribute))replace(element,attribute,element.getAttribute(attribute),value=>element.setAttribute(attribute,value));
  }
  replace(document,'title',document.title,value=>{document.title=value;});
+ for(const button of document.querySelectorAll('[data-language-button]'))button.setAttribute('aria-pressed',String(button.dataset.languageButton===language));
  for(const select of document.querySelectorAll('[data-language-switch]'))select.value=language;
  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','title']});
 }
@@ -52,12 +53,12 @@ export function setLanguage(value){
 }
 window.addEventListener('storage',event=>{if(event.key===storageKey){language=event.newValue==='en'?'en':'zh-CN';applyLanguage();}});
 export function installLanguage(){
- if(!document.querySelector('[data-language-switch]')&&window.parent===window){
- const label=document.createElement('label');label.className='language-control';label.dataset.noTranslate='';label.textContent='语言 / Language';
- const select=document.createElement('select');select.dataset.languageSwitch='';select.setAttribute('aria-label','语言 / Language');
- select.innerHTML='<option value="zh-CN">简体中文</option><option value="en">English</option>';
- select.addEventListener('change',()=>setLanguage(select.value));label.append(select);
- (document.querySelector('.system-nav')||document.querySelector('header')||document.body).append(label);
+ if(!document.querySelector('.language-compact,[data-language-switch]')&&window.parent===window){
+ const control=document.createElement('div');control.className='language-control language-compact';control.dataset.noTranslate='';control.setAttribute('role','group');control.setAttribute('aria-label','语言 / Language');
+ for(const [value,text] of [['zh-CN','中'],['en','EN']]){
+ const button=document.createElement('button');button.type='button';button.dataset.languageButton=value;button.textContent=text;button.setAttribute('aria-label',value==='en'?'Switch to English':'切换为中文');button.addEventListener('click',()=>setLanguage(value));control.append(button);
+ }
+ (document.querySelector('.workspace-toolbar')||document.body).append(control);
  }
  applyLanguage();
 }
