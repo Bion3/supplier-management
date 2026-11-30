@@ -1,2 +1,587 @@
-export const extraHubs = [{"id": "astrakhan", "label": "阿斯特拉罕", "lon": 48.04, "lat": 46.35}, {"id": "atyrau", "label": "阿特劳", "lon": 51.92, "lat": 47.1}, {"id": "beineu", "label": "别伊涅乌", "lon": 55.2, "lat": 45.32}, {"id": "bereket", "label": "别列克特", "lon": 55.51, "lat": 39.24}, {"id": "incheh", "label": "因切布伦", "lon": 54.46, "lat": 37.23}, {"id": "makhachkala", "label": "马哈奇卡拉", "lon": 47.5, "lat": 42.98}, {"id": "astara", "label": "阿斯塔拉", "lon": 48.87, "lat": 38.43}, {"id": "rasht", "label": "拉什特", "lon": 49.58, "lat": 37.28}, {"id": "anzali", "label": "安扎利", "lon": 49.46, "lat": 37.47}, {"id": "abbas", "label": "阿巴斯港", "lon": 56.27, "lat": 27.18}, {"id": "mumbai", "label": "孟买", "lon": 72.88, "lat": 19.08}, {"id": "tbilisi", "label": "第比利斯", "lon": 44.8, "lat": 41.72}, {"id": "kars", "label": "卡尔斯", "lon": 43.1, "lat": 40.6}, {"id": "poti", "label": "波季港", "lon": 41.67, "lat": 42.15}, {"id": "constanta", "label": "康斯坦察／欧洲", "lon": 28.65, "lat": 44.18}, {"id": "turkmenbashi", "label": "土库曼巴希", "lon": 52.96, "lat": 40.02}, {"id": "bukhara", "label": "布哈拉", "lon": 64.42, "lat": 39.77}, {"id": "sarakhs", "label": "萨拉赫斯", "lon": 61.16, "lat": 36.54}, {"id": "torghundi", "label": "托尔洪迪", "lon": 62.28, "lat": 35.25}, {"id": "termez", "label": "铁尔梅兹", "lon": 67.28, "lat": 37.22}, {"id": "mazar", "label": "马扎里沙里夫", "lon": 67.11, "lat": 36.71}, {"id": "kharlachi", "label": "哈尔拉奇", "lon": 69.91, "lat": 33.8}, {"id": "karachi", "label": "卡拉奇港", "lon": 67.01, "lat": 24.86}, {"id": "kashgar", "label": "喀什", "lon": 75.99, "lat": 39.47}, {"id": "islamabad", "label": "伊斯兰堡", "lon": 73.05, "lat": 33.69}, {"id": "gwadar", "label": "瓜达尔港", "lon": 62.32, "lat": 25.13}, {"id": "jebel", "label": "杰贝阿里港", "lon": 55.06, "lat": 24.99}, {"id": "riyadh", "label": "利雅得", "lon": 46.68, "lat": 24.71}, {"id": "jordan", "label": "约旦", "lon": 35.93, "lat": 31.95}, {"id": "haifa", "label": "海法港", "lon": 34.99, "lat": 32.79}, {"id": "faw", "label": "法奥港", "lon": 48.47, "lat": 29.98}, {"id": "baghdad", "label": "巴格达", "lon": 44.37, "lat": 33.32}, {"id": "mosul", "label": "摩苏尔", "lon": 43.13, "lat": 36.34}, {"id": "kyrgyz", "label": "吉尔吉斯斯坦", "lon": 73, "lat": 40.8}, {"id": "andijan", "label": "安集延", "lon": 72.34, "lat": 40.78}];
-export const corridors = [{"id": 1, "name": "中欧班列中间走廊", "en": "TITR", "color": "#246b9c", "status": "已有多式联运", "note": "中国—哈萨克斯坦—里海—阿塞拜疆—格鲁吉亚—欧洲；经土耳其或黑海港口。", "segments": [{"nodes": ["xian", "khorgos", "almaty", "aktau"], "kind": "land"}, {"nodes": ["aktau", "baku"], "kind": "sea"}, {"nodes": ["baku", "tbilisi", "kars", "istanbul"], "kind": "land"}, {"nodes": ["tbilisi", "poti"], "kind": "land"}, {"nodes": ["poti", "constanta"], "kind": "sea"}]}, {"id": 2, "name": "国际南北运输走廊", "en": "INSTC", "color": "#b6385b", "status": "已有运输／铁路缺口", "note": "西岸阿斯塔拉—拉什特铁路尚有缺口，可经公路衔接；东岸及跨里海为不同分支。", "segments": [{"nodes": ["moscow", "astrakhan", "makhachkala", "baku", "astara"], "kind": "land"}, {"nodes": ["astara", "rasht"], "kind": "planned"}, {"nodes": ["rasht", "tehran", "abbas"], "kind": "land"}, {"nodes": ["abbas", "mumbai"], "kind": "sea"}, {"nodes": ["astrakhan", "atyrau", "beineu", "bereket", "incheh", "tehran"], "kind": "land"}, {"nodes": ["astrakhan", "anzali"], "kind": "sea"}, {"nodes": ["anzali", "rasht"], "kind": "land"}]}, {"id": 3, "name": "中国—中亚—伊朗铁路通道", "en": "China–Central Asia–Iran", "color": "#b77a18", "status": "已有运输", "note": "经哈萨克斯坦、乌兹别克斯坦／土库曼斯坦，萨拉赫斯或因切布伦入境伊朗。", "segments": [{"nodes": ["xian", "khorgos", "almaty", "tashkent", "bukhara", "ashgabat", "sarakhs", "tehran"], "kind": "land"}, {"nodes": ["almaty", "beineu", "bereket", "incheh", "tehran"], "kind": "land"}]}, {"id": 4, "name": "青金石走廊", "en": "Lapis Lazuli", "color": "#8254aa", "status": "区域运输基础", "note": "阿富汗—土库曼巴希—巴库—格鲁吉亚—欧洲，多式联运衔接。", "segments": [{"nodes": ["torghundi", "sarakhs", "ashgabat", "turkmenbashi"], "kind": "land"}, {"nodes": ["turkmenbashi", "baku"], "kind": "sea"}, {"nodes": ["baku", "tbilisi", "kars", "istanbul"], "kind": "land"}]}, {"id": 5, "name": "跨阿富汗铁路", "en": "Trans-Afghan", "color": "#27855b", "status": "规划／可研", "note": "铁路中段尚处可研阶段；图中南段为通道方向，不代表全程铁路已运营。", "segments": [{"nodes": ["tashkent", "termez", "mazar"], "kind": "land"}, {"nodes": ["mazar", "kharlachi", "karachi"], "kind": "planned"}]}, {"id": 6, "name": "中巴经济走廊", "en": "CPEC", "color": "#00848c", "status": "既有公路为主", "note": "喀什—巴基斯坦—瓜达尔港；现有通道以公路为主，港口及铁路项目推进。", "segments": [{"nodes": ["kashgar", "islamabad", "gwadar"], "kind": "road"}]}, {"id": 7, "name": "印度—中东—欧洲走廊", "en": "IMEC", "color": "#d46d3e", "status": "框架／未贯通", "note": "2023年签署框架，全程铁路尚未贯通；陆段按规划展示。", "segments": [{"nodes": ["mumbai", "jebel"], "kind": "sea"}, {"nodes": ["jebel", "riyadh", "jordan", "haifa"], "kind": "planned"}, {"nodes": ["haifa", "constanta"], "kind": "sea"}]}, {"id": 8, "name": "伊拉克发展之路", "en": "Development Road", "color": "#775847", "status": "规划推进", "note": "法奥港—伊拉克—土耳其—欧洲，铁路与公路建设项目。", "segments": [{"nodes": ["faw", "baghdad", "mosul", "istanbul"], "kind": "planned"}]}, {"id": 9, "name": "中吉乌铁路", "en": "CKU", "color": "#586b7c", "status": "建设中", "note": "喀什—吉尔吉斯斯坦—乌兹别克斯坦，可衔接中间走廊及伊朗通道。", "segments": [{"nodes": ["kashgar", "kyrgyz", "andijan", "tashkent"], "kind": "planned"}]}];
+export const extraHubs = [
+  {
+    "id": "astrakhan",
+    "label": "阿斯特拉罕",
+    "lon": 48.04,
+    "lat": 46.35
+  },
+  {
+    "id": "atyrau",
+    "label": "阿特劳",
+    "lon": 51.92,
+    "lat": 47.1
+  },
+  {
+    "id": "beineu",
+    "label": "别伊涅乌",
+    "lon": 55.2,
+    "lat": 45.32
+  },
+  {
+    "id": "bereket",
+    "label": "别列克特",
+    "lon": 55.51,
+    "lat": 39.24
+  },
+  {
+    "id": "incheh",
+    "label": "因切布伦／阿基亚拉（埃特雷克）",
+    "lon": 54.46,
+    "lat": 37.23
+  },
+  {
+    "id": "makhachkala",
+    "label": "马哈奇卡拉",
+    "lon": 47.5,
+    "lat": 42.98
+  },
+  {
+    "id": "astara",
+    "label": "阿斯塔拉",
+    "lon": 48.87,
+    "lat": 38.43
+  },
+  {
+    "id": "rasht",
+    "label": "拉什特",
+    "lon": 49.58,
+    "lat": 37.28
+  },
+  {
+    "id": "anzali",
+    "label": "安扎利",
+    "lon": 49.46,
+    "lat": 37.47
+  },
+  {
+    "id": "abbas",
+    "label": "阿巴斯港",
+    "lon": 56.27,
+    "lat": 27.18
+  },
+  {
+    "id": "mumbai",
+    "label": "孟买",
+    "lon": 72.88,
+    "lat": 19.08
+  },
+  {
+    "id": "tbilisi",
+    "label": "第比利斯",
+    "lon": 44.8,
+    "lat": 41.72
+  },
+  {
+    "id": "kars",
+    "label": "卡尔斯",
+    "lon": 43.1,
+    "lat": 40.6
+  },
+  {
+    "id": "poti",
+    "label": "波季港",
+    "lon": 41.67,
+    "lat": 42.15
+  },
+  {
+    "id": "constanta",
+    "label": "康斯坦察／欧洲",
+    "lon": 28.65,
+    "lat": 44.18
+  },
+  {
+    "id": "turkmenbashi",
+    "label": "土库曼巴希",
+    "lon": 52.96,
+    "lat": 40.02
+  },
+  {
+    "id": "bukhara",
+    "label": "布哈拉",
+    "lon": 64.42,
+    "lat": 39.77
+  },
+  {
+    "id": "sarakhs",
+    "label": "萨拉赫斯",
+    "lon": 61.16,
+    "lat": 36.54
+  },
+  {
+    "id": "torghundi",
+    "label": "托尔洪迪",
+    "lon": 62.28,
+    "lat": 35.25
+  },
+  {
+    "id": "termez",
+    "label": "铁尔梅兹",
+    "lon": 67.28,
+    "lat": 37.22
+  },
+  {
+    "id": "mazar",
+    "label": "马扎里沙里夫",
+    "lon": 67.11,
+    "lat": 36.71
+  },
+  {
+    "id": "kharlachi",
+    "label": "哈尔拉奇",
+    "lon": 69.91,
+    "lat": 33.8
+  },
+  {
+    "id": "karachi",
+    "label": "卡拉奇港",
+    "lon": 67.01,
+    "lat": 24.86
+  },
+  {
+    "id": "kashgar",
+    "label": "喀什",
+    "lon": 75.99,
+    "lat": 39.47
+  },
+  {
+    "id": "islamabad",
+    "label": "伊斯兰堡",
+    "lon": 73.05,
+    "lat": 33.69
+  },
+  {
+    "id": "gwadar",
+    "label": "瓜达尔港",
+    "lon": 62.32,
+    "lat": 25.13
+  },
+  {
+    "id": "jebel",
+    "label": "杰贝阿里港",
+    "lon": 55.06,
+    "lat": 24.99
+  },
+  {
+    "id": "riyadh",
+    "label": "利雅得",
+    "lon": 46.68,
+    "lat": 24.71
+  },
+  {
+    "id": "jordan",
+    "label": "约旦（安曼）",
+    "lon": 35.93,
+    "lat": 31.95
+  },
+  {
+    "id": "haifa",
+    "label": "海法港",
+    "lon": 34.99,
+    "lat": 32.79
+  },
+  {
+    "id": "faw",
+    "label": "法奥港",
+    "lon": 48.47,
+    "lat": 29.98
+  },
+  {
+    "id": "baghdad",
+    "label": "巴格达",
+    "lon": 44.37,
+    "lat": 33.32
+  },
+  {
+    "id": "mosul",
+    "label": "摩苏尔",
+    "lon": 43.13,
+    "lat": 36.34
+  },
+  {
+    "id": "kyrgyz",
+    "label": "吉尔吉斯斯坦",
+    "lon": 73,
+    "lat": 40.8
+  },
+  {
+    "id": "andijan",
+    "label": "安集延",
+    "lon": 72.34,
+    "lat": 40.78
+  },
+  {
+    "id": "kuryk",
+    "label": "库雷克港",
+    "lon": 51.75,
+    "lat": 43.27,
+    "source": "https://portkuryk.kz/en/port/tarihy"
+  },
+  {
+    "id": "alat",
+    "label": "阿拉特港",
+    "lon": 49.5,
+    "lat": 40.0,
+    "source": "https://repository.tudelft.nl/file/File_c478f21b-9819-45f2-a63c-b0adf9775505"
+  },
+  {
+    "id": "herat",
+    "label": "赫拉特方向",
+    "lon": 62.2,
+    "lat": 34.35
+  }
+];
+export const corridors = [
+  {
+    "id": 1,
+    "name": "中欧班列中间走廊",
+    "en": "TITR",
+    "color": "#246b9c",
+    "status": "已有多式联运",
+    "note": "中国—哈萨克斯坦—里海—阿塞拜疆—格鲁吉亚—欧洲；经土耳其或黑海港口。",
+    "segments": [
+      {
+        "nodes": [
+          "xian",
+          "khorgos",
+          "almaty",
+          "aktau"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "aktau",
+          "baku"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "baku",
+          "tbilisi",
+          "kars",
+          "istanbul"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "tbilisi",
+          "poti"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "poti",
+          "constanta"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "almaty",
+          "kuryk"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "kuryk",
+          "alat"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "alat",
+          "baku"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "xian",
+          "alashankou",
+          "almaty"
+        ],
+        "kind": "land"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "国际南北运输走廊",
+    "en": "INSTC",
+    "color": "#b6385b",
+    "status": "已有运输／铁路缺口",
+    "note": "西岸阿斯塔拉—拉什特铁路尚有缺口，可经公路衔接；东岸及跨里海为不同分支。",
+    "segments": [
+      {
+        "nodes": [
+          "stpetersburg",
+          "moscow"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "moscow",
+          "astrakhan",
+          "makhachkala",
+          "baku",
+          "astara"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "astara",
+          "rasht"
+        ],
+        "kind": "planned"
+      },
+      {
+        "nodes": [
+          "rasht",
+          "tehran",
+          "abbas"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "abbas",
+          "mumbai"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "astrakhan",
+          "atyrau",
+          "beineu",
+          "bereket",
+          "incheh",
+          "tehran"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "astrakhan",
+          "anzali"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "anzali",
+          "rasht"
+        ],
+        "kind": "land"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "中国—中亚—伊朗铁路通道",
+    "en": "China–Central Asia–Iran",
+    "color": "#b77a18",
+    "status": "已有运输",
+    "note": "经哈萨克斯坦、乌兹别克斯坦／土库曼斯坦，萨拉赫斯或因切布伦入境伊朗。",
+    "segments": [
+      {
+        "nodes": [
+          "xian",
+          "khorgos",
+          "almaty",
+          "tashkent",
+          "bukhara",
+          "ashgabat",
+          "sarakhs",
+          "tehran"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "almaty",
+          "beineu",
+          "bereket",
+          "incheh",
+          "tehran"
+        ],
+        "kind": "land"
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "青金石走廊",
+    "en": "Lapis Lazuli",
+    "color": "#8254aa",
+    "status": "区域运输基础",
+    "note": "阿富汗—土库曼巴希—巴库—格鲁吉亚—欧洲，多式联运衔接。",
+    "segments": [
+      {
+        "nodes": [
+          "torghundi",
+          "sarakhs",
+          "ashgabat",
+          "turkmenbashi"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "turkmenbashi",
+          "baku"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "baku",
+          "tbilisi",
+          "kars",
+          "istanbul"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "herat",
+          "torghundi"
+        ],
+        "kind": "road"
+      },
+      {
+        "nodes": [
+          "turkmenbashi",
+          "alat"
+        ],
+        "kind": "sea"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "跨阿富汗铁路",
+    "en": "Trans-Afghan",
+    "color": "#27855b",
+    "status": "规划／可研",
+    "note": "铁路中段尚处可研阶段；图中南段为通道方向，不代表全程铁路已运营。",
+    "segments": [
+      {
+        "nodes": [
+          "tashkent",
+          "termez",
+          "mazar"
+        ],
+        "kind": "land"
+      },
+      {
+        "nodes": [
+          "mazar",
+          "kharlachi",
+          "karachi"
+        ],
+        "kind": "planned"
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "中巴经济走廊",
+    "en": "CPEC",
+    "color": "#00848c",
+    "status": "既有公路为主",
+    "note": "喀什—巴基斯坦—瓜达尔港；现有通道以公路为主，港口及铁路项目推进。",
+    "segments": [
+      {
+        "nodes": [
+          "kashgar",
+          "islamabad",
+          "gwadar"
+        ],
+        "kind": "road"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "印度—中东—欧洲走廊",
+    "en": "IMEC",
+    "color": "#d46d3e",
+    "status": "框架／未贯通",
+    "note": "2023年签署框架，全程铁路尚未贯通；陆段按规划展示。",
+    "segments": [
+      {
+        "nodes": [
+          "mumbai",
+          "jebel"
+        ],
+        "kind": "sea"
+      },
+      {
+        "nodes": [
+          "jebel",
+          "riyadh",
+          "jordan",
+          "haifa"
+        ],
+        "kind": "planned"
+      },
+      {
+        "nodes": [
+          "haifa",
+          "constanta"
+        ],
+        "kind": "sea"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "伊拉克发展之路",
+    "en": "Development Road",
+    "color": "#775847",
+    "status": "规划推进",
+    "note": "法奥港—伊拉克—土耳其—欧洲，铁路与公路建设项目。",
+    "segments": [
+      {
+        "nodes": [
+          "faw",
+          "baghdad",
+          "mosul",
+          "istanbul"
+        ],
+        "kind": "planned"
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "中吉乌铁路",
+    "en": "CKU",
+    "color": "#586b7c",
+    "status": "建设中",
+    "note": "喀什—吉尔吉斯斯坦—乌兹别克斯坦，可衔接中间走廊及伊朗通道。",
+    "segments": [
+      {
+        "nodes": [
+          "kashgar",
+          "kyrgyz",
+          "andijan",
+          "tashkent"
+        ],
+        "kind": "planned"
+      }
+    ]
+  }
+];
+
+export function corridorNodeIds(selected='all') {
+  return [...new Set(corridors.filter(c=>selected==='all'||String(c.id)===String(selected)).flatMap(c=>c.segments.flatMap(s=>s.nodes)))];
+}
