@@ -13,3 +13,14 @@ test('overview retains all 50 corridor points including reference-map secondary 
  for(const id of ['stpetersburg','astrakhan','atyrau','makhachkala','beineu','bereket','incheh','kuryk','alat','alashankou','poti','kars','astara','anzali','rasht','bukhara','ashgabat','sarakhs','torghundi','herat','termez','mazar','kharlachi','islamabad','karachi','jebel','riyadh','jordan','haifa','mosul','baghdad','faw','andijan'])assert.ok(ids.includes(id),id);
  assert.ok(corridorNodeIds(1).includes('kuryk'));assert.ok(!corridorNodeIds(1).includes('mumbai'));
 });
+
+test('every station and corridor has English content and search supports accents',async()=>{
+ const {stationNamesEn,corridorEnglish,normalizeSearch}=await import('../src/logistics-map-locale.js');
+ const {regionalHubs,regions}=await import('../src/logistics-regions.js');
+ for(const h of [...hubs,...extraHubs,...regionalHubs])assert.ok(h.en||stationNamesEn[h.id],h.id);
+ for(const c of corridors)for(const field of ['name','status','note'])assert.ok(corridorEnglish[c.id][field]);
+ assert.equal(normalizeSearch('Małaszewicze'),'malaszewicze');assert.equal(normalizeSearch('Liège'),'liege');
+ for(const id of ['europe','central','russia','china','southeast'])assert.ok(regions.some(r=>r.id===id));
+ const bounds=regions.find(r=>r.id==='southeast').bounds;
+ for(const id of ['singapore','jakarta','hanoi','bangkok']){const n=regionalHubs.find(n=>n.id===id);assert.ok(n.lon>=bounds[0]&&n.lon<=bounds[1]&&n.lat<=bounds[2]&&n.lat>=bounds[3]);}
+});

@@ -1,0 +1,83 @@
+const baseNames={xian:"Xi'an",zhengzhou:"Zhengzhou",wuhan:"Wuhan",yiwu:"Yiwu",shenzhen:"Shenzhen",alashankou:"Alashankou",khorgos:"Khorgos",almaty:"Almaty",tashkent:"Tashkent",aktau:"Aktau",baku:"Baku",tehran:"Tehran",istanbul:"Istanbul",moscow:"Moscow",mala:"Małaszewicze",warsaw:"Warsaw",hamburg:"Hamburg",duisburg:"Duisburg",paris:"Paris",milan:"Milan",budapest:"Budapest",suzhou:"Suzhou",nanjing:"Nanjing",chengdu:"Chengdu",manzhouli:"Manzhouli",zabaikalsk:"Zabaykalsk",erlian:"Erenhot",zamynuud:"Zamyn-Uud",dostyk:"Dostyk",altynkol:"Altynkol",brest:"Brest",minsk:"Minsk",prague:"Prague",rotterdam:"Rotterdam",munich:"Munich",verona:"Verona",liege:"Liège",katowice:"Katowice",vienna:"Vienna",belgrade:"Belgrade",ashgabat:"Ashgabat",mary:"Mary",london:"London",gdansk:"Gdańsk",xuzhou:"Xuzhou",shijiazhuang:"Shijiazhuang",jinan:"Jinan",shenyang:"Shenyang",changchun:"Changchun",ulaanbaatar:"Ulaanbaatar",sukhbaatar:"Sükhbaatar",naushki:"Naushki",ulanude:"Ulan-Ude",harbin:"Harbin",chita:"Chita",irkutsk:"Irkutsk",novosibirsk:"Novosibirsk",yekaterinburg:"Yekaterinburg",stpetersburg:"St. Petersburg"};
+export const stationNamesEn={...baseNames,...{"astrakhan": "Astrakhan", "atyrau": "Atyrau", "beineu": "Beyneu", "bereket": "Bereket", "incheh": "Incheh Borun / Akyayla (Etrek)", "makhachkala": "Makhachkala", "astara": "Astara", "rasht": "Rasht", "anzali": "Bandar Anzali", "abbas": "Bandar Abbas", "mumbai": "Mumbai", "tbilisi": "Tbilisi", "kars": "Kars", "poti": "Poti", "constanta": "Constanța / Europe", "turkmenbashi": "Turkmenbashi", "bukhara": "Bukhara", "sarakhs": "Sarakhs", "torghundi": "Torghundi", "termez": "Termez", "mazar": "Mazar-i-Sharif", "kharlachi": "Kharlachi", "karachi": "Karachi", "kashgar": "Kashgar", "islamabad": "Islamabad", "gwadar": "Gwadar", "jebel": "Jebel Ali", "riyadh": "Riyadh", "jordan": "Jordan (Amman)", "haifa": "Haifa", "faw": "Al Faw", "baghdad": "Baghdad", "mosul": "Mosul", "kyrgyz": "Kyrgyzstan", "andijan": "Andijan", "kuryk": "Kuryk Port", "alat": "Alat Port", "herat": "Herat (direction)"}};
+export const mapTerms={
+  "运输管理 / 欧亚物流网络": "Transport / Eurasian logistics network",
+  "物流通道地图": "Logistics corridor map",
+  "官网欧亚站点网络 · 里海周边九条国际物流通道": "Eurasian network · Nine Caspian-region corridors",
+  "前往成本测算 →": "Cost calculator →",
+  "通道": "Corridor",
+  "全部九条通道": "All nine corridors",
+  "查找城市 / 站点": "Find city / station",
+  "显示官网线路": "Show website network",
+  "里海区域": "Caspian region",
+  "欧亚全图": "Eurasia overview",
+  "欧亚大陆运输网络": "Eurasian transport network",
+  "滚轮缩放 · 拖动平移 · 点击线路查看": "Scroll to zoom · Drag to pan · Click a route",
+  "既有陆运": "Existing land transport",
+  "海运 / 渡轮": "Sea / ferry",
+  "规划 / 建设铁路": "Planned / under-construction rail",
+  "浅灰线：官网既有网络示意": "Grey lines: website network overview",
+  "正在加载地理底图…": "Loading geographic basemap…",
+  "里海周边物流通道": "Caspian-region logistics corridors",
+  "九条通道一览": "Nine corridors",
+  "关联物流通道": "Related corridors",
+  "官网欧亚网络站点": "Eurasian network station",
+  "未找到匹配站点": "No matching stations",
+  "公路": "Road",
+  "城市级通道示意 · 可通过通道卡片查看完整节点列表": "City-level schematic · Select a corridor for its full node list",
+  "底图加载失败，线路与节点仍可查看，请刷新重试。": "Basemap unavailable. Routes and nodes remain visible. Refresh to retry.",
+  "选择通道查看节点与运输方式。灰色线路保留官网欧亚网络，彩色线路为附件中的九条通道。": "Select a corridor to view its nodes and transport modes. Grey lines show the website network; colored lines show the nine reference corridors.",
+  "通道与状态依据用户提供的 2026 年 11 月示意图整理，未实时核验。节点为城市级位置，连线表示通道关系，并非实际轨道或航线；不能直接作为可订舱或运价承诺。具体班期、通关与可用运力按实际方案核实。": "Corridors and statuses follow the supplied November 2026 schematic and have not been verified in real time. City-level nodes and connections are illustrative, not exact tracks or shipping routes. Confirm schedules, customs and capacity for each shipment.",
+  "选择下方通道卡片或地图线路，查看节点、运输方式和衔接说明。": "Select a corridor card or route to view nodes, transport modes and connections.",
+  "区域": "Region",
+  "区域参考节点，尚未关联通道": "Regional reference node; no corridor assigned",
+  "区域点位仅供定位，未标注连线不代表已开通运输服务。": "Regional nodes are location references only; they do not imply an operating transport service."
+};
+export const corridorEnglish={
+  "1": {
+    "name": "Middle Corridor (TITR)",
+    "status": "Existing multimodal services",
+    "note": "China–Kazakhstan–Caspian Sea–Azerbaijan–Georgia–Europe, via Türkiye or Black Sea ports."
+  },
+  "2": {
+    "name": "International North–South Transport Corridor",
+    "status": "Existing services / rail gap",
+    "note": "The Astara–Rasht rail link has a gap with road connections. Eastern and trans-Caspian branches are separate alternatives."
+  },
+  "3": {
+    "name": "China–Central Asia–Iran rail corridor",
+    "status": "Existing transport",
+    "note": "Via Kazakhstan and Uzbekistan / Turkmenistan, entering Iran at Sarakhs or Incheh Borun."
+  },
+  "4": {
+    "name": "Lapis Lazuli Corridor",
+    "status": "Regional transport infrastructure",
+    "note": "Afghanistan–Turkmenbashi–Baku–Georgia–Europe, with multimodal connections."
+  },
+  "5": {
+    "name": "Trans-Afghan Railway",
+    "status": "Planning / feasibility",
+    "note": "The central railway section is at the feasibility stage. The southern alignment indicates a corridor direction, not an operating through railway."
+  },
+  "6": {
+    "name": "China–Pakistan Economic Corridor (CPEC)",
+    "status": "Primarily existing roads",
+    "note": "Kashgar–Pakistan–Gwadar. Existing transport is mainly by road; port and railway projects are being developed."
+  },
+  "7": {
+    "name": "India–Middle East–Europe Corridor (IMEC)",
+    "status": "Framework / not fully connected",
+    "note": "Framework signed in 2023. The end-to-end railway is not connected; land sections are shown as planned."
+  },
+  "8": {
+    "name": "Iraq Development Road",
+    "status": "Planning and development",
+    "note": "Al Faw–Iraq–Türkiye–Europe: railway and road development projects."
+  },
+  "9": {
+    "name": "China–Kyrgyzstan–Uzbekistan Railway",
+    "status": "Under construction",
+    "note": "Kashgar–Kyrgyzstan–Uzbekistan, with potential connections to the Middle Corridor and Iran corridor."
+  }
+};
+export const normalizeSearch=value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").toLowerCase();

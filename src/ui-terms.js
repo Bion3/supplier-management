@@ -1,4 +1,5 @@
 export const terms = {
+  "物流通道地图": "Logistics Corridor Map",
   "基础信息": "Reference Data",
   "地点档案": "Locations",
   "费用项目": "Charge Items",
