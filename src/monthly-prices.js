@@ -13,12 +13,13 @@ const $=id=>document.getElementById(id);
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 function button(text,handler){const node=el('button',text);node.type='button';node.onclick=handler;return node;}
 const now=new Date(),china=new Date(now.getTime()+8*3600000);
-$('month').value=new Date(Date.UTC(china.getUTCFullYear(),china.getUTCMonth()+1,1)).toISOString().slice(0,7);
+$('month').value=china.toISOString().slice(0,7);
+$('view').value='draft';
 $('kind').append(new Option('全部板块',''),...Object.entries(modules).map(([k,[label]])=>new Option(label,k)));
 let items=[],selected=null,generation=0,busy=false;
 async function load(){
  const month=$('month').value,seq=++generation;
- items=[];$('groups').replaceChildren();if(!month)return;
+ items=[];$('groups').replaceChildren();$('batch').hidden=true;if(!month){$('notice').textContent='请选择维护月份';return;}
  $('notice').textContent='正在读取采购价…';
  try{
   const first=monthDates(month).first;
@@ -37,16 +38,36 @@ function render(){
  const groups=new Map();
  for(const i of filtered){const key=modules[i.kind][0]+' · '+i.supplier;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
  $('groups').replaceChildren();$('notice').textContent='共 '+filtered.length+' 个价格项 · '+groups.size+' 个供应商板块';
+ const renew=mode==='renew', batchMode=renew||mode==='draft'||!mode;
+ const eligible=new Map(),chosen=new Map(),boxes=new Map();
+ for(const i of filtered){
+  if(!batchMode||i.task.paused||i.active.length)continue;
+  const candidates=renew?i.prior.filter(r=>r.status==='confirmed'&&r.u<monthDates($('month').value).first&&!r.trainUntil&&!r.departures?.length):i.draft;
+  if(candidates.length!==1)continue;
+  const r=candidates[0];
+  if(!renew&&(!r.f||!r.u||r.trainUntil))continue;
+  eligible.set(i.key,[i,r]);
+ }
+ const all=$('pick-all'),run=$('apply-batch');
+ $('batch').hidden=!batchMode;
+ function updateSelection(){
+  all.checked=eligible.size>0&&chosen.size===eligible.size;
+  all.indeterminate=chosen.size>0&&!all.checked;
+  all.disabled=!eligible.size;run.disabled=!chosen.size;
+  run.textContent=renew?'批量续用':'批量启用';
+  $('selection').textContent='已选 '+chosen.size+' / 可处理 '+eligible.size+' 项';
+ }
+ all.onchange=()=>{
+  chosen.clear();
+  if(all.checked)for(const [key,value] of eligible)chosen.set(key,value);
+  for(const [key,box] of boxes)box.checked=chosen.has(key);
+  updateSelection();
+ };
+ run.onclick=()=>batchWrite([...chosen.values()],renew);
+ updateSelection();
  for(const [name,rows] of [...groups].sort(([a],[b])=>a.localeCompare(b,'zh'))){
   const details=document.createElement('details');details.append(el('summary',name+'　'+rows.length+' 项　｜　有启用价 '+rows.filter(i=>i.active.length).length+'　待确认 '+rows.filter(i=>i.draft.length).length+'　缺价 '+rows.filter(i=>i.missing).length));
   details.ontoggle=()=>{if(!details.open||details.children.length>1)return;
-   const choices=new Map();
-   const action=mode==='renew'?'批量续用':mode==='draft'?'批量启用':'';
-   const run=button(action,()=>batchWrite([...choices.values()],mode==='renew'));
-   const pickAll=document.createElement('input');pickAll.type='checkbox';pickAll.setAttribute('aria-label','选择本组全部可处理项');
-   const boxes=[];if(action){const bar=el('div','');bar.className='filters';bar.append(pickAll,run);details.append(bar);run.disabled=true;
-    pickAll.onchange=()=>{const checked=pickAll.checked;for(const box of boxes){box.checked=checked;box.onchange();}};
-   }
    const wrap=el('div','');wrap.className='scroll';const table=document.createElement('table');wrap.append(table);details.append(wrap);
    const head=table.createTHead().insertRow();for(const h of ['线路 / 口径','当前核价','维护进度','负责人 / 跟进日','操作'])head.append(el('th',h));
    const body=table.createTBody();
@@ -56,11 +77,12 @@ function render(){
     tr.insertCell().textContent=i.task.paused?'本月停做':[i.draft.length?'待确认 '+i.draft.length+' 条':'',i.undated.length?'有效期未填':'',i.missing?'缺价待追':''].filter(Boolean).join(' · ')||'已维护';
     tr.insertCell().textContent=[i.task.owner_name,i.task.follow_date].filter(Boolean).join(' · ')||'—';
     const cell=tr.insertCell();cell.append(button('维护',()=>openItem(i)));
-    const candidates=mode==='renew'?i.prior.filter(r=>r.status==='confirmed'&&r.u<monthDates($('month').value).first&&!r.trainUntil&&!r.departures?.length):
-     i.draft.filter(r=>r.f&&r.u&&!r.trainUntil);
-    if(action&&candidates.length===1&&!i.active.length&&!i.task.paused){
-     const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label','选择 '+i.origin+' → '+i.destination);boxes.push(box);cell.prepend(box);
-     box.onchange=()=>{if(box.checked)choices.set(i.key,[i,candidates[0]]);else choices.delete(i.key);run.disabled=!choices.size;};
+    if(eligible.has(i.key)){
+     const box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(i.key);
+     box.setAttribute('aria-label','选择 '+i.origin+' → '+i.destination);boxes.set(i.key,box);cell.prepend(box);
+     box.onchange=()=>{if(box.checked)chosen.set(i.key,eligible.get(i.key));else chosen.delete(i.key);updateSelection();};
+    }else if(mode==='draft'){
+     cell.append(el('small',i.active.length?' 已有启用价':i.draft.length>1?' 多版本待核对':' 需核对有效期或班次'));
     }
    }
   };$('groups').append(details);
@@ -93,12 +115,35 @@ async function writeVersion(i,r,renew){
 }
 async function batchWrite(choices,renew){
  if(!choices.length||busy)return;
- const {first,last}=monthDates($('month').value),supplier=choices[0][0].supplier;
- if(!confirm(supplier+' · '+choices.length+' 条'+(renew?'沿用至 '+last:'确认启用')+'？\n'+choices.slice(0,6).map(([i,r])=>i.origin+' → '+i.destination+' '+r.amount+'（原截止 '+r.u+'）').join('\n')+(choices.length>6?'\n…':'')+'\n维护月份 '+first.slice(0,7)))return;
+ const month=$('month').value;
+ const action=renew?'续用至 '+monthDates(month).last:'启用采购价';
+ const suppliers=new Set(choices.map(([i])=>i.supplier));
+ if(!confirm(month+' · '+suppliers.size+' 家供应商，共 '+choices.length+' 条，确认'+action+'？'))return;
  busy=true;
- try{await commitVersions(choices,renew);await load();}
- catch(error){$('notice').textContent='批量操作未确认，请刷新核对：'+error.message;}
- finally{busy=false;}
+ const panel=$('batch').closest('section');
+ panel.inert=true;
+ let done=0;
+ try{
+  const byKind=new Map();
+  for(const entry of choices){
+   const kind=entry[0].kind;
+   if(!byKind.has(kind))byKind.set(kind,[]);
+   byKind.get(kind).push(entry);
+  }
+  for(const [kind,entries] of byKind){
+   for(let offset=0;offset<entries.length;offset+=100){
+    const batch=entries.slice(offset,offset+100);
+    $('receipt').textContent='正在处理'+modules[kind][0]+'，已完成 '+done+' / '+choices.length;
+    await commitVersions(batch,renew);
+    done+=batch.length;
+   }
+  }
+  $('receipt').textContent=action+'完成，共 '+done+' 条。';
+ }catch(error){
+  $('receipt').textContent='已确认完成 '+done+' / '+choices.length+' 条。其余请核对刷新后的列表：'+error.message;
+ }finally{
+  try{await load();}finally{panel.inert=false;busy=false;}
+ }
 }
 async function commitVersions(choices,renew){
  const {first,last}=monthDates($('month').value),type=choices[0][0].kind,table=modules[type][1];
