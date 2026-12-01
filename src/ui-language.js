@@ -50,13 +50,24 @@ export function setLanguage(value){
  applyLanguage();
  // Storage events also synchronize already-open workspace iframes, without reload.
  window.dispatchEvent(new CustomEvent('ui-language-change',{detail:language}));
+ for(const frame of document.querySelectorAll('iframe')){try{const child=frame.contentWindow;if(child.location.origin===location.origin)child.dispatchEvent(new child.CustomEvent('ui-language-sync',{detail:language}));}catch{}}
 }
 window.addEventListener('storage',event=>{if(event.key===storageKey){language=event.newValue==='en'?'en':'zh-CN';applyLanguage();}});
+// Delegation keeps the compact control active if the workspace recreates toolbar nodes.
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('[data-language-button]');
+ if(!button)return;
+ setLanguage(button.dataset.languageButton);
+},true);
+window.addEventListener('ui-language-sync',event=>{
+ language=event.detail==='en'?'en':'zh-CN';applyLanguage();
+ window.dispatchEvent(new CustomEvent('ui-language-change',{detail:language}));
+});
 export function installLanguage(){
  if(!document.querySelector('.language-compact,[data-language-switch]')&&window.parent===window){
  const control=document.createElement('div');control.className='language-control language-compact';control.dataset.noTranslate='';control.setAttribute('role','group');control.setAttribute('aria-label','语言 / Language');
  for(const [value,text] of [['zh-CN','中'],['en','EN']]){
- const button=document.createElement('button');button.type='button';button.dataset.languageButton=value;button.textContent=text;button.setAttribute('aria-label',value==='en'?'Switch to English':'切换为中文');button.addEventListener('click',()=>setLanguage(value));control.append(button);
+ const button=document.createElement('button');button.type='button';button.dataset.languageButton=value;button.textContent=text;button.setAttribute('aria-label',value==='en'?'Switch to English':'切换为中文');control.append(button);
  }
  (document.querySelector('.workspace-toolbar')||document.body).append(control);
  }
