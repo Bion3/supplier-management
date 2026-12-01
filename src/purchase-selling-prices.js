@@ -55,7 +55,7 @@ const config={
  '/rail-rates.html':['lcl_plan','#history','freight_rail_plans']
 };
 export function websiteRateBlocker(kind,row,today=new Date().toISOString().slice(0,10)){
- if(!row||row.status!=='confirmed')return '采购价格未确认';
+ if(!row||row.status!=='confirmed')return '采购价格未启用';
  if(kind==='lcl_plan'){
   if(row.inputs?.railUnitCost?.complete!==true)return '拼箱费用未核实完整，不能对外发布';
   if(!(Number(row.inputs.railUnitCost.unit)>0&&Number(row.inputs.railUnitCost.ratio)>0))return '铁路单价或重抛比无效';
@@ -79,10 +79,10 @@ export function mountOperationFees(){
  const body=document.querySelector(selector),table=body?.closest('table');if(!body||!table)return;
  let saved=new Map(),sourceRows=new Map(),selected=new Set(),busy=false,booted=false,loading=false,viewMode='all';
  const notice=document.createElement('div');notice.className='sale-toolbar';
- notice.innerHTML='<div class="sale-guide"><strong>报价维护 · 3步</strong><span>① 按线路筛选、确认采购价</span><span>② 修改操作费，卖价自动计算</span><span>③ 核实条款后决定是否展示官网</span><small>默认加价10%；固定操作费额外累加。仅已确认且费用完整的铁路运价可以公开。</small></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">需要核实</option><option value="ready">可申请官网展示</option><option value="published">已开启官网展示</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
+ notice.innerHTML='<div class="sale-guide"><strong>报价维护 · 3步</strong><span>① 按线路筛选、启用采购价</span><span>② 修改操作费，卖价自动计算</span><span>③ 核实条款后决定是否展示官网</span><small>默认加价10%；固定操作费额外累加。仅已启用且费用完整的铁路运价可以公开。</small></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">需要核实</option><option value="ready">可申请官网展示</option><option value="published">已开启官网展示</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  if(isPickup){
    notice.classList.add('pickup-compact-toolbar');
-   notice.innerHTML='<div class="pickup-toolbar-inner"><strong>提货报价维护</strong><span>采购阶梯价 → 默认10%操作费 → 卖价自动计算</span><label class="sale-view-label">筛选 <select data-view><option value="all">全部</option><option value="review">待确认</option><option value="ready">已确认</option></select></label><button type="button" class="secondary" data-select>选择本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量修改操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
+   notice.innerHTML='<div class="pickup-toolbar-inner"><strong>提货报价维护</strong><span>采购阶梯价 → 默认10%操作费 → 卖价自动计算</span><label class="sale-view-label">筛选 <select data-view><option value="all">全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选择本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量修改操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  }
  table.closest('.panel').insertBefore(notice,table.closest('.table-wrap'));
  const message=t=>{notice.querySelector('[data-message]').textContent=t;};

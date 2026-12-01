@@ -42,7 +42,7 @@ function renderDestinationGroups(){
     `<button type="button" class="cost-destination-option" data-choose-destination="${esc(name)}">${esc(name)}</button>`).join('')}</div></div>`
   ).join('')}</section>`
  ).join('');
- $('cost-destination-groups').innerHTML=html||'<p class="cost-destination-empty">没有匹配的已确认站点，可直接输入其他目的地进行核算。</p>';
+ $('cost-destination-groups').innerHTML=html||'<p class="cost-destination-empty">没有匹配的已有启用价的站点，可直接输入其他目的地进行核算。</p>';
  $('cost-destination-help').textContent=`当前${kind==='fcl'?'整柜':'拼箱'}有 ${names.length} 个已录价目的站 · ${query?'筛选匹配 '+filtered.length+' 个 · ':''}支持输入区域/国家/站点搜索，或直接填写其他目的地。`;
 }
 function toggleDestinationPanel(open){
@@ -198,5 +198,5 @@ $('history').onclick=e=>{if(e.target.dataset.history===undefined)return;const h=
 async function saveSnapshot(){if(selected.snapshotId)return selected.snapshotId;const snapshot=structuredClone(selected),saved=await cloudRequest('freight_cost_snapshots',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({route:snapshot.inputs.route,inputs:snapshot.inputs,result:snapshot.result})});if(saved.length!==1)throw Error('保存数量异常');selected.snapshotId=saved[0].id;await loadHistory();return selected.snapshotId;}
 $('save').onclick=async()=>{if(!selected)return;$('save').disabled=true;try{await saveSnapshot();$('notice').textContent='已保存输入、采购版本及本次测算快照。';}catch(error){$('notice').textContent=error.message;}finally{$('save').disabled=!selected;}};
 $('publish').onclick=async()=>{if(!selected?.result.complete||!selected.websitePrice)return;$('publish').disabled=true;try{const snapshotId=await saveSnapshot(),row=websiteQuoteDraft(selected,snapshotId);const saved=await cloudRequest('freight_public_quotes',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(row)});if(saved.length!==1)throw Error('官网价格发布数量异常');$('notice').textContent='已生成官网销售价格草稿，请前往「官网销售价格」审核发布。';}catch(error){$('notice').textContent=error.message;}finally{$('publish').disabled=!selected?.result.complete;}};
-async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();await Promise.all([loadHistory(),loadDestinationChoices().catch(error=>{$('cost-destination-help').textContent='站点列表暂不可用，可直接输入目的站。';})]);$('notice').textContent='价格在点击核算时读取；站点列表按已确认采购价筛选。';}catch(error){$('notice').textContent=error.message;}}
+async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();await Promise.all([loadHistory(),loadDestinationChoices().catch(error=>{$('cost-destination-help').textContent='站点列表暂不可用，可直接输入目的站。';})]);$('notice').textContent='价格在点击核算时读取；站点列表按已启用采购价筛选。';}catch(error){$('notice').textContent=error.message;}}
 $('login-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);await login(f.get('email'),f.get('password'));e.target.reset();await start();}catch(error){$('notice').textContent=error.message;}};start();

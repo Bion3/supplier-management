@@ -1,4 +1,9 @@
 export const terms = {
+  "已启用": "Enabled",
+  "待启用": "Pending Activation",
+  "待启用新价": "New Rates Pending Activation",
+  "批量启用": "Enable Selected Rates",
+  "补全并启用": "Complete and Enable",
   "物流通道地图": "Logistics Corridor Map",
   "基础信息": "Reference Data",
   "地点档案": "Locations",

@@ -66,15 +66,15 @@ function render(){
  run.onclick=()=>batchWrite([...chosen.values()],renew);
  updateSelection();
  for(const [name,rows] of [...groups].sort(([a],[b])=>a.localeCompare(b,'zh'))){
-  const details=document.createElement('details');details.append(el('summary',name+'　'+rows.length+' 项　｜　有启用价 '+rows.filter(i=>i.active.length).length+'　待确认 '+rows.filter(i=>i.draft.length).length+'　缺价 '+rows.filter(i=>i.missing).length));
+  const details=document.createElement('details');details.append(el('summary',name+'　'+rows.length+' 项　｜　有启用价 '+rows.filter(i=>i.active.length).length+'　待启用 '+rows.filter(i=>i.draft.length).length+'　缺价 '+rows.filter(i=>i.missing).length));
   details.ontoggle=()=>{if(!details.open||details.children.length>1)return;
    const wrap=el('div','');wrap.className='scroll';const table=document.createElement('table');wrap.append(table);details.append(wrap);
-   const head=table.createTHead().insertRow();for(const h of ['线路 / 口径','当前核价','维护进度','负责人 / 跟进日','操作'])head.append(el('th',h));
+   const head=table.createTHead().insertRow();for(const h of ['线路 / 口径','已启用价','维护进度','负责人 / 跟进日','操作'])head.append(el('th',h));
    const body=table.createTBody();
    for(const i of rows){
     const tr=body.insertRow();tr.insertCell().textContent=i.origin+' → '+i.destination+'　'+Object.values(i.specs).flat().filter(Boolean).join(' · ');
     tr.insertCell().textContent=i.coverage+(i.active.some(r=>r.renewed)?' · 已沿用':'');
-    tr.insertCell().textContent=i.task.paused?'本月停做':[i.draft.length?'待确认 '+i.draft.length+' 条':'',i.undated.length?'有效期未填':'',i.missing?'缺价待追':''].filter(Boolean).join(' · ')||'已维护';
+    tr.insertCell().textContent=i.task.paused?'本月停做':[i.draft.length?'待启用 '+i.draft.length+' 条':'',i.undated.length?'有效期未填':'',i.missing?'缺价待追':''].filter(Boolean).join(' · ')||'已维护';
     tr.insertCell().textContent=[i.task.owner_name,i.task.follow_date].filter(Boolean).join(' · ')||'—';
     const cell=tr.insertCell();cell.append(button('维护',()=>openItem(i)));
     if(eligible.has(i.key)){
@@ -93,12 +93,12 @@ function openItem(i){
  $('action-notice').textContent='';$('module').href='/'+modules[i.kind][2]+'.html';$('versions').replaceChildren();
  for(const r of i.versions.slice().reverse()){
   const article=document.createElement('article'),price=r.amount!==''?r.amount:'见费用明细';
-  const category=i.active.includes(r)?'当前核价':i.draft.includes(r)?'待确认新价':i.undated.includes(r)?'有效期待补':'上月价格';
+  const category=i.active.includes(r)?'已启用价':i.draft.includes(r)?'待启用新价':i.undated.includes(r)?'有效期待补':'上月价格';
   article.append(el('strong',category+' · '+(r.specs['币种']||(i.kind==='rail'?'USD':''))+' '+price),
    el('p',[(r.f||'起日未填')+' 至 '+(r.u||'截止日未填'),r.trainUntil?'适用班列 '+r.trainFrom+' 至 '+r.trainUntil:'',r.unreleased==='true'?'仅限未放箱':'',r.note].filter(Boolean).join('\n')));
   const prev=i.versions.find(x=>x.id===r.oldId)||i.prior.filter(x=>x.id!==r.id&&x.u<monthDates($('month').value).first).at(-1);
   if(i.draft.includes(r))article.append(el('p',changeLabel(r,prev)+(prev?'　'+prev.amount+' → '+price:'')));
-  if(!i.task.paused&&i.draft.includes(r)&&!i.active.length&&r.f&&r.u&&!r.trainUntil)article.append(button('审核并启用',()=>writeVersion(i,r,false)));
+  if(!i.task.paused&&i.draft.includes(r)&&!i.active.length&&r.f&&r.u&&!r.trainUntil)article.append(button('启用',()=>writeVersion(i,r,false)));
   if(!i.task.paused&&i.renewable&&r.status==='confirmed'&&i.prior.includes(r))article.append(button('沿用此价至所选月末',()=>writeVersion(i,r,true)));
   $('versions').append(article);
  }
@@ -140,7 +140,7 @@ async function batchWrite(choices,renew){
   }
   $('receipt').textContent=action+'完成，共 '+done+' 条。';
  }catch(error){
-  $('receipt').textContent='已确认完成 '+done+' / '+choices.length+' 条。其余请核对刷新后的列表：'+error.message;
+  $('receipt').textContent='已完成 '+done+' / '+choices.length+' 条。其余请核对刷新后的列表：'+error.message;
  }finally{
   try{await load();}finally{panel.inert=false;busy=false;}
  }

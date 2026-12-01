@@ -9,7 +9,7 @@ export function inferRule(quote){
 
 export function prepareBulkConfirmation(row,settings){
  try{
-  if(row.status!=='draft')throw Error('仅待确认记录可批量确认');
+  if(row.status!=='draft')throw Error('仅待启用记录可批量启用');
   if(!settings.supplierId)throw Error('请选择供应商');
   const quote={...structuredClone(row.quote),kind:row.kind,origin:row.origin,destination:row.destination,supplier_id:settings.supplierId,status:'confirmed'};
   quote.rule=settings.rule==='auto'?inferRule(quote):settings.rule;

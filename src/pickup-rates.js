@@ -8,7 +8,7 @@ const pager=addPagerAfter($('rows').closest('.table-wrap'),'pickup',(value)=>{pa
 const extraFilters=createListFilters('rows',[
  {id:'name',label:'模板名称',get:r=>r.quote.templateName},{id:'area',label:'适用区域',get:r=>(r.quote.areas||[]).join(' ')||'全部始发地'},
  {id:'supplier',label:'供应商',get:r=>suppliers.find(s=>s.id===r.supplier_id)?.name||'通用模板'},
- {id:'status',label:'状态',type:'select',options:[['draft','待确认'],['confirmed','启用'],['inactive','停用']],get:r=>r.status},
+ {id:'status',label:'状态',type:'select',options:[['draft','待启用'],['confirmed','已启用'],['inactive','停用']],get:r=>r.status},
  {id:'currency',label:'币种',type:'select',options:[['CNY','CNY'],['USD','USD']],get:r=>r.quote.currency}
 ],()=>{page=1;renderTemplates();});
 async function load(){rows=[];for(let offset=0;;offset+=500){const r=await cloudRequest(`freight_domestic_rates?kind=eq.pickup&select=*&order=created_at.desc,id.asc&limit=500&offset=${offset}`);rows.push(...r);if(r.length<500)break;}renderTemplates();}
@@ -28,7 +28,7 @@ function renderTemplates(){
   const scope=q.areas?.length?q.areas.join('、'):'全部提货地 · 收货仓100公里内';
   return '<tr data-sale-row="'+esc(r.id)+'"><td><strong>'+esc(q.templateName||'通用提货价')+'</strong><small>'+esc(scope)+'</small></td>'+
   points.map(p=>'<td class="pickup-price"><strong>'+price(p)+'</strong><small>'+esc(q.currency||'USD')+' / 票</small></td>').join('')+
-  '<td><strong>'+esc(q.validUntil||'未填写')+'</strong><small>起：'+esc(q.validFrom||'未注明')+'</small></td><td><span class="pickup-status '+(r.status==='confirmed'?'is-active':'')+'">'+(r.status==='confirmed'?'已确认':r.status==='inactive'?'停用':'待确认')+'</span></td>'+
+  '<td><strong>'+esc(q.validUntil||'未填写')+'</strong><small>起：'+esc(q.validFrom||'未注明')+'</small></td><td><span class="pickup-status '+(r.status==='confirmed'?'is-active':'')+'">'+(r.status==='confirmed'?'已启用':r.status==='inactive'?'停用':'待启用')+'</span></td>'+
   '<td><button type="button" data-edit="'+esc(r.id)+'" class="secondary">修改模板</button></td></tr>';
  }).join('')||'<tr><td colspan="7">暂无有效的提货价格模板</td></tr>';
  bulkEnable.refresh();

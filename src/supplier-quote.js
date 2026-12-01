@@ -20,7 +20,7 @@ export function updateImportedQuote(row,rate,changes={}){
 }
 export function quoteDisplay(row){
  const q=row.inputs.railUnitCost;
- return {unit:q?.billingUnit||'计费方',ratio:Number.isFinite(q?.ratio)&&q.ratio>0?'1 : '+q.ratio+'kg':'待确认',status:row.status==='inactive'?'停用':row.status==='draft'?'待确认':'启用'};
+ return {unit:q?.billingUnit||'计费方',ratio:Number.isFinite(q?.ratio)&&q.ratio>0?'1 : '+q.ratio+'kg':'待确认',status:row.status==='inactive'?'停用':row.status==='draft'?'待启用':'已启用'};
 }
 export function installSupplierQuoteDialog({save,reload,notice}){
  const dialog=document.createElement('dialog');dialog.className='detail-dialog supplier-quote-dialog';document.body.append(dialog);let current;

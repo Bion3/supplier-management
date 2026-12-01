@@ -75,12 +75,12 @@ export function installBatchPricing({getFiltered,getSelected,getRows,getLatest,v
     if(current.length>500)throw Error('每次最多修改500条。');
     validateBatchPriceTargets(current,newPrice);
     const payload=buildBatchVersions(current,{...v,price:newPrice},version);
-    if(!window.confirm('确认批量保存 '+payload.length+' 条修改吗？修改后为待确认，需核对并批量启用。'))return;
+    if(!window.confirm('确认批量保存 '+payload.length+' 条修改吗？修改后为待启用，需核对并批量启用。'))return;
     let savedCount=0;
     try{for(let i=0;i<payload.length;i+=50){const chunk=payload.slice(i,i+50);await save(chunk);savedCount+=chunk.length;}}
     catch(err){throw Error('已保存 '+savedCount+' 条，其余未完成：'+err.message);}
     selection.clear();await reload();dialog.close();
-    const notice=document.getElementById('notice');if(notice)notice.textContent='批量修改 '+payload.length+' 条成功；新版本待确认，历史价保留。';
+    const notice=document.getElementById('notice');if(notice)notice.textContent='批量修改 '+payload.length+' 条成功；新版本待启用，历史价保留。';
    }catch(err){form.querySelector('[data-error]').textContent=err.message;}
    finally{btn.disabled=false;}
   };
