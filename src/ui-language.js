@@ -66,9 +66,9 @@ window.addEventListener('ui-language-sync',event=>{
 export function installLanguage(){
  if(!document.querySelector('.language-compact,[data-language-switch]')&&window.parent===window){
  const control=document.createElement('div');control.className='language-control language-compact';control.dataset.noTranslate='';control.setAttribute('role','group');control.setAttribute('aria-label','语言 / Language');
- for(const [value,text] of [['zh-CN','中'],['en','EN']]){
- const button=document.createElement('button');button.type='button';button.dataset.languageButton=value;button.textContent=text;button.setAttribute('aria-label',value==='en'?'Switch to English':'切换为中文');control.append(button);
- }
+ const select=document.createElement('select');select.dataset.languageSwitch='';select.setAttribute('aria-label','语言 / Language');
+ select.innerHTML='<option value="zh-CN">中</option><option value="en">EN</option>';
+ select.addEventListener('change',()=>setLanguage(select.value));control.append(select);
  (document.querySelector('.workspace-toolbar')||document.body).append(control);
  }
  applyLanguage();
