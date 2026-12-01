@@ -22,12 +22,12 @@ export function validateBatchPriceTargets(rows,newPrice){
 export function buildBatchVersions(rows,changes,version){
  return rows.map(r=>{
   const quote=structuredClone(r.quote);
-  for(const k of ['container','equipment','validFrom','validUntil'])if(changes[k])quote[k]=changes[k];
+  for(const k of ['container','equipment','currency','unit','priceBasis','validFrom','validUntil'])if(changes[k])quote[k]=changes[k];
   if(changes.price!==null)quote.price=changes.price;
   return version(r,{quote,supplier_id:changes.supplier||r.supplier_id,status:'draft'});
  });
 }
-export function installBatchPricing({getFiltered,getSelected,getRows,getLatest,version,save,reload,render,suppliers,withEquipment=false,header}) {
+export function installBatchPricing({getFiltered,getSelected,getRows,getLatest,version,save,reload,render,suppliers,withEquipment=false,kind,header}) {
  const existing=document.querySelector('#workspace .fcl-toolbar');
  const target=existing?.closest('.panel')||document.querySelector('#workspace .panel');
  if(!target) return;
@@ -44,6 +44,7 @@ export function installBatchPricing({getFiltered,getSelected,getRows,getLatest,v
  toolbar.querySelector('[data-clear]').onclick=()=>{selection.clear();render();sync();};
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const opt=(v,label=v)=>'<option value="'+esc(v)+'">'+esc(label)+'</option>';
+ const field=(name,label,values)=>'<label>'+label+'<select name="'+name+'">'+opt('','保持原值')+values.map(v=>opt(v)).join('')+'</select></label>';
  toolbar.querySelector('[data-edit]').onclick=()=>{
   const ids=[...selection];
   if(!ids.length)return;
@@ -52,6 +53,8 @@ export function installBatchPricing({getFiltered,getSelected,getRows,getLatest,v
   dialog.innerHTML='<form><div class="dialog-heading"><h2>批量修改 '+ids.length+' 条'+esc(header||'价格')+'</h2><button type="button" class="secondary" data-close>关闭</button></div><p>只修改填写的字段，原始版本保留。箱型统一从固定选项选择。</p><div class="fields">'+
    '<label>供应商<select name="supplier">'+opt('','保持原值')+suppliers().map(s=>opt(s.id,s.name)).join('')+'</select></label>'+
    '<label>箱型<select name="container">'+opt('','保持原值')+CONTAINER_OPTIONS.map(v=>opt(v)).join('')+'</select></label>'+
+   (kind==='trucking'||kind==='rental'?field('currency','币种',['USD','CNY','EUR']):'')+
+   (kind==='trucking'?field('unit','计价单位',['柜','车','票','40HQ'])+field('priceBasis','价格口径',['采购价','参考价','销售价']):'')+
    (withEquipment?'<label>用箱<select name="equipment">'+opt('','保持原值')+opt('SOC')+opt('COC')+'</select></label>':'')+
    '<label>采购单价（同金额、同币种批量覆盖）<input name="price" type="number" min="0.01" step="any" placeholder="留空保持原值"></label>'+
    '<label>有效期起<input name="validFrom" type="date"></label><label>有效期至<input name="validUntil" type="date"></label></div>'+

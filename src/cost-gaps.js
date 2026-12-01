@@ -15,7 +15,7 @@ export function installCostGaps({kind,table,getRows,getFiltered,reload}){
   const rows=current(),states=rows.map(r=>costReadiness(r,kind));
   priceButton.textContent=`缺价格 ${states.filter(s=>s.state==='price').length}`;
   reviewButton.textContent=`待确认 ${states.filter(s=>s.state==='review').length}`;
-  button.textContent='批量修改';
+  button.textContent='批量补全缺项';
   for(const r of rows){const action=document.querySelector(`[data-edit="${r.id}"]`)||(kind==='rail'?document.querySelector(`[data-history="${getRows().indexOf(r)}"]`):null),tr=action?.closest('tr');if(!tr)continue;
    tr.querySelector('[data-cost-gap]')?.remove();
    const {state,label,issues}=costReadiness(r,kind);if(state==='inactive')continue;

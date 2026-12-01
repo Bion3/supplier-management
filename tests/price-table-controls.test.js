@@ -59,3 +59,11 @@ test('regions recognize return routes, country metadata and new European station
  assert.equal(costRouteGroup({destination:'不熟悉的小站',quote:{destinationCountry:'Russia'}}),'俄罗斯 / 白俄罗斯');
  for(const destination of ['里昂','科佩尔','克雷姆斯','贝尔格莱德'])assert.equal(costRouteGroup({destination}),'欧洲');
 });
+
+test('merged editor writes currency and trucking terms together and preserves source amounts',()=>{
+ const source=rate('draft-1');
+ const [next]=buildBatchVersions([source],{currency:'CNY',unit:'车',priceBasis:'参考价',price:1200},(row,changes)=>changes);
+ assert.equal(next.quote.currency,'CNY');assert.equal(next.quote.unit,'车');
+ assert.equal(next.quote.priceBasis,'参考价');assert.equal(next.quote.price,1200);
+ assert.equal(source.quote.currency,'USD');assert.equal(source.quote.price,9000);
+});

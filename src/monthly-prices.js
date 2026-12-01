@@ -1,7 +1,7 @@
 import {cloudRequest,syncAuthShell} from './cloud.js';
-import {monthlyItems,monthDates,changeLabel} from './monthly-price-model.js';
+import {loadMonthlyPrices} from './monthly-price-source.js';
+import {activationIssue,monthDates,changeLabel} from './monthly-price-model.js';
 import {enableCost} from './cost-enable-model.js';
-import {truckingVersion as enableDelivery} from './overseas-delivery-model.js';
 
 const modules={
  fcl:['整柜铁路','freight_fcl_rail_rates','fcl-rail'],rail:['拼箱铁路','freight_rail_plans','rail-rates'],
@@ -22,13 +22,8 @@ async function load(){
  items=[];$('groups').replaceChildren();$('batch').hidden=true;if(!month){$('notice').textContent='请选择维护月份';return;}
  $('notice').textContent='正在读取采购价…';
  try{
-  const first=monthDates(month).first;
-  const tasks=async()=>{const result=[];for(let offset=0;;offset+=500){
-   const page=await cloudRequest('freight_monthly_price_followups?month_start=eq.'+first+'&order=item_key&limit=500&offset='+offset);
-   result.push(...page);if(page.length<500)return result;
-  }};
-  const [rows,notes]=await Promise.all([cloudRequest('rpc/freight_monthly_price_rows',{method:'POST',body:JSON.stringify({p_month:first})}),tasks()]);
-  if(seq!==generation)return;items=monthlyItems(rows,month,notes);render();
+  const loaded=await loadMonthlyPrices(month);
+  if(seq!==generation)return;items=loaded;render();
  }catch(error){if(seq===generation)$('notice').textContent='读取失败：'+error.message;}
 }
 function render(){
@@ -45,7 +40,7 @@ function render(){
   const candidates=renew?i.prior.filter(r=>r.status==='confirmed'&&r.u<monthDates($('month').value).first&&!r.trainUntil&&!r.departures?.length):i.draft;
   if(candidates.length!==1)continue;
   const r=candidates[0];
-  if(!renew&&(!r.f||!r.u||r.trainUntil))continue;
+  if(!renew&&activationIssue(i,r))continue;
   eligible.set(i.key,[i,r]);
  }
  const all=$('pick-all'),run=$('apply-batch');
@@ -82,7 +77,7 @@ function render(){
      box.setAttribute('aria-label','选择 '+i.origin+' → '+i.destination);boxes.set(i.key,box);cell.prepend(box);
      box.onchange=()=>{if(box.checked)chosen.set(i.key,eligible.get(i.key));else chosen.delete(i.key);updateSelection();};
     }else if(mode==='draft'){
-     cell.append(el('small',i.active.length?' 已有启用价':i.draft.length>1?' 多版本待核对':' 需核对有效期或班次'));
+     cell.append(el('small',activationIssue(i,i.draft[0])));
     }
    }
   };$('groups').append(details);
@@ -98,7 +93,7 @@ function openItem(i){
    el('p',[(r.f||'起日未填')+' 至 '+(r.u||'截止日未填'),r.trainUntil?'适用班列 '+r.trainFrom+' 至 '+r.trainUntil:'',r.unreleased==='true'?'仅限未放箱':'',r.note].filter(Boolean).join('\n')));
   const prev=i.versions.find(x=>x.id===r.oldId)||i.prior.filter(x=>x.id!==r.id&&x.u<monthDates($('month').value).first).at(-1);
   if(i.draft.includes(r))article.append(el('p',changeLabel(r,prev)+(prev?'　'+prev.amount+' → '+price:'')));
-  if(!i.task.paused&&i.draft.includes(r)&&!i.active.length&&r.f&&r.u&&!r.trainUntil)article.append(button('启用',()=>writeVersion(i,r,false)));
+  if(!activationIssue(i,r))article.append(button('启用',()=>writeVersion(i,r,false)));
   if(!i.task.paused&&i.renewable&&r.status==='confirmed'&&i.prior.includes(r))article.append(button('沿用此价至所选月末',()=>writeVersion(i,r,true)));
   $('versions').append(article);
  }
@@ -147,6 +142,14 @@ async function batchWrite(choices,renew){
 }
 async function commitVersions(choices,renew){
  const {first,last}=monthDates($('month').value),type=choices[0][0].kind,table=modules[type][1];
+ if(!renew){
+  const current=await loadMonthlyPrices($('month').value);
+  const byKey=new Map(current.map(item=>[item.key,item]));
+  for(const [i,r] of choices){
+   const item=byKey.get(i.key),issue=activationIssue(item,item?.draft.find(d=>d.id===r.id));
+   if(issue)throw Error(i.origin+' → '+i.destination+'：'+issue);
+  }
+ }
  const originals=new Map();
  for(let start=0;start<choices.length;start+=50){
   const ids=choices.slice(start,start+50).map(([,r])=>r.id);
@@ -163,7 +166,7 @@ async function commitVersions(choices,renew){
    if(row.inputs){row.valid_from=first;row.valid_until=last;q.renewal=marker;const a=q.external?.[q.selected];if(a)a.validUntil=last;}
    else {q.validFrom=first;q.validUntil=last;q.renewal=marker;}
   }
-  return kind==='delivery'?enableDelivery(row,{status:'confirmed'}):enableCost({...row,status:'draft'},kind);
+  return enableCost({...row,status:'draft'},kind);
  });
  await cloudRequest('rpc/freight_monthly_price_commit',{method:'POST',body:JSON.stringify({p_table:table,p_rows:payloads})});
 }

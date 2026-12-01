@@ -1,4 +1,6 @@
 export const terms = {
+  "批量补全缺项": "Complete Missing Fields",
+  "已停用": "Inactive",
   "已启用": "Enabled",
   "待启用": "Pending Activation",
   "待启用新价": "New Rates Pending Activation",

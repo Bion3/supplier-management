@@ -1,3 +1,4 @@
+import {truckingVersion as deliveryVersion} from './overseas-delivery-model.js';
 import {validateRate} from './domestic-model.js';
 import {railUnit} from './rail-unit.js';
 import {truckingVersion} from './trucking-model.js';
@@ -7,6 +8,7 @@ export const latestCosts=rows=>{const old=new Set(rows.map(r=>r.supersedes_id).f
 export function enableCost(row,kind){
  if(row.status==='confirmed')throw Error('已经启用');
  if(!row.origin?.trim()||!row.destination?.trim())throw Error('起运地或目的地缺失');
+ if(kind==='delivery')return deliveryVersion(row,{status:'confirmed'});
  if(kind==='trucking')return truckingVersion(row,{status:'confirmed'});
  if(kind==='rental')return rentalVersion(row,{status:'confirmed'});
  if(kind==='fcl')return fclVersion(row,{status:'confirmed'});
