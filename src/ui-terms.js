@@ -1,5 +1,6 @@
 export const terms = {
   "九条通道简介": "Nine Corridors at a Glance",
+  "展开通道简介": "Show Corridor Summaries",
   "打开完整地图": "Open Full Map",
   "既有陆运": "Existing Land Transport",
   "海运 / 渡轮": "Sea / Ferry",

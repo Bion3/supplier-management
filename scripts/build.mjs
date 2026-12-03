@@ -1,3 +1,4 @@
+import {renderHubCorridors} from './render-hub-corridors.mjs';
 import {mkdir, rm, cp, readFile, writeFile} from 'node:fs/promises';
 await rm('dist', {recursive:true,force:true});
 await mkdir('dist',{recursive:true});
@@ -5,7 +6,8 @@ const htmlFiles=['inquiries.html','orders.html','assistant.html','workspace.html
 const authBoot='<link rel="stylesheet" href="/src/workspace-page.css"><script data-auth-boot src="/src/auth-boot.js"></script>';
 htmlFiles.push('country-management.html','master-data.html','domestic-warehouses.html');
 for(const file of htmlFiles){
- const source=await readFile(file,'utf8');
+ const html=await readFile(file,'utf8');
+ const source=file==='hub.html'?renderHubCorridors(html):html;
  await writeFile(`dist/${file}`,source.replace('</head>',authBoot+'</head>'));
 }
 await cp('client.html','dist/client.html');
