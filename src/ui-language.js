@@ -3,7 +3,7 @@ const storageKey='eurasiago-ui-language';
 let language='zh-CN';
 try { language=localStorage.getItem(storageKey)==='en'?'en':'zh-CN'; } catch {}
 const originals=new WeakMap();
-const selector='header,nav,h1,h2,h3,h4,th,label,button,summary,option,[data-ui-text],.heading>div>p,.hub-heading,.pricing-groups,.workflow';
+const selector='header,nav,h1,h2,h3,h4,th,label,legend,button,summary,option,[data-ui-text],.heading>div>p,.hub-heading,.pricing-groups,.workflow';
 const excluded='script,style,textarea,input,[contenteditable],#source,[data-no-translate]';
 function permitted(element) {
  if(element.closest(excluded))return false;

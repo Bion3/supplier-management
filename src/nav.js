@@ -17,7 +17,8 @@ const pages=[
  {group:'首页',items:[['/hub.html','系统首页'],['/assistant.html','业务助手'],['/daily-dashboard.html','每日任务驾驶舱']]},
  {group:'基础资料',items:[['/master-data.html','基础信息'],['/country-management.html','国家管理'],['/domestic-warehouses.html','国内仓库'],['/','供应商档案']]},
  {group:'成本中心',items:[['/cost.html','成本测算'],['/pricing.html','采购价格中心'],['/monthly-prices.html','月度价格维护']]},
- {group:'客户开发',items:[['/crm.html','客户资源'],['/crm.html?view=key','重点客户'],['/crm.html?view=peers','同行客户'],['/exhibitions.html','展会与展商'],['/industry-resources.html','行业名录与资源'],['/customs-data.html','海关数据'],['/lead-map.html','地图获客'],['/discovery.html','企业线索'],['/inquiries.html','全部询价'],['/inbox.html','回复与跟进'],['/mail.html','开发邮件']]},
+ {group:'客户与邮件',items:[['/crm.html','客户资源'],['/inquiries.html','全部询价'],['/mail.html','邮件工作台'],['/inbox.html','邮件回复']]},
+ {group:'获客渠道',items:[['/discovery.html','企业线索'],['/lead-map.html','地图获客'],['/exhibitions.html','展会与展商'],['/industry-resources.html','行业名录与资源'],['/customs-data.html','海关数据']]},
  {group:'运输管理',items:[['/orders.html','订单管理'],['/tracking.html','运踪与时效'],['/logistics-map.html','物流通道地图']]},
  {group:'知识中心',items:[['/knowledge.html','货代知识库']]}
 ];
@@ -25,12 +26,12 @@ const path=location.pathname==='/index.html'?'/':location.pathname;
 const pricePages={'/overseas-delivery.html':['境外配送','境外配送成本'],'/trucking.html':['国内运输','国内拖车费'],'/container-rental.html':['集装箱与箱务','集装箱租箱价格'],'/pickup-rates.html':['国内运输','本地提货费'],'/rates.html':['国内运输','国内干线费'],'/rail-rates.html':['国际运输','铁路拼箱运费'],'/fcl-rail.html':['国际运输','整箱铁路运费']};
 const customerView=new URLSearchParams(location.search).get('view');
 const currentPath=path==='/crm.html'&&['key','peers'].includes(customerView)?`/crm.html?view=${customerView}`:path;
-const activePath=pricePages[path]?'/pricing.html':currentPath;
+const activePath=pricePages[path]?'/pricing.html':path==='/crm.html'?'/crm.html':currentPath;
 const header=document.querySelector('body>header');
 if(header&&!embedded){
- const active=pricePages[path]?.[1]||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||document.title;
+ const active=pricePages[path]?.[1]||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||(path==='/crm.html'&&customerView==='key'?'重点客户':path==='/crm.html'&&customerView==='peers'?'同行客户':document.title);
  let saved={};try{saved=JSON.parse(localStorage.getItem('eurasiago-nav-groups')||'{}')||{};if(typeof saved!=='object'||Array.isArray(saved))saved={};}catch{}
- const link=(href,label)=>`<a href="${href}" ${href===currentPath?'aria-current="page"':''}>${label}</a>`;
+ const link=(href,label)=>`<a href="${href}" ${(href===currentPath||path==='/crm.html'&&href==='/crm.html')?'aria-current="page"':''}>${label}</a>`;
  const items=section=>section.items.map(([href,label])=>{
   if(href!=='/pricing.html')return link(href,label);
   return `<details class="nav-subgroup" data-nav-group="采购价格中心" ${activePath===href||saved['采购价格中心']?'open':''}><summary>${label}</summary><div class="nav-children">${link(href,'价格库总览')}${Object.entries(pricePages).map(([url,info])=>link(url,info[1])).join('')}</div></details>`;

@@ -31,7 +31,7 @@ export function installDraftBulk(ctx){
  {id:'reply',label:'回复状态',type:'select',options:[['待回复','待回复'],['已回复','已回复'],['无需求','无需求'],['拒绝联系','拒绝联系']],get:r=>r.reply_status||'待回复'},
  {id:'from',label:'创建日期从',type:'from',get:r=>chinaInput(r.created_at)},
  {id:'until',label:'创建日期至',type:'until',get:r=>chinaInput(r.created_at)},
- {id:'delivery',label:'投递情况',type:'select',options:[['bounce','退信'],['other','非退信']],get:r=>r.delivery_status?.startsWith('bounce_')?'bounce':'other'}
+ {id:'delivery',label:'细分状态',type:'select',options:[['scheduled','已安排'],['sending','发送处理中'],['failed','失败'],['unknown','结果不确定'],['bounce','退信']],get:r=>r.delivery_status?.startsWith('bounce_')?'bounce':r.status}
  ],()=>{page=1;render();});
  const statusLabels={draft:'草稿',scheduled:'已安排后台发送',sending:'发送处理中',sent:'服务器已接受',failed:'失败',unknown:'结果不确定，请核查'};
  const td=text=>{const cell=document.createElement('td');cell.textContent=text??'';return cell;};
@@ -44,7 +44,7 @@ export function installDraftBulk(ctx){
   const q=$('draft-search').value.trim().toLowerCase(),state=$('draft-status').value;
   const scoped=messages.filter(m=>(!$('draft-group').value||(byId.get(m.contact_id)?.mail_groups||[]).includes($('draft-group').value))&&[m.recipient,m.subject].join(' ').toLowerCase().includes(q));
   visible=extraFilters.apply(scoped.filter(m=>mailStateMatches(m.status,state,m.delivery_status)));
-  const labels={'':'全部',draft:'待发送草稿',queue:'待发送队列',sent:'发送记录',issues:'异常记录'};
+  const labels={'':'全部',draft:'草稿',queue:'排队中',sent:'已提交',issues:'异常'};
   for(const button of document.querySelectorAll('[data-mail-state]')){const value=button.dataset.mailState;button.textContent=labels[value]+'（'+scoped.filter(m=>mailStateMatches(m.status,value,m.delivery_status)).length+'）';button.setAttribute('aria-pressed',String(value===state));button.disabled=busy;}
   const queued=scoped.filter(m=>mailStateMatches(m.status,'queue')).length;
   $('draft-queue-note').textContent=queued?'待发送队列已保存在系统，退出页面后继续执行；未提交的草稿仍需批量提交。':scoped.some(m=>m.status==='draft')?'草稿尚未提交。选择草稿并批量提交后，可在“待发送队列”查看安排。':'已发送及异常记录会持续保留，可通过上方入口查看。';
@@ -53,7 +53,7 @@ export function installDraftBulk(ctx){
   for(const m of pageRows){
    const tr=document.createElement('tr'),selectCell=td(''),check=document.createElement('input');check.type='checkbox';check.checked=chosen.has(m.id);check.disabled=busy||m.status!=='draft';check.setAttribute('aria-label','选择草稿 '+m.recipient);check.addEventListener('change',()=>{check.checked?chosen.add(m.id):chosen.delete(m.id);render();});selectCell.append(check);
    const reply=td(''),select=document.createElement('select');for(const text of ['待回复','已回复','无需求','拒绝联系'])select.append(new Option(text,text));select.value=m.reply_status||'待回复';select.disabled=busy;select.addEventListener('change',async()=>{const old=m.reply_status;select.disabled=true;try{await ctx.setReply(m,select.value);}catch(e){select.value=old;$('notice').textContent=e.message;}finally{select.disabled=false;}});reply.append(select);
-   const action=td('');action.append(button('查看',()=>ctx.openSaved(m)));if(m.status==='scheduled')action.append(button('取消安排',()=>ctx.cancel(m)));if(m.status==='draft'&&ctx.isConfigured())action.append(button('发送此草稿',()=>ctx.openSaved(m)));
+   const action=td('');action.append(button(m.status==='draft'&&ctx.isConfigured()?'查看并发送':'查看',()=>ctx.openSaved(m)));if(m.status==='scheduled')action.append(button('取消安排',()=>ctx.cancel(m)));
    tr.append(selectCell,td(new Date(m.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})),td(m.recipient),td(m.subject),td(m.delivery_status?.startsWith('bounce_')?'已退信 · 地址已暂停':statusLabels[m.status]||m.status),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(m.error||'—'),reply,action);$('history').append(tr);
   }
   const selectable=pageRows.filter(m=>m.status==='draft'),count=selectable.filter(m=>chosen.has(m.id)).length;
@@ -98,7 +98,7 @@ export function installDraftBulk(ctx){
   }catch(e){if(epoch===ctx.getEpoch()){$('draft-send-error').textContent=e.message+' 已确认提交 '+submitted+' 封；请刷新后核对其余草稿再提交。';try{await ctx.reloadMessages();}catch{} }}
   finally{busy=false;if(epoch===ctx.getEpoch()){render();for(const id of ['draft-send-close','draft-send-mode','draft-send-date'])$(id).disabled=false;$('draft-send-confirm').disabled=true;}}
  });
- for(const button of document.querySelectorAll('[data-mail-state]'))button.addEventListener('click',()=>{$('draft-status').value=button.dataset.mailState;page=1;render();});
+ for(const button of document.querySelectorAll('[data-mail-state]'))button.addEventListener('click',()=>{$('draft-status').value=button.dataset.mailState;extraFilters.reset('delivery');page=1;render();});
  for(const id of ['draft-group','draft-status','draft-search'])$(id).addEventListener(id==='draft-search'?'input':'change',()=>{page=1;render();});
  $('draft-select-page').onchange=e=>{for(const m of pageRows.filter(m=>m.status==='draft'))e.target.checked?chosen.add(m.id):chosen.delete(m.id);render();};
  $('draft-select-filtered').onclick=()=>{for(const m of visible.filter(m=>m.status==='draft'))chosen.add(m.id);render();};$('draft-clear').onclick=()=>{chosen.clear();render();};

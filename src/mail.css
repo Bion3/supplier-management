@@ -73,3 +73,11 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 .preview-recipient:has(.preview-recipient-remove:not([hidden])) summary{padding-right:5.5rem}
 .preview-recipient-remove{position:absolute;top:8px;right:0;padding:6px 12px}
 @media(max-width:680px){.preview-recipient-controls{grid-template-columns:1fr}.preview-recipient-controls button{justify-self:start}}
+
+.customer-mail-nav{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;font-size:13px}
+.customer-mail-nav a{padding:7px 12px;border-radius:7px;background:#eef5f3;color:#285852;text-decoration:none}
+.customer-mail-nav a[aria-current=page]{background:#176d63;color:white;font-weight:700}
+.inbox-filters{display:grid;align-items:end;grid-template-columns:minmax(120px,1fr) minmax(180px,2fr);gap:12px;margin:12px 0}
+.inbox-bounce-help{margin:8px 0}
+.inbox-bounce-help p{margin:10px 16px}
+@media(max-width:520px){.inbox-filters{grid-template-columns:minmax(0,1fr);gap:8px}.mail-state-tabs{flex-wrap:nowrap;overflow:auto;padding-bottom:4px}.mail-state-tabs button{white-space:nowrap}}

@@ -24,7 +24,7 @@ export function createListFilters(bodyId,fields,onChange) {
  body.closest('.table-wrap').before(box);
  function values(){return Object.fromEntries([...inputs].map(([key,input])=>[key,input.value]));}
  function updateTitle(){const n=[...inputs.values()].filter(input=>input.value.trim()).length;title.textContent='更多筛选'+(n?'（已用 '+n+' 项）':'');}
- return {apply:rows=>rows.filter(row=>matchesListFilters(row,values(),fields)),clear:()=>{for(const input of inputs.values())input.value='';updateTitle();}};
+ return {apply:rows=>rows.filter(row=>matchesListFilters(row,values(),fields)),reset:key=>{const input=inputs.get(key);if(input){input.value='';updateTitle();}},clear:()=>{for(const input of inputs.values())input.value='';updateTitle();}};
 }
 export function contactColumns(contacts) {
  const values=channel=>[...new Set(contacts.filter(c=>c.channel===channel).map(c=>c.value).filter(Boolean))].join('\n');

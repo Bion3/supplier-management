@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {mailStateMatches} from '../src/mail-drafts.js';
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+
+test('CRM keeps four primary filters and one batch-stage editor',()=>{
+ const html=read('crm.html'),ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(new Set(ids).size,ids.length);
+ const primary=html.slice(html.indexOf('<div class="toolbar">'),html.indexOf('<details class="crm-filters">'));
+ assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-filter','due']);
+ assert.match(primary,/id="clear-filters"/);
+ for(const id of ['source-filter','directory-filter','contact-filter','mail-group-filter']) assert.match(html,new RegExp('id="'+id+'"'));
+ assert.doesNotMatch(html,/id="(?:bulk-stage|apply-bulk-stage)"/);
+ assert.match(read('src/crm-bulk.js'),/name="development_stage"/);
+ const detail=html.slice(html.indexOf('<dialog id="detail"'),html.indexOf('<dialog id="mail-permission-editor"'));
+ assert(detail.indexOf('followup-form')<detail.indexOf('portal-account-panel'));
+ assert.match(detail,/<details id="portal-account-panel"/);
+});
+
+test('mail has one preview action, one state switch, and distinct inbox navigation',()=>{
+ const html=read('mail.html'),inbox=read('inbox.html');
+ assert.match(html,/id="compose-preview"/);
+ assert.doesNotMatch(html,/id="(?:preview|quick-test)"|<select id="draft-status"/);
+ assert.equal((html.match(/data-mail-state=/g)||[]).length,5);
+ assert.match(html,/href="\/mail\.html" aria-current="page"/);
+ assert.match(inbox,/href="\/inbox\.html" aria-current="page"/);
+ assert(mailStateMatches('scheduled','queue'));
+ assert(mailStateMatches('sending','queue'));
+ assert(mailStateMatches('sent','issues','bounce_invalid'));
+ assert(!mailStateMatches('draft','queue'));
+});

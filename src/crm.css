@@ -37,3 +37,20 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 .crm-page[data-customer-view="key"] #workspace .toolbar>label,
 .crm-page[data-customer-view="key"] #workspace .crm-filters,
 .crm-page[data-customer-view="key"] #workspace .crm-quick-menu{display:none}
+
+.crm-page #workspace .toolbar{grid-template-columns:minmax(210px,2fr) repeat(3,minmax(120px,1fr))}
+.crm-filter-group{min-width:0;margin:10px 0;padding:8px 10px;border:1px solid #dae7e4;border-radius:8px}
+.crm-filter-group legend{padding:0 5px;color:#416964;font-size:12px;font-weight:700}
+.crm-filters .crm-filter-group .fields{margin:0}
+.crm-filter-actions{flex-wrap:wrap}
+.crm-detail-section{margin:12px 0;padding:10px 12px;border:1px solid #dae7e4;border-radius:8px}
+.crm-detail-section>summary{cursor:pointer;color:#325c56;font-weight:700}
+.crm-detail-section[open]>summary{margin-bottom:10px}
+@media(max-width:1050px){.crm-page #workspace .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .crm-page #workspace .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .crm-page #workspace .toolbar label:first-child{grid-column:1/-1}
+ .crm-page #workspace .crm-selection{position:static}
+ .crm-page #workspace .crm-filter-group .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:380px){.crm-page #workspace .crm-filter-group .fields{grid-template-columns:minmax(0,1fr)}}
