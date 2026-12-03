@@ -1,3 +1,4 @@
+import {corridorEnglish} from './logistics-map-locale.js';
 import {hubs, routes} from './logistics-base-network.js';
 import {corridors, extraHubs} from './logistics-corridors.js';
 
@@ -43,9 +44,25 @@ const labels = cityLabels.map(([id, zh, en]) => {
   add(svg, 'circle', {cx:x, cy:y, r:3, class:'hub-map-station'});
   return {element:add(svg, 'text', {x:x + 7, y:y - 7}), zh, en};
 });
+const summary = document.getElementById('hub-corridor-list');
+const introductions = corridors.map(corridor => {
+  const item = document.createElement('li');
+  item.style.setProperty('--corridor-color', corridor.color);
+  const name = document.createElement('strong');
+  const note = document.createElement('span');
+  item.append(name, note);
+  summary.append(item);
+  return {corridor, name, note};
+});
+
 function updateLabels() {
   const english = document.documentElement.lang === 'en';
   for (const {element, zh, en} of labels) element.textContent = english ? en : zh;
+  for (const {corridor, name, note} of introductions) {
+    const content = english ? corridorEnglish[corridor.id] : corridor;
+    name.textContent = content.name;
+    note.textContent = content.note;
+  }
 }
 updateLabels();
 new MutationObserver(updateLabels).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
