@@ -34,3 +34,23 @@ test('login return URL accepts only same-origin business pages',()=>{
  for(const url of ['https://evil.example/','//evil.example/','javascript:alert(1)','/api/session','/login.html'])assert.equal(loginDestination(url,origin),'/hub.html');
 });
 test('customer portal is a public shell while internal orders remain protected',async()=>{assert.equal((await protectPage(new Request(origin+'/client.html'),{proceed})).status,200);assert.equal((await protectPage(new Request(origin+'/orders.html'),{proceed})).status,303);});
+
+test('root/default login opens system home without changing explicit supplier or task links',()=>{
+ assert.equal(loginDestination(null,origin),'/hub.html');
+ assert.equal(loginDestination('/',origin),'/hub.html');
+ assert.equal(loginDestination('/?ref=homepage#main',origin),'/hub.html?ref=homepage#main');
+ assert.equal(loginDestination('/index.html',origin),'/index.html');
+ assert.equal(loginDestination('/workspace.html?page=%2F',origin),'/workspace.html?page=%2F');
+ assert.equal(loginDestination('/crm.html?view=peers#list',origin),'/crm.html?view=peers#list');
+});
+
+test('authenticated root goes to system home and explicit supplier entry remains intact',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/auth-boot.js',import.meta.url),'utf8');
+ for(const [pathname,search,page] of [['/','','/hub.html'],['/index.html','','/index.html'],['/mail.html','?view=drafts','/mail.html?view=drafts']]){
+  let redirect;const window={stop(){},addEventListener(){}};window.parent=window;
+  runInNewContext(source,{window,document:{documentElement:{}},location:{pathname,search,hash:'',replace:u=>{redirect=u;}}});
+  assert.equal(redirect,'/workspace.html?page='+encodeURIComponent(page));
+ }
+});

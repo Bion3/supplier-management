@@ -12,7 +12,8 @@
   try{if(window.parent.eurasiagoWorkspace)root.classList.add('workspace-embedded');}catch{}
  }else if(location.pathname!=='/workspace.html'){
   window.stop();
-  location.replace('/workspace.html?page='+encodeURIComponent(location.pathname+location.search+location.hash));
+  const page=location.pathname==='/'?'/hub.html':location.pathname;
+  location.replace('/workspace.html?page='+encodeURIComponent(page+location.search+location.hash));
   return;
  }
  requireLogin();

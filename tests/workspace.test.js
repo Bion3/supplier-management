@@ -11,7 +11,7 @@ test('task URLs preserve business context and exclude foreign, login and recursi
  assert.equal(taskURL('/crm.html?view=peers#list',origin),'/crm.html?view=peers#list');
  for(const value of ['https://other.test/crm.html','javascript:alert(1)','/workspace.html','/login.html','/api/mail'])assert.equal(taskURL(value,origin),null);
  assert.equal(loginDestination('/workspace.html?page=%2Flead-map.html',origin),'/workspace.html?page=%2Flead-map.html');
- for(const page of taskPages)assert.equal(loginDestination(page,origin),page);
+ for(const page of taskPages)assert.equal(loginDestination(page,origin),page==='/'?'/hub.html':page);
 });
 
 test('switching tasks preserves live frames, page state, close cancellation and bounded memory',async()=>{
@@ -22,10 +22,10 @@ test('switching tasks preserves live frames, page state, close cancellation and 
   addEventListener(name,fn){this.events[name]=fn;}scrollIntoView(){}focus(){}
   remove(){this.parent.children=this.parent.children.filter(node=>node!==this);}
  }
- const nodes=new Map(['task-tabs','task-panels','task-status','new-task'].map(id=>[id,new Element()]));
+ const nodes=new Map(['task-tabs','task-panels','task-status','new-task','workspace-account-email','workspace-logout'].map(id=>[id,new Element()]));
  const location={origin:'https://crm.example.test',href:'https://crm.example.test/workspace.html',search:'',pathname:'/workspace.html'};
  let confirmed=false;const window={history:{pushState(){}},addEventListener(){}};
- const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:()=>[],querySelector:()=>null,createElement:()=>new Element(),addEventListener(){},title:''},window,location,URL,URLSearchParams,taskURL,workspaceToken(){},confirm:()=>confirmed});
+ const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:()=>[],querySelector:()=>null,createElement:()=>new Element(),addEventListener(){},title:''},window,location,URL,URLSearchParams,taskURL,workspaceToken(){},currentUser:()=>({email:'fixture@example.test'}),confirm:()=>confirmed});
  const source=(await readFile(new URL('../src/workspace.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
  vm.runInContext(source,context);
  const api=window.eurasiagoWorkspace,frames=nodes.get('task-panels').children;
