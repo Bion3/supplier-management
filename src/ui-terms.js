@@ -1,4 +1,9 @@
 export const terms = {
+  "打开完整地图": "Open Full Map",
+  "既有陆运": "Existing Land Transport",
+  "海运 / 渡轮": "Sea / Ferry",
+  "规划 / 建设铁路": "Planned / Under-construction Rail",
+  "底图暂不可用": "Basemap Unavailable",
   "批量补全缺项": "Complete Missing Fields",
   "已停用": "Inactive",
   "已启用": "Enabled",
