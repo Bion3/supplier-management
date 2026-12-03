@@ -41,7 +41,7 @@ export const routes = [
   {id:"trunk-west",points:["xian","alashankou"],via:[[103.83,36.06],[94.66,40.14],[87.62,43.82]],kind:"main"},
   {id:"trunk-khorgos",points:["xian","khorgos"],via:[[103.83,36.06],[94.66,40.14],[87.62,43.82]],kind:"main"},
   {id:"central-almaty",points:["khorgos","almaty"],kind:"central"},
-  {id:"central-tashkent",points:["almaty","tashkent"],kind:"central"},
+  // Almaty–Tashkent is traced via Saryagash in the selected corridors, rather than as a straight shortcut.
   {id:"europe-moscow",points:["alashankou","moscow"],via:[[80.5,50.4],[73.37,54.99],[60.6,56.84],[49.1,55.8]],kind:"europe"},
   {id:"europe-mala",points:["moscow","mala"],via:[[32.05,54.78],[27.56,53.90],[23.68,52.10]],kind:"europe"},
   {id:"europe-hamburg",points:["mala","hamburg"],kind:"europe"},

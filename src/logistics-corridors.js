@@ -235,7 +235,7 @@ export const corridors = [
     "id": 1,
     "name": "中欧班列中间走廊",
     "en": "TITR",
-    "color": "#246b9c",
+    "color": "#2466a1",
     "status": "已有多式联运",
     "note": "中国—哈萨克斯坦—里海—阿塞拜疆—格鲁吉亚—欧洲；经土耳其或黑海港口。",
     "segments": [
@@ -313,7 +313,7 @@ export const corridors = [
     "id": 2,
     "name": "国际南北运输走廊",
     "en": "INSTC",
-    "color": "#b6385b",
+    "color": "#a93653",
     "status": "已有运输／铁路缺口",
     "note": "西岸阿斯塔拉—拉什特铁路尚有缺口，可经公路衔接；东岸及跨里海为不同分支。",
     "segments": [
@@ -387,7 +387,7 @@ export const corridors = [
     "id": 3,
     "name": "中国—中亚—伊朗铁路通道",
     "en": "China–Central Asia–Iran",
-    "color": "#b77a18",
+    "color": "#b8561a",
     "status": "已有运输",
     "note": "经哈萨克斯坦、乌兹别克斯坦／土库曼斯坦，萨拉赫斯或因切布伦入境伊朗。",
     "segments": [
@@ -396,6 +396,8 @@ export const corridors = [
           "xian",
           "khorgos",
           "almaty",
+          "shymkent",
+          "saryagash",
           "tashkent",
           "bukhara",
           "ashgabat",
@@ -420,7 +422,7 @@ export const corridors = [
     "id": 4,
     "name": "青金石走廊",
     "en": "Lapis Lazuli",
-    "color": "#8254aa",
+    "color": "#754b99",
     "status": "区域运输基础",
     "note": "阿富汗—土库曼巴希—巴库—格鲁吉亚—欧洲，多式联运衔接。",
     "segments": [
@@ -469,7 +471,7 @@ export const corridors = [
     "id": 5,
     "name": "跨阿富汗铁路",
     "en": "Trans-Afghan",
-    "color": "#27855b",
+    "color": "#727c8c",
     "status": "规划／可研",
     "note": "铁路中段尚处可研阶段；图中南段为通道方向，不代表全程铁路已运营。",
     "segments": [
@@ -495,7 +497,7 @@ export const corridors = [
     "id": 6,
     "name": "中巴经济走廊",
     "en": "CPEC",
-    "color": "#00848c",
+    "color": "#796524",
     "status": "既有公路为主",
     "note": "喀什—巴基斯坦—瓜达尔港；现有通道以公路为主，港口及铁路项目推进。",
     "segments": [
@@ -513,7 +515,7 @@ export const corridors = [
     "id": 7,
     "name": "印度—中东—欧洲走廊",
     "en": "IMEC",
-    "color": "#d46d3e",
+    "color": "#93566e",
     "status": "框架／未贯通",
     "note": "2023年签署框架，全程铁路尚未贯通；陆段按规划展示。",
     "segments": [
@@ -546,7 +548,7 @@ export const corridors = [
     "id": 8,
     "name": "伊拉克发展之路",
     "en": "Development Road",
-    "color": "#775847",
+    "color": "#895441",
     "status": "规划推进",
     "note": "法奥港—伊拉克—土耳其—欧洲，铁路与公路建设项目。",
     "segments": [
@@ -565,7 +567,7 @@ export const corridors = [
     "id": 9,
     "name": "中吉乌铁路",
     "en": "CKU",
-    "color": "#586b7c",
+    "color": "#6b6188",
     "status": "建设中",
     "note": "喀什—吉尔吉斯斯坦—乌兹别克斯坦，可衔接中间走廊及伊朗通道。",
     "segments": [
@@ -579,9 +581,46 @@ export const corridors = [
         "kind": "planned"
       }
     ]
+  },
+  {
+    id:10,name:'波兰 E20 铁路衔接',en:'Poland E20',color:'#1c517a',status:'既有铁路衔接',
+    note:'马拉舍维奇经比亚瓦-波德拉斯卡、谢德尔采接入华沙。仅示波兰境内 E20 衔接，不代表跨境班期。',
+    sources:[{label:'PKP PLK',url:'https://www.plk-sa.pl/files/public/user_upload/pdf/Akty_prawne_i_przepisy/Instrukcje/Wydruk/Id-12__D29__Wykaz_linii.pdf#page=85'},{label:'Polish rail network',url:'https://zsk.gov.pl/korzysci/korytarze/magistrala-wschod-zachod/'}],
+    segments:[{nodes:['mala','bialapodlaska','siedlce','warsaw'],kind:'land'}]
+  },
+  {
+    id:11,name:'哈萨克斯坦—乌兹别克斯坦铁路衔接',en:'Kazakhstan–Uzbekistan',color:'#28764c',status:'既有跨境铁路',
+    note:'阿拉木图经奇姆肯特、萨雷阿加什口岸至塔什干。为中亚铁路衔接示意，不代表已确认班期。',
+    sources:[{label:'Kazakhstan Temir Zholy',url:'https://railways.kz/ru/news2025/zheleznodorozhniki-kazahstana-uzbekistana-i-tadzhikistana-obsudi/'},{label:'CAREC',url:'https://www.carecprogram.org/uploads/Situation-of-Railways-in-CAREC_8th_2022-9-19_WEB.pdf#page=98'}],
+    segments:[{nodes:['almaty','shymkent','saryagash','tashkent'],kind:'land'}]
+  },
+  {
+    id:12,name:'中老铁路',en:'China–Laos Railway',color:'#008078',status:'既有客货铁路',
+    note:'昆明经磨憨、磨丁及琅勃拉邦至万象。示意已通车铁路，不承诺发运班期或舱位。',
+    sources:[{label:'State Council of China',url:'https://english.www.gov.cn/news/202507/18/content_WS687a0a64c6d0868f4e8f443a.html'},{label:'China–Laos rail freight',url:'https://english.www.gov.cn/archive/statistics/202603/25/content_WS69c3d865c6d00ca5f9a0a17e.html'}],
+    segments:[{nodes:['kunming','mohan','boten','luangprabang','vientiane'],kind:'land'}]
   }
 ];
 
 export function corridorNodeIds(selected='all') {
   return [...new Set(corridors.filter(c=>selected==='all'||String(c.id)===String(selected)).flatMap(c=>c.segments.flatMap(s=>s.nodes)))];
+}
+
+// A schematic edge is drawn once per transport class. Shared edges use a neutral color
+// in the overview; selecting a corridor restores its own color on those edges.
+export const sharedRouteColor='#516b76';
+export function corridorEdges(catalog=corridors){
+ const edges=new Map();
+ for(const corridor of catalog)for(const segment of corridor.segments){
+  const kind=segment.kind==='road'?'land':segment.kind;
+  for(let i=1;i<segment.nodes.length;i++){
+   const [a,b]=[segment.nodes[i-1],segment.nodes[i]].sort();
+   if(a===b)continue;
+   const key=JSON.stringify([kind,a,b]);
+   if(!edges.has(key))edges.set(key,{kind,nodes:[a,b],corridors:[]});
+   const entry=edges.get(key);
+   if(!entry.corridors.some(item=>item.id===corridor.id))entry.corridors.push(corridor);
+  }
+ }
+ return [...edges.values()];
 }

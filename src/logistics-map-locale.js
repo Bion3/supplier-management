@@ -1,6 +1,16 @@
 const baseNames={xian:"Xi'an",zhengzhou:"Zhengzhou",wuhan:"Wuhan",yiwu:"Yiwu",shenzhen:"Shenzhen",alashankou:"Alashankou",khorgos:"Khorgos",almaty:"Almaty",tashkent:"Tashkent",aktau:"Aktau",baku:"Baku",tehran:"Tehran",istanbul:"Istanbul",moscow:"Moscow",mala:"Małaszewicze",warsaw:"Warsaw",hamburg:"Hamburg",duisburg:"Duisburg",paris:"Paris",milan:"Milan",budapest:"Budapest",suzhou:"Suzhou",nanjing:"Nanjing",chengdu:"Chengdu",manzhouli:"Manzhouli",zabaikalsk:"Zabaykalsk",erlian:"Erenhot",zamynuud:"Zamyn-Uud",dostyk:"Dostyk",altynkol:"Altynkol",brest:"Brest",minsk:"Minsk",prague:"Prague",rotterdam:"Rotterdam",munich:"Munich",verona:"Verona",liege:"Liège",katowice:"Katowice",vienna:"Vienna",belgrade:"Belgrade",ashgabat:"Ashgabat",mary:"Mary",london:"London",gdansk:"Gdańsk",xuzhou:"Xuzhou",shijiazhuang:"Shijiazhuang",jinan:"Jinan",shenyang:"Shenyang",changchun:"Changchun",ulaanbaatar:"Ulaanbaatar",sukhbaatar:"Sükhbaatar",naushki:"Naushki",ulanude:"Ulan-Ude",harbin:"Harbin",chita:"Chita",irkutsk:"Irkutsk",novosibirsk:"Novosibirsk",yekaterinburg:"Yekaterinburg",stpetersburg:"St. Petersburg"};
 export const stationNamesEn={...baseNames,...{"astrakhan": "Astrakhan", "atyrau": "Atyrau", "beineu": "Beyneu", "bereket": "Bereket", "incheh": "Incheh Borun / Akyayla (Etrek)", "makhachkala": "Makhachkala", "astara": "Astara", "rasht": "Rasht", "anzali": "Bandar Anzali", "abbas": "Bandar Abbas", "mumbai": "Mumbai", "tbilisi": "Tbilisi", "kars": "Kars", "poti": "Poti", "constanta": "Constanța / Europe", "turkmenbashi": "Turkmenbashi", "bukhara": "Bukhara", "sarakhs": "Sarakhs", "torghundi": "Torghundi", "termez": "Termez", "mazar": "Mazar-i-Sharif", "kharlachi": "Kharlachi", "karachi": "Karachi", "kashgar": "Kashgar", "islamabad": "Islamabad", "gwadar": "Gwadar", "jebel": "Jebel Ali", "riyadh": "Riyadh", "jordan": "Jordan (Amman)", "haifa": "Haifa", "faw": "Al Faw", "baghdad": "Baghdad", "mosul": "Mosul", "kyrgyz": "Kyrgyzstan", "andijan": "Andijan", "kuryk": "Kuryk Port", "alat": "Alat Port", "herat": "Herat (direction)"}};
 export const mapTerms={
+  '欧亚站点网络 · 部分国际物流通道':'Eurasian network · Selected international corridors',
+  '已收录通道':'Mapped Corridors',
+  '当前全部收录通道':'All Mapped Corridors',
+  '共享路段':'Shared Segments',
+  '参考铁路网络':'Reference Railway Network',
+  '彩色为各通道，深灰为共享路段，浅灰为参考网络。':'Colors identify individual corridors. Dark grey marks shared segments; light grey marks the reference network.',
+  '欧亚物流通道':'Eurasian Logistics Corridors',
+  '查看线路来源':'Route Sources',
+  '部分通道依据原始示意图，新增线路参考公开铁路资料。图中节点与线路为示意，不代表实际轨道、班期、口岸状态或可订舱承诺。':'Selected corridors are based on the original schematic and public railway sources. Nodes and lines are illustrative, not exact tracks, schedules, border status or a booking commitment.',
+
   "运输管理 / 欧亚物流网络": "Transport / Eurasian logistics network",
   "物流通道地图": "Logistics corridor map",
   "官网欧亚站点网络 · 里海周边九条国际物流通道": "Eurasian network · Nine Caspian-region corridors",
@@ -34,6 +44,10 @@ export const mapTerms={
   "区域点位仅供定位，未标注连线不代表已开通运输服务。": "Regional nodes are location references only; they do not imply an operating transport service."
 };
 export const corridorEnglish={
+  10:{name:'Poland E20 rail connection',status:'Existing rail connection',note:'Małaszewicze connects to Warsaw via Biała Podlaska and Siedlce. This Polish E20 segment does not indicate a cross-border schedule.'},
+  11:{name:'Kazakhstan–Uzbekistan rail connection',status:'Existing cross-border railway',note:'Almaty links to Tashkent via Shymkent and the Saryagash border crossing. Schematic Central Asian rail connection, not a confirmed schedule.'},
+  12:{name:'China–Laos Railway',status:'Existing passenger and freight railway',note:'Kunming connects to Vientiane via Mohan, Boten and Luang Prabang. Existing tracks are shown; service dates and capacity are not guaranteed.'},
+
   "1": {
     "name": "Middle Corridor (TITR)",
     "status": "Existing multimodal services",

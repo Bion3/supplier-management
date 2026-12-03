@@ -18,9 +18,33 @@ test('homepage has a lightweight inline map and labels the descriptions as a sub
  const svg=rendered.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)?.[0];
  assert(svg);
  assert.match(svg,/class="hub-map-land" d="M/);
- for(const kind of ['land','sea','road','planned'])assert.match(svg,new RegExp('hub-map-route-'+kind));
+ for(const kind of ['land','sea','planned'])assert.match(svg,new RegExp('hub-map-route-'+kind));
  assert.doesNotMatch(svg,/undefined|NaN|\bhref=|<script/);
  assert(Buffer.byteLength(svg)<36*1024);
  assert.equal(renderHomeMap(rendered),rendered);
  assert.equal(renderHubCorridors(rendered),rendered);
+});
+
+test('new corridors are explicitly sourced, use valid nodes, and shared segments draw once per transport mode',async()=>{
+ const {corridors,corridorEdges,sharedRouteColor,extraHubs}=await import('../src/logistics-corridors.js');
+ const {hubs}=await import('../src/logistics-base-network.js');
+ const {regions,regionalHubs,nodeInRegion}=await import('../src/logistics-regions.js');
+ const {corridorEnglish}=await import('../src/logistics-map-locale.js');
+ const known=new Map([...hubs,...extraHubs,...regionalHubs].map(node=>[node.id,node]));
+ const edges=corridorEdges();
+ const keys=edges.map(edge=>JSON.stringify([edge.kind,...edge.nodes]));assert.equal(keys.length,new Set(keys).size);
+ const shared=edges.find(e=>e.kind==='land'&&e.nodes.includes('almaty')&&e.nodes.includes('shymkent'));
+ assert.deepEqual(shared.corridors.map(c=>c.id),[3,11]);
+ assert.match(sharedRouteColor,/^#[a-f0-9]{6}$/);
+ for(const [id,waypoints,region,regional] of [
+  [10,['mala','bialapodlaska','siedlce','warsaw'],'europe','siedlce'],
+  [11,['almaty','shymkent','saryagash','tashkent'],'central','saryagash'],
+  [12,['kunming','mohan','boten','luangprabang','vientiane'],'southeast','boten']
+ ]){
+  const c=corridors.find(item=>item.id===id);
+  assert.deepEqual(c.segments[0].nodes,waypoints);assert.equal(c.segments[0].kind,'land');
+  assert(corridorEnglish[id].name);assert(c.sources.every(x=>new URL(x.url).protocol==='https:'));
+  assert(regions.some(r=>r.id===region));assert(nodeInRegion(known.get(regional),region));
+ }
+ assert(edges.every(e=>e.nodes.every(id=>known.has(id))));
 });

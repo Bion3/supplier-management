@@ -32,3 +32,4 @@ html[lang=en] .hub-map-en{display:inline}
 .hub-map-legend .sea{border-top-style:dotted}
 .hub-map-legend .planned{border-top-style:dashed}
 @media(max-width:520px){.hub-corridor-summary{padding:10px 12px}#hub-overview-map text{font-size:27px}}
+.hub-map-legend .shared{border-color:#516b76}
