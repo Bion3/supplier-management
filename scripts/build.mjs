@@ -1,3 +1,4 @@
+import {renderHomeMap} from './render-home-map.mjs';
 import {renderHubCorridors} from './render-hub-corridors.mjs';
 import {mkdir, rm, cp, readFile, writeFile} from 'node:fs/promises';
 await rm('dist', {recursive:true,force:true});
@@ -7,7 +8,7 @@ const authBoot='<link rel="stylesheet" href="/src/workspace-page.css"><script da
 htmlFiles.push('country-management.html','master-data.html','domestic-warehouses.html');
 for(const file of htmlFiles){
  const html=await readFile(file,'utf8');
- const source=file==='hub.html'?renderHubCorridors(html):html;
+ const source=file==='hub.html'?renderHomeMap(renderHubCorridors(html)):html;
  await writeFile(`dist/${file}`,source.replace('</head>',authBoot+'</head>'));
 }
 await cp('client.html','dist/client.html');
