@@ -1,3 +1,5 @@
+import {routes as networkLinks} from './logistics-base-network.js';
+
 export const extraHubs = [
   {
     "id": "astrakhan",
@@ -230,7 +232,7 @@ export const extraHubs = [
     "lat": 34.35
   }
 ];
-export const corridors = [
+const featuredCorridors = [
   {
     "id": 1,
     "name": "中欧班列中间走廊",
@@ -400,6 +402,7 @@ export const corridors = [
           "saryagash",
           "tashkent",
           "bukhara",
+          "mary",
           "ashgabat",
           "sarakhs",
           "tehran"
@@ -602,6 +605,33 @@ export const corridors = [
   }
 ];
 
+// The existing network links and named corridors belong to the same display catalog.
+// These coarse shapes are already represented by more explicit waypoint chains.
+export const supersededNetworkLinks=Object.freeze({
+ 'europe-mala':'europe-minsk → europe-brest → europe-border-mala',
+ 'caspian-baku':'corridor 1: Aktau–Baku ferry',
+ 'iran-tehran':'corridor 3: Tashkent–Bukhara–Mary–Ashgabat–Sarakhs–Tehran',
+ 'turkiye-istanbul':'corridor 1: Baku–Tbilisi–Kars–Istanbul',
+ 'iran-mary':'corridor 3: Tashkent–Bukhara–Mary',
+ 'iran-ashgabat':'corridor 3: Mary–Ashgabat'
+});
+const transportPages=[{label:'EurasiaGo · Freight Routes',url:'https://www.eurasiago.com/routes'}];
+const networkFamilies=[
+ {id:13,name:'中国—欧洲铁路衔接',en:'China–Europe Rail',color:'#285c9a',status:'铁路网络示意',note:'经西部口岸并衔接欧洲骨干及分拨节点。图示不保证具体通关口岸、班期或可订舱。',sources:transportPages,
+  accepts:r=>r.id.startsWith('europe-')||r.kind==='main'},
+ {id:14,name:'中俄铁路通道',en:'China–Russia Rail',color:'#8b4162',status:'铁路网络示意',note:'包含满洲里及二连浩特方向，与俄罗斯内陆铁路网络衔接。出运条件与边境状态以实际确认为准。',sources:transportPages,
+  accepts:r=>/^(ru-|mn-|border-(manchuria|mongolia))/.test(r.id)},
+ {id:15,name:'中亚及里海衔接',en:'Central Asia & Caspian Links',color:'#26734f',status:'多式联运网络示意',note:'展示中国西部口岸、中亚枢纽及里海衔接，里海段与陆运段不可视作同一班列。',sources:transportPages,
+  accepts:r=>r.kind==='main'||r.kind==='central'||r.id==='caspian-aktau'},
+ {id:16,name:'国内集货支线',en:'China Consolidation Feeders',color:'#5d7893',status:'集货网络示意',note:'展示国内集货节点与干线接驳方向，不代表每段都有直达班列。',sources:transportPages,
+  accepts:r=>r.kind==='feeder'},
+];
+export const corridors=[...featuredCorridors,...networkFamilies.map(({accepts,...family})=>({
+ ...family,overviewSummary:false,
+ segments:networkLinks.filter(r=>!Object.hasOwn(supersededNetworkLinks,r.id)&&accepts(r))
+   .map(r=>({nodes:r.points,via:r.via,kind:r.mode==='multimodal'?'sea':'land',networkId:r.id}))
+}))];
+
 export function corridorNodeIds(selected='all') {
   return [...new Set(corridors.filter(c=>selected==='all'||String(c.id)===String(selected)).flatMap(c=>c.segments.flatMap(s=>s.nodes)))];
 }
@@ -617,8 +647,11 @@ export function corridorEdges(catalog=corridors){
    const [a,b]=[segment.nodes[i-1],segment.nodes[i]].sort();
    if(a===b)continue;
    const key=JSON.stringify([kind,a,b]);
-   if(!edges.has(key))edges.set(key,{kind,nodes:[a,b],corridors:[]});
+   if(!edges.has(key))edges.set(key,{kind,nodes:[a,b],via:[],corridors:[]});
    const entry=edges.get(key);
+   if(segment.nodes.length===2&&segment.via?.length>entry.via.length){
+    entry.via=a===segment.nodes[0]?segment.via:[...segment.via].reverse();
+   }
    if(!entry.corridors.some(item=>item.id===corridor.id))entry.corridors.push(corridor);
   }
  }

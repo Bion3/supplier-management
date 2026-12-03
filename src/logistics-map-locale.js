@@ -5,8 +5,7 @@ export const mapTerms={
   '已收录通道':'Mapped Corridors',
   '当前全部收录通道':'All Mapped Corridors',
   '共享路段':'Shared Segments',
-  '参考铁路网络':'Reference Railway Network',
-  '彩色为各通道，深灰为共享路段，浅灰为参考网络。':'Colors identify individual corridors. Dark grey marks shared segments; light grey marks the reference network.',
+  '全部线路统一显示：颜色区分通道，深灰表示共用路段。':'All routes use the same map: colors identify corridors and dark grey marks shared segments.',
   '欧亚物流通道':'Eurasian Logistics Corridors',
   '查看线路来源':'Route Sources',
   '部分通道依据原始示意图，新增线路参考公开铁路资料。图中节点与线路为示意，不代表实际轨道、班期、口岸状态或可订舱承诺。':'Selected corridors are based on the original schematic and public railway sources. Nodes and lines are illustrative, not exact tracks, schedules, border status or a booking commitment.',
@@ -44,6 +43,11 @@ export const mapTerms={
   "区域点位仅供定位，未标注连线不代表已开通运输服务。": "Regional nodes are location references only; they do not imply an operating transport service."
 };
 export const corridorEnglish={
+  13:{name:'China–Europe rail connections',status:'Rail network schematic',note:'Western border gateways connect to the European trunk and distribution network. The map does not guarantee border access, departure dates or bookings.'},
+  14:{name:'China–Russia rail corridors',status:'Rail network schematic',note:'The Manzhouli and Erenhot directions connect to Russia’s inland railway network. Operations and border status must be confirmed for each shipment.'},
+  15:{name:'Central Asia and Caspian connections',status:'Multimodal network schematic',note:'Connections between western China, Central Asian hubs and Caspian interchange points. Land and Caspian legs need separate confirmation.'},
+  16:{name:'Domestic consolidation feeders',status:'Consolidation network schematic',note:'Chinese consolidation points connect to trunk routes; the map does not imply a direct train on each segment.'},
+
   10:{name:'Poland E20 rail connection',status:'Existing rail connection',note:'Małaszewicze connects to Warsaw via Biała Podlaska and Siedlce. This Polish E20 segment does not indicate a cross-border schedule.'},
   11:{name:'Kazakhstan–Uzbekistan rail connection',status:'Existing cross-border railway',note:'Almaty links to Tashkent via Shymkent and the Saryagash border crossing. Schematic Central Asian rail connection, not a confirmed schedule.'},
   12:{name:'China–Laos Railway',status:'Existing passenger and freight railway',note:'Kunming connects to Vientiane via Mohan, Boten and Luang Prabang. Existing tracks are shown; service dates and capacity are not guaranteed.'},

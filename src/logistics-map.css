@@ -5,6 +5,6 @@
 .station-browser{background:white;border:1px solid #dbe6e5;border-radius:10px;padding:10px 14px}.station-browser summary{cursor:pointer;font-size:13px}.station-browser #station-results{max-height:180px;overflow:auto;padding-top:8px}.station-hover{font-weight:700;stroke:#fff;stroke-width:4;paint-order:stroke}
 
 .corridor-tools .check input[type="checkbox"]{width:16px;height:16px;min-height:16px;min-width:16px;margin:0;flex:0 0 16px;accent-color:#117d70}.corridor-tools label.check{display:flex;flex-direction:row;align-items:center;gap:7px}
-.route.reference-line{pointer-events:none;cursor:default}
-.corridor-legend .shared{border-color:#516b76}.corridor-legend .reference{border-color:#b9c8cb}
+
+.corridor-legend .shared{border-color:#516b76}
 .corridor-source-link{display:block;color:#156b63;font-size:13px;margin:6px 0;overflow-wrap:anywhere}

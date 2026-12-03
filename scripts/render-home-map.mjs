@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
-import {hubs,routes} from '../src/logistics-base-network.js';
-import {corridors,extraHubs,corridorEdges,sharedRouteColor} from '../src/logistics-corridors.js';
+import {hubs} from '../src/logistics-base-network.js';
+import {extraHubs,corridorEdges,sharedRouteColor} from '../src/logistics-corridors.js';
 
 import {regionalHubs} from '../src/logistics-regions.js';
 
@@ -71,21 +71,20 @@ export function renderHomeMap(source){
  const marker='<!-- hub:overview-map -->';
  if(!source.includes(marker))return source;
  if(!svg){
-  const networks=routes.map(route=>path([at(route.points[0]),...(route.via||[]).map(project),at(route.points.at(-1))])).join('');
   const lanesByStyle=new Map();
   for(const edge of corridorEdges()){
    const shared=edge.corridors.length>1;
    const color=shared?sharedRouteColor:edge.corridors[0].color;
    if(!/^#[a-f0-9]{6}$/i.test(color)||!['land','sea','planned'].includes(edge.kind))throw Error('Invalid overview route');
    const key=[edge.kind,color,shared?' hub-map-shared':''].join('|');
-   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+path(edge.nodes.map(at)));
+   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+path([at(edge.nodes[0]),...edge.via.map(project),at(edge.nodes[1])]));
   }
   const lanes=[...lanesByStyle].map(([key,data])=>{
    const [kind,color,shared]=key.split('|');
    return '<path class="hub-map-route hub-map-route-'+kind+shared+'" stroke="'+color+'" d="'+data+'"/>';
   }).join('');
   svg='<svg id="hub-overview-map" viewBox="'+bounds.join(' ')+'" role="img" aria-labelledby="hub-map-title hub-map-caption" data-no-translate xmlns="http://www.w3.org/2000/svg">'+
-   '<path class="hub-map-land" d="'+basemap()+'"/><path class="hub-map-network" d="'+networks+'"/>'+lanes+markers.map(renderMarker).join('')+'</svg>';
+   '<path class="hub-map-land" d="'+basemap()+'"/>'+lanes+markers.map(renderMarker).join('')+'</svg>';
   if(Buffer.byteLength(svg)>36*1024)throw Error('Homepage map exceeds its 36 KiB inline budget.');
  }
  return source.replace(marker,svg);

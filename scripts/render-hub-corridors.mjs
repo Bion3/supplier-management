@@ -6,8 +6,9 @@ const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').r
 
 export function renderHubCorridors(source){
  if(!source.includes(placeholder))return source;
- if(!corridors.length)throw Error('Missing homepage corridor summaries.');
- return source.replace(placeholder,corridors.map(corridor=>{
+ const featured=corridors.filter(c=>c.overviewSummary!==false);
+ if(!featured.length)throw Error('Missing homepage corridor summaries.');
+ return source.replace(placeholder,featured.map(corridor=>{
   const en=corridorEnglish[corridor.id];
   if(!en?.name||!en?.note||!corridor.name||!corridor.note||!/^#[a-f0-9]{6}$/i.test(corridor.color))throw Error('Incomplete overview for corridor '+corridor.id);
   return '<li data-corridor-id="'+html(corridor.id)+'" style="--corridor-color:'+corridor.color+'" data-no-translate>'+

@@ -1,6 +1,6 @@
 import {stationNamesEn,mapTerms,corridorEnglish,normalizeSearch} from './logistics-map-locale.js';
 import {regionalHubs,regions,nodeInRegion} from './logistics-regions.js';
-import {hubs,routes} from './logistics-base-network.js';
+import {hubs} from './logistics-base-network.js';
 import {extraHubs,corridors,corridorNodeIds,corridorEdges,sharedRouteColor} from './logistics-corridors.js';
 const $=id=>document.getElementById(id),svg=$('corridor-map'),NS='http://www.w3.org/2000/svg';
 const nodes=Object.fromEntries([...hubs,...extraHubs,...regionalHubs].map(h=>[h.id,h]));
@@ -19,7 +19,6 @@ const setView=v=>{view=v;svg.setAttribute('viewBox',v.join(' '));renderStations(
 const path=coords=>coords.map((p,i)=>(i?'L':'M')+project(p).join(',')).join(' ');
 function draw(){
  lines.replaceChildren();markers.replaceChildren();
- if($('base-network').checked)for(const r of routes){const a=nodes[r.points[0]],b=nodes[r.points.at(-1)];if(a&&b)el('path',{d:path([[a.lon,a.lat],...(r.via||[]),[b.lon,b.lat]]),class:'route reference-line',stroke:'#b9c8cb','stroke-width':'1',opacity:.50},lines);}
  const visible=new Set(corridorNodeIds(selected));
  const edges=corridorEdges();
  const active=edge=>selected==='all'||edge.corridors.some(c=>String(c.id)===selected);
@@ -28,11 +27,10 @@ function draw(){
  for(const edge of edges){
   const chosen=edge.corridors.find(c=>String(c.id)===selected),shared=edge.corridors.length>1;
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
-  const line=el('path',{d:path(edge.nodes.map(id=>[nodes[id].lon,nodes[id].lat])),class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':active(edge)?'2.6':'1.1',opacity:active(edge)?'.93':'.12','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
+  const line=el('path',{d:path([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat])),class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':active(edge)?'2.6':'1.1',opacity:active(edge)?'.93':'.12','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
   const t=el('title',{},line);t.textContent=edge.corridors.map(cName).join(' / ');
   line.addEventListener('click',()=>{if(chosen)select(chosen.id);else if(shared)showShared(edge);else select(edge.corridors[0].id);});
  }
- if($('base-network').checked&&selected==='all')hubs.forEach(h=>visible.add(h.id));
  regionalHubs.forEach(h=>visible.add(h.id));
  const filtered=[...visible].filter(id=>nodeInRegion(nodes[id],$('map-region').value||'all'));
  renderStations(filtered);
@@ -63,7 +61,7 @@ function renderStations(ids=visibleStationIds){
  const label=el('text',{x:box.x,y:box.y,class:'station-label'},markers);label.style.fontSize=font+'px';label.style.strokeWidth=2.5*scale+'px';label.textContent=stationName(h);
  }
 }
-function showStation(id){focusedStation=id;const h=nodes[id],detail=$('corridor-detail');detail.replaceChildren();const title=document.createElement('h2');title.textContent=stationName(h);detail.append(title);const related=corridors.filter(c=>c.segments.some(s=>s.nodes.includes(id)));const p=document.createElement('p');p.textContent=tr(related.length?'关联物流通道':h.reference?'区域参考节点，尚未关联通道':'官网欧亚网络站点');detail.append(p);for(const c of related){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});detail.append(b);}}
+function showStation(id){focusedStation=id;const h=nodes[id],detail=$('corridor-detail');detail.replaceChildren();const title=document.createElement('h2');title.textContent=stationName(h);detail.append(title);const related=corridors.filter(c=>c.segments.some(s=>s.nodes.includes(id)));const p=document.createElement('p');p.textContent=tr(related.length?'关联物流通道':'区域参考节点，尚未关联通道');detail.append(p);for(const c of related){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});detail.append(b);}}
 
 function showShared(edge){
  focusedStation=null;
@@ -77,7 +75,7 @@ function select(id,{fit=false}={}){
  document.querySelectorAll('.corridor-card').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===selected));
  const c=corridors.find(c=>String(c.id)===selected),detail=$('corridor-detail');detail.replaceChildren();
  const h=document.createElement('h2');h.textContent=c?cName(c):tr('欧亚物流通道');detail.append(h);
- const p=document.createElement('p');p.textContent=c?cStatus(c)+' · '+cNote(c):tr('彩色为各通道，深灰为共享路段，浅灰为参考网络。');detail.append(p);
+ const p=document.createElement('p');p.textContent=c?cStatus(c)+' · '+cNote(c):tr('全部线路统一显示：颜色区分通道，深灰表示共用路段。');detail.append(p);
  if(c){
   const ul=document.createElement('ul');for(const s of c.segments){const li=document.createElement('li');li.textContent=tr(({sea:'海运 / 渡轮',planned:'规划 / 建设铁路',road:'公路',land:'既有陆运'})[s.kind])+'：'+s.nodes.map(id=>stationName(nodes[id])).join(' → ');ul.append(li);}detail.append(ul);
   if(c.sources?.length){const heading=document.createElement('h3');heading.textContent=tr('查看线路来源');detail.append(heading);for(const source of c.sources){const a=document.createElement('a');a.textContent=source.label;a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';a.className='corridor-source-link';detail.append(a);}}
@@ -95,7 +93,7 @@ function renderCards(){
 $('corridor-filter').replaceChildren();const all=document.createElement('option');all.value='all';all.textContent=tr('当前全部收录通道');$('corridor-filter').append(all);$('corridor-cards').replaceChildren();
 for(const c of corridors){const o=document.createElement('option');o.value=c.id;o.textContent=c.id+'. '+cName(c);$('corridor-filter').append(o);const b=document.createElement('button');b.className='corridor-card';b.dataset.id=c.id;b.style.setProperty('--route-color',c.color);b.setAttribute('aria-pressed','false');const strong=document.createElement('strong');strong.textContent=c.id+'  '+cName(c);const en=document.createElement('small');en.textContent=c.en;const status=document.createElement('small');status.textContent=cStatus(c);b.append(strong,en,status);b.onclick=()=>select(c.id,{fit:true});$('corridor-cards').append(b);}
 }
-$('corridor-filter').onchange=e=>{const value=e.target.value;select(value,{fit:true});if(value==='all')regionView('all');};$('base-network').onchange=draw;
+$('corridor-filter').onchange=e=>{const value=e.target.value;select(value,{fit:true});if(value==='all')regionView('all');};
 function regionView(id){const region=regions.find(r=>r.id===id);const [w,e,n,s]=region.bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);$('map-region').value=id;setView([x,y,right-x,bottom-y]);draw();$('station-search').dispatchEvent(new Event('input'));}
 $('map-region').onchange=e=>regionView(e.target.value);$('full-view').onclick=()=>regionView('all');$('caspian-view').onclick=()=>regionView('caspian');
 function zoom(f){const w=Math.max(160,Math.min(1400,view[2]*f)),h=w*view[3]/view[2];setView([view[0]+(view[2]-w)/2,view[1]+(view[3]-h)/2,w,h]);}

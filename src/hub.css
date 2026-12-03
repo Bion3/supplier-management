@@ -17,7 +17,6 @@ html[lang=en] .hub-corridor-en{display:block}
 
 #hub-overview-map{width:100%;height:auto;display:block;aspect-ratio:970/472;background:#e9f3f5;margin-top:9px;border-radius:9px;overflow:hidden}
 .hub-map-land{fill:#fdfbf3;stroke:#c0d0cf;stroke-width:.7;vector-effect:non-scaling-stroke}
-.hub-map-network{fill:none;stroke:#8ea7ae;stroke-width:.7;opacity:.58;vector-effect:non-scaling-stroke}
 .hub-map-route{fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .hub-map-route-sea{stroke-dasharray:1.6 3}
 .hub-map-route-planned{stroke-dasharray:4 3}
