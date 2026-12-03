@@ -4,6 +4,14 @@ import {taskURL} from './workspace-model.js';
 const embedded=window.parent!==window&&!!window.parent.eurasiagoWorkspace;
 if(embedded){
  document.documentElement.classList.add('workspace-embedded');
+ document.querySelector('form.hub-map-filters')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const data=new FormData(event.currentTarget),params=new URLSearchParams();
+  const route=data.get('route'),place=data.get('place')?.trim();
+  if(route&&route!=='all')params.set('route',route);
+  if(place)params.set('place',place);
+  window.parent.eurasiagoWorkspace.open('/logistics-map.html'+(params.size?'?'+params:''));
+ });
  document.addEventListener('click',event=>{
   const anchor=event.target.closest('a[href]');
   if(!anchor||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||anchor.hasAttribute('download')||anchor.target&&anchor.target!=='_self')return;

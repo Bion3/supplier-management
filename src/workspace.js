@@ -51,7 +51,8 @@ function open(value,history=true){
   try{
    if(child.location.pathname==='/login.html'){window.onbeforeunload=null;location.replace('/login.html?next='+encodeURIComponent(location.pathname+location.search));return;}
    const doc=child.document;
-   doc.addEventListener('input',()=>markDirty(task));doc.addEventListener('change',()=>markDirty(task));
+   const noteEdit=event=>{if(!event.target.closest?.('[data-workspace-filter]'))markDirty(task);};
+   doc.addEventListener('input',noteEdit);doc.addEventListener('change',noteEdit);
    if(doc.title){task.label=labels.get(task.url)||doc.title;button.textContent=task.label+(task.dirty?' ·':'');frame.title=task.label;remove.setAttribute('aria-label','关闭'+task.label);if(active===task)activate(task,false);}
   }catch{status.textContent='任务页面暂时无法访问，请重新登录或稍后重试。';}
  });

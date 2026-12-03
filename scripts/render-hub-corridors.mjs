@@ -5,6 +5,9 @@ const placeholder='<!-- hub:corridor-list -->';
 const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 
 export function renderHubCorridors(source){
+ source=source.replace('<!-- hub:route-options -->',corridors.map(c=>
+  '<option value="'+html(c.id)+'" data-no-translate>'+html(c.name)+' / '+html(corridorEnglish[c.id].name)+'</option>'
+ ).join(''));
  if(!source.includes(placeholder))return source;
  const featured=corridors.filter(c=>c.overviewSummary!==false);
  if(!featured.length)throw Error('Missing homepage corridor summaries.');

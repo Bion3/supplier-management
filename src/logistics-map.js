@@ -1,9 +1,9 @@
-import {stationNamesEn,mapTerms,corridorEnglish,normalizeSearch} from './logistics-map-locale.js';
-import {regionalHubs,regions,nodeInRegion} from './logistics-regions.js';
-import {hubs} from './logistics-base-network.js';
-import {extraHubs,corridors,corridorNodeIds,corridorEdges,sharedRouteColor} from './logistics-corridors.js';
+import {stationNamesEn,mapTerms,corridorEnglish} from './logistics-map-locale.js';
+import {regions} from './logistics-regions.js';
+import {corridors,sharedRouteColor} from './logistics-corridors.js';
+import {nodes,mapScope,findMapStations,readMapFilters} from './logistics-map-filters.js';
 const $=id=>document.getElementById(id),svg=$('corridor-map'),NS='http://www.w3.org/2000/svg';
-const nodes=Object.fromEntries([...hubs,...extraHubs,...regionalHubs].map(h=>[h.id,h]));
+const initial=readMapFilters(new URLSearchParams(location.search));
 let language='zh-CN',focusedStation=null,mapState='loading';
 try{language=localStorage.getItem('eurasiago-ui-language')==='en'?'en':'zh-CN';}catch{}
 const tr=value=>language==='en'?(mapTerms[value]||value):value;
@@ -14,40 +14,41 @@ const cNote=c=>language==='en'?corridorEnglish[c.id].note:c.note;
 const project=([lon,lat])=>[(lon+13)/149*1100,(65-lat)/55*610];
 const el=(tag,attrs={},parent=svg)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);parent.append(n);return n;};
 const land=el('g'),lines=el('g'),markers=el('g');
-let selected='all',view=[0,-78,1108,930];
-const setView=v=>{view=v;svg.setAttribute('viewBox',v.join(' '));renderStations();};
+let selected=initial.route,regionId=initial.region,view=[0,-78,1108,930],stationFilter=null,stationFrame=null;
+let scope=mapScope(selected,regionId);
+const setView=v=>{view=v;svg.setAttribute('viewBox',v.join(' '));queueStations();};
+function queueStations(){
+ if(stationFrame!==null)return;
+ stationFrame=requestAnimationFrame(()=>{stationFrame=null;renderStations();});
+}
 const path=coords=>coords.map((p,i)=>(i?'L':'M')+project(p).join(',')).join(' ');
+const edgePaths=new WeakMap();
 function draw(){
- lines.replaceChildren();markers.replaceChildren();
- const visible=new Set(corridorNodeIds(selected));
- const edges=corridorEdges();
- const active=edge=>selected==='all'||edge.corridors.some(c=>String(c.id)===selected);
- // Keep the chosen corridor on top instead of allowing another route to paint over a shared trunk.
- edges.sort((a,b)=>Number(active(a))-Number(active(b)));
- for(const edge of edges){
+ scope=mapScope(selected,regionId,stationFilter);
+ stationFilter=scope.focus;
+ lines.replaceChildren();
+ for(const edge of scope.edges){
   const chosen=edge.corridors.find(c=>String(c.id)===selected),shared=edge.corridors.length>1;
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
-  const line=el('path',{d:path([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat])),class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':active(edge)?'2.6':'1.1',opacity:active(edge)?'.93':'.12','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
+  if(!edgePaths.has(edge))edgePaths.set(edge,path([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat])));
+  const line=el('path',{d:edgePaths.get(edge),class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2.6',opacity:'.93','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
   const t=el('title',{},line);t.textContent=edge.corridors.map(cName).join(' / ');
-  line.addEventListener('click',()=>{if(chosen)select(chosen.id);else if(shared)showShared(edge);else select(edge.corridors[0].id);});
+  line.addEventListener('click',()=>{if(chosen)select(chosen.id,{fit:true});else if(shared&&!stationFilter)showShared(edge);else select(edge.corridors[0].id,{fit:true});});
  }
- regionalHubs.forEach(h=>visible.add(h.id));
- const filtered=[...visible].filter(id=>nodeInRegion(nodes[id],$('map-region').value||'all'));
- renderStations(filtered);
- $('node-count').textContent=language==='en'?`${filtered.length} nodes · Click a node for related corridors`:`当前 ${filtered.length} 个点位 · 点击圆点查看关联通道`;
+ queueStations();
+ $('node-count').textContent=language==='en'?scope.visibleStations.length+' stations · '+scope.edges.length+' segments':scope.visibleStations.length+' 个站点 · '+scope.edges.length+' 段线路';
+ if(!scope.stationIds.length)$('node-count').textContent=tr('该区域没有此线路的站点');
 }
-let visibleStationIds=[];
-function renderStations(ids=visibleStationIds){
- visibleStationIds=ids;markers.replaceChildren();
+function renderStations(){
+ markers.replaceChildren();
  const rect=svg.getBoundingClientRect(),scale=Math.max(view[2]/Math.max(1,rect.width),view[3]/Math.max(1,rect.height));
  const font=11*scale,boxes=[];
- for(const id of ids){const h=nodes[id],[x,y]=project([h.lon,h.lat]);
+ for(const id of scope.visibleStations){const h=nodes[id],[x,y]=project([h.lon,h.lat]);
  if(x<view[0]||x>view[0]+view[2]||y<view[1]||y>view[1]+view[3])continue;
- const dot=el('circle',{cx:x,cy:y,r:3*scale,class:'station',tabindex:0,role:'button','aria-label':stationName(h)},markers);
+ const dot=el('circle',{cx:x,cy:y,r:(stationFilter===id?5:3)*scale,class:stationFilter===id?'station station-selected':'station',tabindex:0,role:'button','aria-label':stationName(h)},markers);
  const title=el('title',{},dot);title.textContent=stationName(h);
  let tooltip;const reveal=()=>{tooltip?.remove();tooltip=el('text',{x:x+7*scale,y:y-8*scale,class:'station-label station-hover'},markers);tooltip.style.fontSize=font+'px';tooltip.textContent=stationName(h);};const hide=()=>tooltip?.remove();dot.addEventListener('pointerenter',reveal);dot.addEventListener('pointerleave',hide);dot.addEventListener('focus',reveal);dot.addEventListener('blur',hide);
- const activate=()=>showStation(id);dot.addEventListener('click',activate);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}});
- if(x<view[0]||x>view[0]+view[2]||y<view[1]||y>view[1]+view[3])continue;
+ const activate=()=>locateStation(id);dot.addEventListener('click',activate);dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}});
  const width=[...stationName(h)].reduce((sum,ch)=>sum+(/[\u2e80-\uffff]/.test(ch)?font:font*.6),0),height=font*1.2;
  let box;
  // Only place names immediately next to their point. Never draw label leader lines.
@@ -71,6 +72,7 @@ function showShared(edge){
  for(const c of edge.corridors){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});detail.append(b);}
 }
 function select(id,{fit=false}={}){
+ if(fit){stationFilter=null;$('station-search').value='';}
  focusedStation=null;selected=String(id);$('corridor-filter').value=selected;
  document.querySelectorAll('.corridor-card').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===selected));
  const c=corridors.find(c=>String(c.id)===selected),detail=$('corridor-detail');detail.replaceChildren();
@@ -80,40 +82,87 @@ function select(id,{fit=false}={}){
   const ul=document.createElement('ul');for(const s of c.segments){const li=document.createElement('li');li.textContent=tr(({sea:'海运 / 渡轮',planned:'规划 / 建设铁路',road:'公路',land:'既有陆运'})[s.kind])+'：'+s.nodes.map(id=>stationName(nodes[id])).join(' → ');ul.append(li);}detail.append(ul);
   if(c.sources?.length){const heading=document.createElement('h3');heading.textContent=tr('查看线路来源');detail.append(heading);for(const source of c.sources){const a=document.createElement('a');a.textContent=source.label;a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';a.className='corridor-source-link';detail.append(a);}}
  }
- if(fit&&c){
-  const points=corridorNodeIds(c.id).map(id=>project([nodes[id].lon,nodes[id].lat]));
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  const w=Math.max(170,(maxX-minX)*1.22),h=Math.max(135,(maxY-minY)*1.32,w*.53);
-  $('map-region').value='all';setView([(minX+maxX-w)/2,(minY+maxY-h)/2,w,h]);
-  $('station-search').dispatchEvent(new Event('input'));
- }
  draw();
+ if(fit){
+  if(c&&scope.stationIds.length)fitStations(scope.stationIds);
+  else fitRegion();
+  renderSearch();
+ }
+}
+function fitStations(ids){
+ const points=ids.map(id=>project([nodes[id].lon,nodes[id].lat]));
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const w=Math.max(170,(maxX-minX)*1.22),h=Math.max(135,(maxY-minY)*1.32,w*.53);
+ setView([(minX+maxX-w)/2,(minY+maxY-h)/2,w,h]);
+}
+function locateStation(id){
+ stationFilter=id;draw();fitStations([id]);showStation(id);
+}
+function fitRegion(){
+ const [w,e,n,s]=regions.find(r=>r.id===regionId).bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);
+ setView([x,y,right-x,bottom-y]);
 }
 function renderCards(){
 $('corridor-filter').replaceChildren();const all=document.createElement('option');all.value='all';all.textContent=tr('当前全部收录通道');$('corridor-filter').append(all);$('corridor-cards').replaceChildren();
 for(const c of corridors){const o=document.createElement('option');o.value=c.id;o.textContent=c.id+'. '+cName(c);$('corridor-filter').append(o);const b=document.createElement('button');b.className='corridor-card';b.dataset.id=c.id;b.style.setProperty('--route-color',c.color);b.setAttribute('aria-pressed','false');const strong=document.createElement('strong');strong.textContent=c.id+'  '+cName(c);const en=document.createElement('small');en.textContent=c.en;const status=document.createElement('small');status.textContent=cStatus(c);b.append(strong,en,status);b.onclick=()=>select(c.id,{fit:true});$('corridor-cards').append(b);}
 }
-$('corridor-filter').onchange=e=>{const value=e.target.value;select(value,{fit:true});if(value==='all')regionView('all');};
-function regionView(id){const region=regions.find(r=>r.id===id);const [w,e,n,s]=region.bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);$('map-region').value=id;setView([x,y,right-x,bottom-y]);draw();$('station-search').dispatchEvent(new Event('input'));}
-$('map-region').onchange=e=>regionView(e.target.value);$('full-view').onclick=()=>regionView('all');$('caspian-view').onclick=()=>regionView('caspian');
+$('corridor-filter').onchange=e=>select(e.target.value,{fit:true});
+function regionView(id){
+ regionId=id;$('map-region').value=id;stationFilter=null;select(selected);fitRegion();renderSearch();
+}
+$('map-region').onchange=e=>regionView(e.target.value);
+$('full-view').onclick=()=>{
+ regionId='all';$('map-region').value='all';$('station-browser').open=false;select('all',{fit:true});
+};
+$('caspian-view').onclick=()=>regionView('caspian');
 function zoom(f){const w=Math.max(160,Math.min(1400,view[2]*f)),h=w*view[3]/view[2];setView([view[0]+(view[2]-w)/2,view[1]+(view[3]-h)/2,w,h]);}
 $('zoom-in').onclick=()=>zoom(.8);$('zoom-out').onclick=()=>zoom(1.25);svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9);},{passive:false});
 let drag;svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,v:[...view]};if(!e.target.classList.contains('route')&&!e.target.classList.contains('station'))svg.setPointerCapture(e.pointerId);});svg.addEventListener('pointermove',e=>{if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const r=svg.getBoundingClientRect(),scale=Math.max(view[2]/r.width,view[3]/r.height);setView([drag.v[0]-(e.clientX-drag.x)*scale,drag.v[1]-(e.clientY-drag.y)*scale,view[2],view[3]]);});svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);svg.addEventListener('pointerleave',()=>drag=null);
-$('station-search').oninput=e=>{const q=normalizeSearch(e.target.value.trim()),results=$('station-results');results.replaceChildren();if(q)results.closest('details').open=true;const matches=Object.values(nodes).filter(h=>nodeInRegion(h,$('map-region').value||'all')).filter(h=>normalizeSearch(h.label+' '+h.id+' '+(h.en||stationNamesEn[h.id]||'')).includes(q));if(!matches.length)results.textContent=tr('未找到匹配站点');for(const h of matches){const b=document.createElement('button');b.className='secondary';b.textContent=stationName(h);b.onclick=()=>{const [x,y]=project([h.lon,h.lat]);setView([x-160,y-110,320,220]);const circle=el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#d62b42','stroke-width':2},markers);const title=el('title',{},circle);title.textContent=stationName(h);showStation(h.id);};results.append(b);}};
+function renderSearch(){
+ const query=$('station-search').value.trim(),results=$('station-results'),browser=$('station-browser');
+ const matches=findMapStations(scope.stationIds,query);
+ results.replaceChildren();
+ if(!browser.open)return matches;
+ if(!matches.length)results.textContent=tr('未找到匹配站点');
+ for(const h of matches){
+  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=stationName(h);
+  b.onclick=()=>{locateStation(h.id);browser.open=false;};
+  results.append(b);
+ }
+ return matches;
+}
+$('station-browser').addEventListener('toggle',()=>{if($('station-browser').open)renderSearch();});
+$('station-search').oninput=()=>{
+ if(stationFilter){stationFilter=null;select(selected);}
+ $('station-browser').open=true;renderSearch();
+};
+$('station-search').addEventListener('keydown',e=>{
+ if(e.key!=='Enter')return;
+ e.preventDefault();const [first]=findMapStations(scope.stationIds,e.target.value);
+ if(first&&e.target.value.trim()){locateStation(first.id);$('station-browser').open=false;}
+});
 function refreshLanguage(){
  const focus=focusedStation;
  document.querySelectorAll('[data-map-text]').forEach(el=>el.textContent=tr(el.dataset.mapText));
- const region=$('map-region').value||'all';$('map-region').replaceChildren();for(const r of regions){const o=document.createElement('option');o.value=r.id;o.textContent=language==='en'?r.en:r.zh;$('map-region').append(o);}$('map-region').value=region;
+ $('map-region').replaceChildren();for(const r of regions){const o=document.createElement('option');o.value=r.id;o.textContent=language==='en'?r.en:r.zh;$('map-region').append(o);}$('map-region').value=regionId;
  $('station-search').placeholder=language==='en'?'Baku, Hamburg, Kashgar…':'巴库、汉堡、喀什…';
  svg.setAttribute('aria-label',language==='en'?'Interactive Eurasian logistics map':'欧亚物流通道交互地图');
  $('zoom-in').setAttribute('aria-label',language==='en'?'Zoom in':'放大地图');$('zoom-out').setAttribute('aria-label',language==='en'?'Zoom out':'缩小地图');
  document.title=tr('物流通道地图')+' · Eurasiago CRM';
- renderCards();select(selected);if(focus)showStation(focus);$('station-search').dispatchEvent(new Event('input'));renderMapStatus();
+ renderCards();select(selected);if(focus)showStation(focus);renderSearch();renderMapStatus();
 }
 function renderMapStatus(){ $('map-status').textContent=tr(mapState==='loading'?'正在加载地理底图…':mapState==='ready'?'城市级通道示意 · 可通过通道卡片查看完整节点列表':'底图加载失败，线路与节点仍可查看，请刷新重试。')+' '+tr('区域点位仅供定位，未标注连线不代表已开通运输服务。'); }
 window.addEventListener('ui-language-change',e=>{language=e.detail==='en'?'en':'zh-CN';refreshLanguage();});
 window.addEventListener('storage',e=>{if(e.key==='eurasiago-ui-language'){language=e.newValue==='en'?'en':'zh-CN';refreshLanguage();}});
 svg.setAttribute('viewBox',view.join(' '));
+$('station-search').value=initial.query;
+$('station-browser').open=!!initial.query;
 refreshLanguage();
-new ResizeObserver(()=>renderStations()).observe(svg);
+if(initial.region!=='all')fitRegion();
+else if(initial.route!=='all'&&scope.stationIds.length)fitStations(scope.stationIds);
+if(initial.query){
+ const matches=renderSearch();
+ if(matches.length===1){locateStation(matches[0].id);$('station-browser').open=false;}
+}
+new ResizeObserver(queueStations).observe(svg);
 fetch('/src/logistics-world.geojson').then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{for(const f of data.features){const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];el('path',{d:polys.flat().map(r=>path(r)+' Z').join(' '),class:'country'},land);}mapState='ready';renderMapStatus();}).catch(()=>{mapState='error';renderMapStatus();});

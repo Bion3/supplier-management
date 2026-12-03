@@ -67,3 +67,37 @@ test('the public-map network is accounted for in one catalog, not drawn as a par
  assert.doesNotMatch(readFileSync(new URL('../logistics-map.html',import.meta.url),'utf8'),/base-network|官网线路/);
  assert.doesNotMatch(renderHomeMap(renderHubCorridors(readFileSync(new URL('../hub.html',import.meta.url),'utf8'))),/hub-map-network/);
 });
+
+test('homepage offers a static route and place filter without loading map modules',()=>{
+ const home=renderHubCorridors(readFileSync(new URL('../hub.html',import.meta.url),'utf8'));
+ assert.match(home,/<form data-workspace-filter class="hub-map-filters" action="\/logistics-map.html" method="get">/);
+ assert.match(home,/<select name="route">/);
+ assert.match(home,/<input type="search" name="place"/);
+ for(const c of corridors)assert(home.includes('<option value="'+c.id+'" data-no-translate>'));
+ assert.doesNotMatch(home,/hub:route-options|src="\/src\/logistics-map/);
+});
+
+test('route, region and place scopes exclude unrelated SVG elements and match bilingual station names',async()=>{
+ const {mapScope,findMapStations,readMapFilters}=await import('../src/logistics-map-filters.js');
+ const all=mapScope(),poland=mapScope('10','europe');
+ assert(poland.edges.length<all.edges.length);
+ assert(poland.stationIds.length<all.stationIds.length);
+ assert(poland.edges.every(e=>e.corridors.some(c=>c.id===10)));
+ assert.deepEqual(findMapStations(poland.stationIds,'华沙').map(h=>h.id),['warsaw']);
+ assert.deepEqual(findMapStations(poland.stationIds,'biala podlaska').map(h=>h.id),['bialapodlaska']);
+ assert.deepEqual(findMapStations(poland.stationIds,'万象'),[]);
+ const warsaw=mapScope('10','europe','warsaw');
+ assert.equal(warsaw.focus,'warsaw');
+ assert.equal(warsaw.edges.length,1);
+ assert(warsaw.visibleStations.includes('warsaw'));
+ assert(!warsaw.visibleStations.includes('mala'));
+ const asia=mapScope('all','southeast');
+ assert(asia.stationIds.includes('vientiane'));
+ assert(!asia.stationIds.includes('warsaw'));
+ const standalone=mapScope('all','southeast','manila');
+ assert.deepEqual(standalone.visibleStations,['manila']);
+ assert.equal(standalone.edges.length,0);
+ assert.equal(mapScope('10','china').edges.length,0);
+ assert.deepEqual(readMapFilters(new URLSearchParams('route=10&region=europe&place=Warsaw')),{route:'10',region:'europe',query:'Warsaw'});
+ assert.deepEqual(readMapFilters(new URLSearchParams('route=xxx&region=bad')),{route:'all',region:'all',query:''});
+});

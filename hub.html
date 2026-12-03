@@ -1,6 +1,11 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173f46"><title>系统首页</title><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/hub.css"></head><body><header></header><main class="hub-main"><section class="hub-heading"><p class="eyebrow">EURASIAGO · 国际物流业务工作台</p><h1>从哪里开始？</h1><p>按工作目的进入对应模块。采购价格与业务测算分开维护。</p></section><section class="hub-corridor-summary" aria-labelledby="hub-map-title">
  <div class="hub-corridor-header"><h2 id="hub-map-title">物流通道地图</h2><a href="/logistics-map.html" data-ui-text>打开完整地图</a></div>
  <!-- hub:overview-map -->
+ <form data-workspace-filter class="hub-map-filters" action="/logistics-map.html" method="get">
+  <label><span data-ui-text>线路筛选</span><select name="route"><option value="all" data-ui-text>全部线路</option><!-- hub:route-options --></select></label>
+  <label><span data-ui-text>地点筛选</span><input type="search" name="place" maxlength="100" placeholder="华沙 / Warsaw" autocomplete="off"></label>
+  <button type="submit" data-ui-text>在地图定位</button>
+ </form>
  <div class="hub-map-meta">
   <p id="hub-map-caption" data-ui-text>首页示意图，仅展示部分线路与主要站点。</p>
   <ul class="hub-map-legend">
