@@ -14,22 +14,25 @@ export function rangeStart(range,now=new Date()){
 }
 export function normalizeRun(kind,item){
  const status=String(item.status||'').toLowerCase();
- const phase=status==='running'||status==='processing'||status==='in_progress'?'running':
-  status==='queued'||status==='pending'||status==='scheduled'||status==='draft'?'queued':
-  status==='failed'||status==='error'||status==='partial'?'attention':
-  status==='completed'||status==='success'||status==='sent'?'completed':'unknown';
- const date=kind==='exhibition'?item.started_at:kind==='mail'?item.scheduled_at||item.created_at:item.created_at;
- const started=kind==='exhibition'?item.started_at:item.started_at||item.created_at;
+ const bounce=kind==='mail'&&String(item.delivery_status||'').startsWith('bounce_');
+ const phase=bounce?'attention':
+  ['running','processing','in_progress','sending'].includes(status)?'running':
+  ['queued','pending','scheduled'].includes(status)?'queued':
+  status==='draft'?'draft':
+  ['failed','error','partial','unknown'].includes(status)?'attention':
+  ['completed','success','sent'].includes(status)?'completed':'unknown';
+ const date=kind==='exhibition'?item.started_at:kind==='mail'?item.created_at||item.scheduled_at:item.created_at;
+ const started=kind==='exhibition'?item.started_at:kind==='mail'?item.send_started_at||item.created_at:item.started_at||item.created_at;
  const finish=kind==='exhibition'?item.finished_at:kind==='mail'?item.sent_at:item.completed_at||item.finished_at||item.updated_at;
  const numbers=kind==='map'?{count:item.processed||0,result:item.inserted||0,metric:'新增企业'}:
   kind==='enrich'?{count:item.checked_pages||0,result:item.added_count||0,metric:'新增联系方式'}:
   kind==='exhibition'?{count:item.scanned||0,result:item.added||0,metric:'新增展商'}:
-  {count:1,result:status==='sent'?1:0,metric:'已发送'};
+  {count:1,result:status==='sent'?1:0,metric:'服务器已接受'};
  const target=kind==='map'?[item.city,item.keyword,item.radius_km+'km'].filter(Boolean).join(' · '):
   kind==='enrich'?'官网联系方式核实 · '+String(item.lead_id||'').slice(0,8):
   kind==='exhibition'?'每日展会 / 展商同步':'邮件任务 · '+String(item.id||'').slice(0,8);
  return {id:item.id,kind,status,phase,date,started,finish,target,...numbers,
-  detail:kind==='map'?item.error_message:kind==='enrich'?item.error:kind==='exhibition'?item.summary:'',
+  detail:kind==='map'?item.error_message:kind==='enrich'?item.error:kind==='exhibition'?item.summary:kind==='mail'?(bounce?'退信 · '+item.delivery_status:item.error||''):'',
   errors:kind==='exhibition'?item.errors:null,
   pending:kind==='exhibition'?item.pending||0:0,
   failed:kind==='exhibition'?item.failed||0:0,
@@ -38,7 +41,7 @@ export function normalizeRun(kind,item){
 }
 export function dailyStats(rows){
  return {total:rows.length,running:rows.filter(x=>x.phase==='running').length,
-  completed:rows.filter(x=>x.phase==='completed'||x.status==='partial').length,
+  completed:rows.filter(x=>x.phase==='completed').length,
   attention:rows.filter(x=>x.phase==='attention').length,
   leads:rows.filter(x=>x.kind==='map').reduce((sum,x)=>sum+x.result,0),
   contacts:rows.filter(x=>x.kind==='enrich').reduce((sum,x)=>sum+x.result,0)};
@@ -47,4 +50,10 @@ export function isStale(row,now=new Date()){
  if(row.phase!=='running')return false;
  const t=new Date(row.started||row.date).getTime();
  return Number.isFinite(t)&&now.getTime()-t>3*3600000;
+}
+
+export function isOverdueMail(row,now=new Date()){
+ if(row.kind!=='mail'||row.phase!=='queued'||!row.source?.scheduled_at)return false;
+ const due=new Date(row.source.scheduled_at).getTime();
+ return Number.isFinite(due)&&now.getTime()-due>2*3600000;
 }

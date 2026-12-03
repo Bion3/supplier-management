@@ -10,8 +10,8 @@ async function request(path, options = {}, token, withCount=false) {
  if(!response.ok) throw new Error(data?.msg || data?.message || data?.error_description || '数据库请求失败，请检查网络和登录状态。');
  if(withCount){
   const total=response.headers.get('content-range')?.split('/').pop();
-  if(!/^\d+$/.test(total||''))throw Error('未取得供应商数量，请刷新重试。');
-  return {rows:data.map(fromRow),total:Number(total)};
+  if(!/^\d+$/.test(total||''))throw Error(withCount==='number'?'未取得记录数量，请刷新重试。':'未取得供应商数量，请刷新重试。');
+  return withCount==='number'?Number(total):{rows:data.map(fromRow),total:Number(total)};
  }
  return data;
 }
@@ -89,6 +89,7 @@ export async function saveSupplier(data,id) {
  return fromRow(rows[0]);
 }
 export async function cloudRequest(path,options={}) {return request('/rest/v1/'+path,options,await token());}
+export async function cloudCount(path){return request('/rest/v1/'+path,{method:'HEAD',headers:{Prefer:'count=exact'}},await token(),'number');}
 export async function appRequest(path,options={}) {
  const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token(),...options.headers}});
  const data=await response.json().catch(()=>null);

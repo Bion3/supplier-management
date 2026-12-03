@@ -14,7 +14,7 @@ if(embedded){
  });
 }
 const pages=[
- {group:'首页',items:[['/hub.html','系统首页'],['/assistant.html','业务助手'],['/daily-dashboard.html','每日任务驾驶舱']]},
+ {group:'首页',items:[['/hub.html','系统首页'],['/assistant.html','业务助手'],['/daily-dashboard.html','每日工作台']]},
  {group:'基础资料',items:[['/master-data.html','基础信息'],['/country-management.html','国家管理'],['/domestic-warehouses.html','国内仓库'],['/','供应商档案']]},
  {group:'成本中心',items:[['/cost.html','成本测算'],['/pricing.html','采购价格中心'],['/monthly-prices.html','月度价格维护']]},
  {group:'客户与邮件',items:[['/crm.html','客户资源'],['/inquiries.html','全部询价'],['/mail.html','邮件工作台'],['/inbox.html','邮件回复']]},

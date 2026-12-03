@@ -52,6 +52,7 @@ export const terms = {
   "系统首页": "Dashboard",
   "业务助手": "Business Assistant",
   "每日任务驾驶舱": "Daily Tasks",
+  "每日工作台": "Daily Workbench",
   "基础资料": "Master Data",
   "供应商档案": "Suppliers",
   "成本中心": "Cost Center",

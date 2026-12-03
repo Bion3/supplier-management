@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chinaDay,rangeStart,normalizeRun,dailyStats,isStale} from '../src/daily-dashboard-model.js';
+import {chinaDay,rangeStart,normalizeRun,dailyStats,isStale,isOverdueMail} from '../src/daily-dashboard-model.js';
 test('Beijing day and timezone boundaries use UTC+8 not browser local timezone',()=>{
  assert.equal(chinaDay('2026-10-29T16:00:00Z'),'2026-10-30');
  assert.equal(rangeStart('today',new Date('2026-10-30T08:00:00Z')).toISOString(),'2026-10-29T16:00:00.000Z');
@@ -11,6 +11,18 @@ test('real task families normalize status and workload correctly',()=>{
  const expo=normalizeRun('exhibition',{id:'b',status:'partial',scanned:30,added:8,started_at:'2026-10-30T00:00:00Z'});
  const enrich=normalizeRun('enrich',{id:'c',status:'running',added_count:2,checked_pages:3,started_at:'2026-10-30T00:00:00Z'});
  assert.equal(map.phase,'completed');assert.equal(expo.phase,'attention');assert.equal(enrich.phase,'running');
- assert.deepEqual(dailyStats([map,expo,enrich]),{total:3,running:1,completed:2,attention:1,leads:120,contacts:2});
+ assert.deepEqual(dailyStats([map,expo,enrich]),{total:3,running:1,completed:1,attention:1,leads:120,contacts:2});
  assert.equal(isStale(enrich,new Date('2026-10-30T05:01:00Z')),true);
+});
+
+test('production mail tasks distinguish drafts, processing, overdue, unknown and bounces',()=>{
+ const common={id:'m',created_at:'2026-10-30T00:00:00Z',scheduled_at:'2026-10-30T03:00:00Z'};
+ const queue=normalizeRun('mail',{...common,status:'scheduled'});
+ assert.equal(queue.phase,'queued');assert.equal(queue.date,common.created_at);
+ assert.equal(isOverdueMail(queue,new Date('2026-10-30T05:01:00Z')),true);
+ assert.equal(isOverdueMail(normalizeRun('mail',{...common,status:'draft'}),new Date('2026-10-30T05:01:00Z')),false);
+ assert.equal(normalizeRun('mail',{...common,status:'sending'}).phase,'running');
+ assert.equal(normalizeRun('mail',{...common,status:'unknown'}).phase,'attention');
+ assert.equal(normalizeRun('mail',{...common,status:'sent',delivery_status:'bounce_invalid'}).phase,'attention');
+ assert.equal(normalizeRun('mail',{...common,status:'sent'}).phase,'completed');
 });
