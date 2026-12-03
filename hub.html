@@ -1,6 +1,16 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173f46"><title>系统首页</title><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/hub.css"></head><body><header></header><main class="hub-main"><section class="hub-heading"><p class="eyebrow">EURASIAGO · 国际物流业务工作台</p><h1>从哪里开始？</h1><p>按工作目的进入对应模块。采购价格与业务测算分开维护。</p></section><section class="hub-corridor-summary" aria-labelledby="hub-map-title">
- <div class="hub-corridor-header"><h2 id="hub-map-title">物流通道地图</h2><a href="/logistics-map.html" data-ui-text>打开完整地图</a></div>
+ <div class="hub-corridor-header"><h2 id="hub-map-title">物流通道地图</h2><div class="hub-map-actions"><button type="button" id="hub-map-open" class="secondary" aria-haspopup="dialog" aria-controls="hub-map-dialog" data-ui-text>放大地图</button><a href="/logistics-map.html" data-ui-text>打开完整地图</a></div></div>
  <!-- hub:overview-map -->
+ <dialog class="hub-map-dialog" id="hub-map-dialog" aria-labelledby="hub-map-dialog-title">
+  <div class="hub-map-dialog-header"><h2 id="hub-map-dialog-title" data-ui-text>物流通道地图</h2><form method="dialog"><button class="secondary" data-ui-text>关闭地图</button></form></div>
+  <div class="hub-map-dialog-canvas"></div>
+  <div class="hub-map-dialog-toolbar">
+   <button type="button" data-map-zoom="out" class="secondary" aria-label="缩小地图">−</button>
+   <button type="button" data-map-zoom="in" class="secondary" aria-label="放大地图">＋</button>
+   <button type="button" data-map-zoom="reset" class="secondary" data-ui-text>恢复全图</button>
+   <p data-ui-text>双指缩放，拖动平移</p>
+  </div>
+ </dialog>
  <form data-workspace-filter class="hub-map-filters" action="/logistics-map.html" method="get">
   <label><span data-ui-text>线路筛选</span><select name="route"><option value="all" data-ui-text>全部线路</option><!-- hub:route-options --></select></label>
   <label><span data-ui-text>地点筛选</span><input type="search" name="place" maxlength="100" placeholder="华沙 / Warsaw" autocomplete="off"></label>

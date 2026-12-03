@@ -4,7 +4,7 @@ import {extraHubs,corridorEdges,sharedRouteColor} from '../src/logistics-corrido
 
 import {regionalHubs} from '../src/logistics-regions.js';
 
-const bounds=[52,84,970,472];
+const bounds=[52,65,1020,495];
 const project=([lon,lat])=>[(lon+13)/149*1100,(65-lat)/55*610];
 const encode=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const stations=new Map([...hubs,...extraHubs,...regionalHubs].map(place=>[place.id,place]));
@@ -60,11 +60,28 @@ const markers=[
  ['almaty','阿拉木图','Almaty',4,-15,'middle'],
  ['xian','西安','Xi’an',12,2,'start'],
  ['vientiane','万象','Vientiane',-11,-8,'end'],
+ ['hamburg','汉堡','Hamburg',-8,-7,'end','secondary'],
+ ['mala','马拉舍维奇','Małaszewicze',11,27,'start','secondary'],
+ ['brest','布列斯特','Brest',0,0,'middle','dot'],
+ ['milan','米兰','Milan',-9,10,'end','secondary'],
+ ['budapest','布达佩斯','Budapest',8,23,'start','secondary'],
+ ['yekaterinburg','叶卡捷琳堡','Yekaterinburg',10,7,'start','secondary'],
+ ['aktau','阿克套','Aktau',8,-10,'start','secondary'],
+ ['tashkent','塔什干','Tashkent',8,29,'start','secondary'],
+ ['khorgos','霍尔果斯','Khorgos',10,33,'start','secondary'],
+ ['manzhouli','满洲里','Manzhouli',-9,-9,'end','secondary'],
+ ['wuhan','武汉','Wuhan',-9,26,'end','secondary'],
+ ['shanghai','上海','Shanghai',-8,-1,'end','secondary'],
+ ['shenzhen','深圳','Shenzhen',10,14,'start','secondary'],
+ ['kunming','昆明','Kunming',-8,-9,'end','secondary'],
+ ['hanoi','河内','Hanoi',0,0,'middle','dot'],
 ];
-function renderMarker([id,zh,en,dx,dy,anchor]){
+function renderMarker([id,zh,en,dx,dy,anchor,level='primary']){
  const [x,y]=at(id).map(Math.round);
  const label=(lang,name)=>'<text class="hub-map-'+lang+'" x="'+(x+dx)+'" y="'+(y+dy)+'" text-anchor="'+anchor+'">'+encode(name)+'</text>';
- return '<circle class="hub-map-station" cx="'+x+'" cy="'+y+'" r="5"/>'+label('zh',zh)+label('en',en);
+ const dot='<circle class="hub-map-station" cx="'+x+'" cy="'+y+'" r="'+(level==='primary'?5:3)+'"/>';
+ const names=level==='dot'?'':label('zh',zh)+label('en',en);
+ return '<g class="hub-map-point hub-map-point-'+level+'" data-map-station="'+id+'"><title>'+encode(zh+' / '+en)+'</title>'+dot+names+'</g>';
 }
 let svg;
 export function renderHomeMap(source){

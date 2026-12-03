@@ -101,3 +101,22 @@ test('route, region and place scopes exclude unrelated SVG elements and match bi
  assert.deepEqual(readMapFilters(new URLSearchParams('route=10&region=europe&place=Warsaw')),{route:'10',region:'europe',query:'Warsaw'});
  assert.deepEqual(readMapFilters(new URLSearchParams('route=xxx&region=bad')),{route:'all',region:'all',query:''});
 });
+
+test('lightweight map includes the new hubs with an on-demand enlargement entry',()=>{
+ const source=readFileSync(new URL('../hub.html',import.meta.url),'utf8');
+ const html=renderHomeMap(source);
+ const svg=html.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)[0];
+ const ids=[...svg.matchAll(/data-map-station="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(ids.length,24);
+ assert.equal(new Set(ids).size,ids.length);
+ for(const id of ['hamburg','mala','aktau','tashkent','khorgos','manzhouli','wuhan','shanghai','shenzhen','kunming','hanoi']){
+  assert(ids.includes(id));
+ }
+ const [left,top,w,h]=svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+ for(const [,x,y] of svg.matchAll(/cx="(\d+)" cy="(\d+)"/g)){
+  assert(+x>left&&+x<left+w&&+y>top&&+y<top+h);
+ }
+ assert.match(html,/<button[^>]+id="hub-map-open"[^>]+aria-haspopup="dialog"/);
+ assert.match(html,/<dialog[^>]+id="hub-map-dialog"/);
+ assert.doesNotMatch(html,/src="[^"]*home-map-zoom/);
+});
