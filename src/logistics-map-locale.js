@@ -50,7 +50,7 @@ export const corridorEnglish={
   13:{name:'China–Europe rail connections',status:'Rail network schematic',note:'Western border gateways connect to the European trunk and distribution network. The map does not guarantee border access, departure dates or bookings.'},
   14:{name:'China–Russia rail corridors',status:'Rail network schematic',note:'The Manzhouli and Erenhot directions connect to Russia’s inland railway network. Operations and border status must be confirmed for each shipment.'},
   15:{name:'Central Asia and Caspian connections',status:'Multimodal network schematic',note:'Connections between western China, Central Asian hubs and Caspian interchange points. Land and Caspian legs need separate confirmation.'},
-  16:{name:'Domestic consolidation feeders',status:'Consolidation network schematic',note:'Chinese consolidation points connect to trunk routes; the map does not imply a direct train on each segment.'},
+  16:{name:'Domestic consolidation feeders',status:'Consolidation network schematic',note:'Includes the schematic domestic rail connection from Kunming via Guiyang, Huaihua and Zhuzhou to Wuhan. This does not indicate a direct train or a fixed routing.'},
 
   10:{name:'Poland E20 rail connection',status:'Existing rail connection',note:'Małaszewicze connects to Warsaw via Biała Podlaska and Siedlce. This Polish E20 segment does not indicate a cross-border schedule.'},
   11:{name:'Kazakhstan–Uzbekistan rail connection',status:'Existing cross-border railway',note:'Almaty links to Tashkent via Shymkent and the Saryagash border crossing. Schematic Central Asian rail connection, not a confirmed schedule.'},

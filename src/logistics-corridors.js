@@ -623,13 +623,17 @@ const networkFamilies=[
   accepts:r=>/^(ru-|mn-|border-(manchuria|mongolia))/.test(r.id)},
  {id:15,name:'中亚及里海衔接',en:'Central Asia & Caspian Links',color:'#26734f',status:'多式联运网络示意',note:'展示中国西部口岸、中亚枢纽及里海衔接，里海段与陆运段不可视作同一班列。',sources:transportPages,
   accepts:r=>r.kind==='main'||r.kind==='central'||r.id==='caspian-aktau'},
- {id:16,name:'国内集货支线',en:'China Consolidation Feeders',color:'#5d7893',status:'集货网络示意',note:'展示国内集货节点与干线接驳方向，不代表每段都有直达班列。',sources:transportPages,
+ {id:16,name:'国内集货支线',en:'China Consolidation Feeders',color:'#5d7893',status:'集货网络示意',note:'含昆明经贵阳、怀化、株洲衔接武汉的铁路集货示意，不代表直达班列或固定运输路径。',sources:[
+   ...transportPages,
+   {label:'怀化国际陆港 · 西南铁路通道 / Huaihua Inland Port · Southwest rail corridor',url:'https://jkq.huaihua.gov.cn/jkq/c115232/202412/95c9cc790c8545b59d701ea77e5d4f90/files/18df034cd5be403eb76a4afe5f2c64fa.pdf#page=55'},
+   {label:'湖南省 · 京广与沪昆普速铁路衔接 / Hunan · Beijing–Guangzhou & Shanghai–Kunming rail connection',url:'https://hunan.gov.cn/hnszf/xxgk/tzgg/szbm/202307/29404201/files/14a585df16834025b69d8f38eaf7b256.pdf#page=45'}
+  ],extraSegments:[{nodes:['kunming','guiyang','huaihua','zhuzhou','wuhan'],kind:'land'}],
   accepts:r=>r.kind==='feeder'},
 ];
-export const corridors=[...featuredCorridors,...networkFamilies.map(({accepts,...family})=>({
+export const corridors=[...featuredCorridors,...networkFamilies.map(({accepts,extraSegments=[],...family})=>({
  ...family,overviewSummary:false,
- segments:networkLinks.filter(r=>!Object.hasOwn(supersededNetworkLinks,r.id)&&accepts(r))
-   .map(r=>({nodes:r.points,via:r.via,kind:r.mode==='multimodal'?'sea':'land',networkId:r.id}))
+ segments:[...networkLinks.filter(r=>!Object.hasOwn(supersededNetworkLinks,r.id)&&accepts(r))
+   .map(r=>({nodes:r.points,via:r.via,kind:r.mode==='multimodal'?'sea':'land',networkId:r.id})),...extraSegments]
 }))];
 
 export function corridorNodeIds(selected='all') {

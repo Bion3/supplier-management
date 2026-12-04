@@ -107,7 +107,7 @@ test('lightweight map includes the new hubs with an on-demand enlargement entry'
  const html=renderHomeMap(source);
  const svg=html.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)[0];
  const ids=[...svg.matchAll(/data-map-station="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(ids.length,24);
+ assert.equal(ids.length,27);
  assert.equal(new Set(ids).size,ids.length);
  for(const id of ['hamburg','mala','aktau','tashkent','khorgos','manzhouli','wuhan','shanghai','shenzhen','kunming','hanoi']){
   assert(ids.includes(id));
@@ -119,4 +119,16 @@ test('lightweight map includes the new hubs with an on-demand enlargement entry'
  assert.match(html,/<button[^>]+id="hub-map-open"[^>]+aria-haspopup="dialog"/);
  assert.match(html,/<dialog[^>]+id="hub-map-dialog"/);
  assert.doesNotMatch(html,/src="[^"]*home-map-zoom/);
+});
+
+test('Kunming domestic feeder reaches Wuhan via named railway junctions in the shared catalog',async()=>{
+ const {mapScope,nodes,findMapStations}=await import('../src/logistics-map-filters.js');
+ const feeder=corridors.find(c=>c.id===16),ids=['kunming','guiyang','huaihua','zhuzhou','wuhan'];
+ assert(feeder.segments.some(s=>s.kind==='land'&&JSON.stringify(s.nodes)===JSON.stringify(ids)));
+ const scope=mapScope('16','china');
+ assert(ids.every(id=>scope.stationIds.includes(id)));
+ for(let i=1;i<ids.length;i++)assert(scope.edges.some(e=>e.nodes.includes(ids[i-1])&&e.nodes.includes(ids[i])));
+ assert(nodes.guiyang.en);
+ assert.equal(findMapStations(scope.stationIds,'Zhuzhou')[0].id,'zhuzhou');
+ assert(mapScope('12','all','kunming').edges.some(e=>e.nodes.includes('mohan')));
 });

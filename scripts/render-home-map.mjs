@@ -51,35 +51,38 @@ function basemap(){
  return outlines.join('');
 }
 const markers=[
- ['duisburg','杜伊斯堡','Duisburg',10,20,'start'],
- ['warsaw','华沙','Warsaw',6,-13,'start'],
- ['moscow','莫斯科','Moscow',12,19,'start'],
- ['istanbul','伊斯坦布尔','Istanbul',-11,25,'end'],
- ['baku','巴库','Baku',12,16,'start'],
- ['tehran','德黑兰','Tehran',-13,25,'end'],
- ['almaty','阿拉木图','Almaty',4,-15,'middle'],
- ['xian','西安','Xi’an',12,2,'start'],
- ['vientiane','万象','Vientiane',-11,-8,'end'],
+ ['duisburg','杜伊斯堡','Duisburg',8,17,'start'],
+ ['warsaw','华沙','Warsaw',5,-9,'start'],
+ ['moscow','莫斯科','Moscow',9,15,'start'],
+ ['istanbul','伊斯坦布尔','Istanbul',-9,19,'end'],
+ ['baku','巴库','Baku',9,13,'start'],
+ ['tehran','德黑兰','Tehran',-10,18,'end'],
+ ['almaty','阿拉木图','Almaty',0,-11,'middle'],
+ ['xian','西安','Xi’an',10,2,'start'],
+ ['vientiane','万象','Vientiane',-10,-6,'end'],
  ['hamburg','汉堡','Hamburg',-8,-7,'end','secondary'],
- ['mala','马拉舍维奇','Małaszewicze',11,27,'start','secondary'],
+ ['mala','马拉舍维奇','Małaszewicze',10,23,'start','secondary'],
  ['brest','布列斯特','Brest',0,0,'middle','dot'],
  ['milan','米兰','Milan',-9,10,'end','secondary'],
  ['budapest','布达佩斯','Budapest',8,23,'start','secondary'],
  ['yekaterinburg','叶卡捷琳堡','Yekaterinburg',10,7,'start','secondary'],
  ['aktau','阿克套','Aktau',8,-10,'start','secondary'],
  ['tashkent','塔什干','Tashkent',8,29,'start','secondary'],
- ['khorgos','霍尔果斯','Khorgos',10,33,'start','secondary'],
+ ['khorgos','霍尔果斯','Khorgos',9,22,'start','secondary'],
  ['manzhouli','满洲里','Manzhouli',-9,-9,'end','secondary'],
- ['wuhan','武汉','Wuhan',-9,26,'end','secondary'],
- ['shanghai','上海','Shanghai',-8,-1,'end','secondary'],
+ ['wuhan','武汉','Wuhan',8,14,'start','secondary'],
+ ['shanghai','上海','Shanghai',8,-9,'start','secondary'],
  ['shenzhen','深圳','Shenzhen',10,14,'start','secondary'],
- ['kunming','昆明','Kunming',-8,-9,'end','secondary'],
+ ['kunming','昆明','Kunming',-8,-7,'end','secondary'],
+ ['guiyang','贵阳','Guiyang',2,-9,'middle','secondary'],
+ ['huaihua','怀化','Huaihua',0,0,'middle','dot'],
+ ['zhuzhou','株洲','Zhuzhou',0,0,'middle','dot'],
  ['hanoi','河内','Hanoi',0,0,'middle','dot'],
 ];
 function renderMarker([id,zh,en,dx,dy,anchor,level='primary']){
  const [x,y]=at(id).map(Math.round);
  const label=(lang,name)=>'<text class="hub-map-'+lang+'" x="'+(x+dx)+'" y="'+(y+dy)+'" text-anchor="'+anchor+'">'+encode(name)+'</text>';
- const dot='<circle class="hub-map-station" cx="'+x+'" cy="'+y+'" r="'+(level==='primary'?5:3)+'"/>';
+ const dot='<circle class="hub-map-station" cx="'+x+'" cy="'+y+'" r="'+(level==='primary'?4.4:2.75)+'"/>';
  const names=level==='dot'?'':label('zh',zh)+label('en',en);
  return '<g class="hub-map-point hub-map-point-'+level+'" data-map-station="'+id+'"><title>'+encode(zh+' / '+en)+'</title>'+dot+names+'</g>';
 }

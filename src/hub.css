@@ -17,11 +17,11 @@ html[lang=en] .hub-corridor-en{display:block}
 
 #hub-overview-map{width:100%;height:auto;display:block;background:#e9f3f5;margin-top:9px;border-radius:9px;overflow:hidden}
 .hub-map-land{fill:#fdfbf3;stroke:#c0d0cf;stroke-width:.7;vector-effect:non-scaling-stroke}
-.hub-map-route{fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.hub-map-route{fill:none;stroke-width:1.35;stroke-opacity:.88;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .hub-map-route-sea{stroke-dasharray:1.6 3}
 .hub-map-route-planned{stroke-dasharray:4 3}
-.hub-map-station{fill:#fff;stroke:#214e59;stroke-width:1.05;vector-effect:non-scaling-stroke}
-.hub-map-point text{font:600 24px system-ui,sans-serif;fill:#263e45;stroke:#fcfdfc;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
+.hub-map-station{fill:#fff;stroke:#3b626d;stroke-width:.95;vector-effect:non-scaling-stroke}
+.hub-map-point text{font:500 18px system-ui,sans-serif;fill:#29464d;stroke:#fafbf7;stroke-width:2px;paint-order:stroke;stroke-linejoin:round}
 .hub-map-en,html[lang=en] .hub-map-zh{display:none}
 html[lang=en] .hub-map-en{display:inline}
 .hub-map-meta{padding:8px 0 4px}
@@ -30,7 +30,7 @@ html[lang=en] .hub-map-en{display:inline}
 .hub-map-legend i{display:inline-block;margin-inline-end:5px;width:14px;vertical-align:middle;border-top:2px solid #647681}
 .hub-map-legend .sea{border-top-style:dotted}
 .hub-map-legend .planned{border-top-style:dashed}
-@media(max-width:520px){.hub-corridor-summary{padding:10px 12px}#hub-overview-map .hub-map-point-primary text{font-size:27px}}
+@media(max-width:520px){.hub-corridor-summary{padding:10px 12px}#hub-overview-map .hub-map-point-primary text{font-size:24px}}
 .hub-map-legend .shared{border-color:#516b76}
 
 .hub-map-filters{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -41,7 +41,7 @@ html[lang=en] .hub-map-en{display:inline}
 
 .hub-map-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .hub-map-actions button{min-height:44px;padding:6px 10px;font-size:13px;white-space:nowrap}
-.hub-map-point-secondary text{font-size:16px;stroke-width:2.4px}
+.hub-map-point-secondary text{font-size:14px;fill:#3f5a61;stroke-width:1.8px}
 .hub-map-point-secondary .hub-map-station,.hub-map-point-dot .hub-map-station{stroke:#57717a}
 @media(max-width:640px){#hub-overview-map .hub-map-point-secondary text{display:none}}
 
