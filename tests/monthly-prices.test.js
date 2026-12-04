@@ -29,3 +29,14 @@ test('monthly and detail activation reject ambiguous, paused and conditional dra
  assert.match(reason([{...draft,trainUntil:'2026-12-15'}]),/班次/);
  assert.ok(activationIssue(undefined,undefined));
 });
+
+test('dated drafts do not require a second review just because the first half of the month has an enabled price',()=>{
+ const active={...item,f:'2026-12-01',u:'2026-12-15'};
+ const draft={...item,id:'second',status:'draft',f:'2026-12-16',u:'2026-12-31'};
+ const [group]=monthlyItems([active,draft],'2026-12');
+ assert.equal(activationIssue(group,group.draft[0]),'');
+ const [overlap]=monthlyItems([{...active,u:'2026-12-16'},draft],'2026-12');
+ assert.match(activationIssue(overlap,overlap.draft[0]),/有效期重叠/);
+ const [conditional]=monthlyItems([active,{...draft,departures:['2026-12-16']}],'2026-12');
+ assert.match(activationIssue(conditional,conditional.draft[0]),/班次/);
+});

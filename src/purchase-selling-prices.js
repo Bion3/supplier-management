@@ -75,22 +75,23 @@ export function websiteRateBlocker(kind,row,today=new Date().toISOString().slice
 export function mountOperationFees(){
  const configuration=config[location.pathname];if(!configuration)return;
  const [kind,selector,sourceTable]=configuration;
- const isPickup=location.pathname==='/pickup-rates.html';
+ const isPickup=location.pathname==='/pickup-rates.html', isRail=kind==='fcl_rail'||kind==='lcl_plan';
  const body=document.querySelector(selector),table=body?.closest('table');if(!body||!table)return;
  let saved=new Map(),sourceRows=new Map(),selected=new Set(),busy=false,booted=false,loading=false,viewMode='all';
  const notice=document.createElement('div');notice.className='sale-toolbar';
- notice.innerHTML='<div class="sale-guide"><strong>报价维护 · 3步</strong><span>① 按线路筛选、启用采购价</span><span>② 修改操作费，卖价自动计算</span><span>③ 核实条款后决定是否展示官网</span><small>默认加价10%；固定操作费额外累加。仅已启用且费用完整的铁路运价可以公开。</small></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">需要核实</option><option value="ready">可申请官网展示</option><option value="published">已开启官网展示</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
+ notice.innerHTML='<div class="sale-guide"><strong>卖价和操作费</strong><span>采购价启用一次即可参与测算</span><span>修改操作费，卖价自动计算</span><span>官网参考价按独立规则采用</span><small>默认加价10%；固定操作费额外累加。费用、有效期和适用范围仍需符合报价规则。</small></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">不符合官网授权条件</option><option value="ready">可授权官网参考价</option><option value="published">已授权官网参考价</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  if(isPickup){
    notice.classList.add('pickup-compact-toolbar');
    notice.innerHTML='<div class="pickup-toolbar-inner"><strong>提货报价维护</strong><span>采购阶梯价 → 默认10%操作费 → 卖价自动计算</span><label class="sale-view-label">筛选 <select data-view><option value="all">全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选择本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量修改操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  }
+ if(!isRail&&!isPickup){notice.querySelector('.sale-view-label').remove();notice.querySelector('.sale-guide').innerHTML='<strong>卖价和操作费</strong><small>加价用于组合测算，不作为独立官网报价。</small>';}
  table.closest('.panel').insertBefore(notice,table.closest('.table-wrap'));
  const message=t=>{notice.querySelector('[data-message]').textContent=t;};
  function ensureHeaders(){
   const head=table.querySelector('thead tr');if(!head)return;
-  for(const key of (isPickup?['operation-fee']:['operation-fee','selling-price','public-rate']))if(!head.querySelector('th[data-col="'+key+'"]')){
+  for(const key of (isPickup?['operation-fee']:['operation-fee','selling-price',...(isRail?['public-rate']:[])]))if(!head.querySelector('th[data-col="'+key+'"]')){
    const th=document.createElement('th');th.dataset.col=key;th.className='sale-col';
-   th.textContent=key==='operation-fee'?(isPickup?'卖价 / 操作费':'操作费（加价）'):key==='selling-price'?'自动卖价':'官网展示';
+   th.textContent=key==='operation-fee'?(isPickup?'卖价 / 操作费':'操作费（加价）'):key==='selling-price'?'自动卖价':'官网参考价授权';
    head.insertBefore(th,head.lastElementChild);
   }
  }
@@ -126,10 +127,10 @@ export function mountOperationFees(){
    else{
     const currency=kind==='lcl_plan'?'USD':row.quote?.currency||'';
     op.innerHTML='<div class="sale-cell"><input type="checkbox" data-fee-check="'+escaped(id)+'" '+(selected.has(id)?'checked':'')+' aria-label="选中操作费"><div class="sale-inputs">'+fs.map(f=>'<label>'+escaped(f.label)+' · 固定金额<input type="number" min="0" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="fixed" value="'+escaped(record?.operation_fees?.[f.key]??0)+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label><label>采购价比例 %<input type="number" min="0" max="300" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="percent" value="'+escaped(percentFor(record,f.key))+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label>').join('')+'</div></div>';
-    pub.innerHTML=kind==='fcl_rail'||kind==='lcl_plan'?'<div class="sale-public-state"><span class="sale-pill '+(record?.public_enabled?'sale-pill-online':blocker?'sale-pill-warning':'sale-pill-ready')+'">'+(record?.public_enabled?'已开启':blocker?'待核实':'可审核')+'</span><label class="sale-publish"><input type="checkbox" data-public-id="'+escaped(id)+'" '+(record?.public_enabled?'checked':'')+'><span>官网展示</span></label><small title="'+escaped(blocker||'已满足基本自动校验，仍需人工核实全部费用及条款')+'">'+escaped(blocker||'请核实后再开启')+'</small></div>':'<small>用于组合成本测算，不单独公开</small>';
+    pub.innerHTML=kind==='fcl_rail'||kind==='lcl_plan'?'<div class="sale-public-state"><span class="sale-pill '+(blocker?'sale-pill-warning':record?.public_enabled?'sale-pill-online':'sale-pill-ready')+'">'+(record?.public_enabled?(blocker?'已授权 · 暂不可展示':'已授权'):blocker?'不符合条件':'可授权')+'</span><label class="sale-publish"><input type="checkbox" data-public-id="'+escaped(id)+'" '+(record?.public_enabled?'checked':blocker?'disabled':'')+'><span>授权参考价</span></label><small title="'+escaped(blocker||'已满足基本自动校验，仍需人工核实全部费用及条款')+'">'+escaped(blocker||'请核实后再开启')+'</small></div>':'<small>用于组合成本测算，不单独公开</small>';
     sale.innerHTML='<div class="sale-inputs">'+fs.map(f=>{const fixed=Number(record?.operation_fees?.[f.key]??0),percent=Number(percentFor(record,f.key)),fee=operationFeeTotal(f.purchase,fixed,percent),value=sellingPrice(f.purchase,fee??0);return '<div class="sale-result"><small>'+escaped(f.label)+'</small><strong>'+ (value===null?'采购价待补':escaped(currency)+' '+value.toLocaleString('en-US',{maximumFractionDigits:4}))+'</strong><small>'+(value===null?'需先填写采购价':escaped(currency)+' '+Number(f.purchase).toLocaleString('en-US',{maximumFractionDigits:2})+' + '+escaped(currency)+' '+Number(fee).toLocaleString('en-US',{maximumFractionDigits:2}))+'</small></div>';}).join('')+'</div>';
    }
-   tr.insertBefore(op,tr.lastElementChild);tr.insertBefore(sale,tr.lastElementChild);tr.insertBefore(pub,tr.lastElementChild);
+   tr.insertBefore(op,tr.lastElementChild);tr.insertBefore(sale,tr.lastElementChild);if(isRail)tr.insertBefore(pub,tr.lastElementChild);
   }
   updateCount();
  }
@@ -193,7 +194,7 @@ export function mountOperationFees(){
   catch(err){message('保存失败：'+err.message);input.value=saved.get(row.id)?.[savedField]?.[input.dataset.feeKey]??0;}
   finally{busy=false;redraw();}
  });
- notice.querySelector('[data-view]').onchange=e=>{viewMode=e.target.value;redraw();};
+ notice.querySelector('[data-view]')?.addEventListener('change',e=>{viewMode=e.target.value;redraw();});
  notice.querySelector('[data-select]').onclick=()=>{for(const el of body.querySelectorAll('tr:not([hidden]) [data-fee-check]')){el.checked=true;selected.add(el.dataset.feeCheck);}updateCount();};
  notice.querySelector('[data-clear]').onclick=()=>{selected.clear();for(const el of body.querySelectorAll('[data-fee-check]'))el.checked=false;updateCount();};
  notice.querySelector('[data-bulk]').onclick=()=>{

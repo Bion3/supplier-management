@@ -43,8 +43,8 @@ export function changeLabel(current,previous){
 export function activationIssue(item,row){
  if(!item||!row)return '当前月份无此待启用版本';
  if(item.task.paused)return '本月停做';
- if(item.active.length)return '已有启用价';
  if(item.draft.length>1)return '多版本待核对';
- if(!item.draft.includes(row)||!row.f||!row.u||row.f>row.u||row.trainUntil)return '需核对有效期或班次';
+ if(!item.draft.includes(row)||!row.f||!row.u||row.f>row.u||row.trainFrom||row.trainUntil||row.departures?.length)return '需核对有效期或班次';
+ if(item.active.some(active=>(!active.f||active.f<=row.u)&&row.f<=active.u))return '已有启用价，且有效期重叠';
  return '';
 }

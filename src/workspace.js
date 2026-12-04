@@ -1,5 +1,6 @@
 import {originalUIText} from './ui-language.js';
 import {taskURL} from './workspace-model.js';
+import {priceSectionName} from './cost-navigation.js';
 import {workspaceToken,currentUser,logout} from './cloud.js';
 
 const tabs=document.getElementById('task-tabs'),panels=document.getElementById('task-panels'),status=document.getElementById('task-status');
@@ -20,7 +21,9 @@ document.getElementById('workspace-logout').addEventListener('click',async()=>{
 function activate(task,history=true){
  active=task;
  for(const item of tasks){const selected=item===task;item.frame.hidden=!selected;item.tab.classList.toggle('active',selected);item.button.setAttribute('aria-selected',String(selected));item.button.tabIndex=selected?0:-1;}
- for(const link of document.querySelectorAll('header a[href]')){if(link.getAttribute('href')===task.url)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
+ for(const link of document.querySelectorAll('header a[href]')){if(link.getAttribute('href')===task.url||link.getAttribute('href')==='/pricing.html'&&priceSectionName(task.url.split(/[?#]/)[0])){
+  link.setAttribute('aria-current','page');if(link.closest('[data-nav-group="成本中心"]'))link.closest('details').open=true;
+ }else link.removeAttribute('aria-current');}
  const small=document.querySelector('.app-brand small');if(small)small.textContent=task.label;
  document.title=task.label+' · 多任务工作台';
  if(history){const url=new URL(location.href);if(url.searchParams.get('page')!==task.url){url.searchParams.set('page',task.url);window.history.pushState(null,'',url);}}
@@ -38,7 +41,7 @@ function open(value,history=true){
  const existing=tasks.find(task=>task.url===url);if(existing){activate(existing,history);return true;}
  // Never evict a live task: the user explicitly chooses which page to close.
  if(tasks.length>=8){status.textContent='已打开 8 个任务，请保存并关闭不需要的任务后再打开。';return false;}
- const id='task-'+(++nextId),label=labels.get(url)||labels.get(url.split(/[?#]/)[0])||'业务任务';
+ const id='task-'+(++nextId),label=labels.get(url)||labels.get(url.split(/[?#]/)[0])||priceSectionName(url.split(/[?#]/)[0])||'业务任务';
  const tab=document.createElement('div');tab.className='task-tab';tab.setAttribute('role','presentation');
  const button=document.createElement('button');button.type='button';button.id=id;button.setAttribute('role','tab');button.setAttribute('aria-controls',id+'-panel');button.textContent=label;
  const remove=document.createElement('button');remove.type='button';remove.className='task-close';remove.textContent='×';remove.setAttribute('aria-label','关闭'+label);

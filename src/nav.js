@@ -1,6 +1,7 @@
 import {installLanguage} from './ui-language.js';
 import {logout} from './cloud.js';
 import {taskURL} from './workspace-model.js';
+import {pricePages,priceSectionName} from './cost-navigation.js';
 const embedded=window.parent!==window&&!!window.parent.eurasiagoWorkspace;
 if(embedded){
  document.documentElement.classList.add('workspace-embedded');
@@ -39,19 +40,15 @@ const pages=[
  {group:'知识中心',items:[['/knowledge.html','货代知识库']]}
 ];
 const path=location.pathname==='/index.html'?'/':location.pathname;
-const pricePages={'/overseas-delivery.html':['境外配送','境外配送成本'],'/trucking.html':['国内运输','国内拖车费'],'/container-rental.html':['集装箱与箱务','集装箱租箱价格'],'/pickup-rates.html':['国内运输','本地提货费'],'/rates.html':['国内运输','国内干线费'],'/rail-rates.html':['国际运输','铁路拼箱运费'],'/fcl-rail.html':['国际运输','整箱铁路运费']};
 const customerView=new URLSearchParams(location.search).get('view');
 const currentPath=path==='/crm.html'&&['key','peers'].includes(customerView)?`/crm.html?view=${customerView}`:path;
-const activePath=pricePages[path]?'/pricing.html':path==='/crm.html'?'/crm.html':currentPath;
+const activePath=priceSectionName(path)?'/pricing.html':path==='/crm.html'?'/crm.html':currentPath;
 const header=document.querySelector('body>header');
 if(header&&!embedded){
- const active=pricePages[path]?.[1]||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||(path==='/crm.html'&&customerView==='key'?'重点客户':path==='/crm.html'&&customerView==='peers'?'同行客户':document.title);
+ const active=priceSectionName(path)||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||(path==='/crm.html'&&customerView==='key'?'重点客户':path==='/crm.html'&&customerView==='peers'?'同行客户':document.title);
  let saved={};try{saved=JSON.parse(localStorage.getItem('eurasiago-nav-groups')||'{}')||{};if(typeof saved!=='object'||Array.isArray(saved))saved={};}catch{}
- const link=(href,label)=>`<a href="${href}" ${(href===currentPath||path==='/crm.html'&&href==='/crm.html')?'aria-current="page"':''}>${label}</a>`;
- const items=section=>section.items.map(([href,label])=>{
-  if(href!=='/pricing.html')return link(href,label);
-  return `<details class="nav-subgroup" data-nav-group="采购价格中心" ${activePath===href||saved['采购价格中心']?'open':''}><summary>${label}</summary><div class="nav-children">${link(href,'价格库总览')}${Object.entries(pricePages).map(([url,info])=>link(url,info[1])).join('')}</div></details>`;
- }).join('');
+ const link=(href,label)=>`<a href="${href}" ${(href===currentPath||href===activePath)?'aria-current="page"':''}>${label}</a>`;
+ const items=section=>section.items.map(([href,label])=>link(href,label)).join('');
  header.className='app-header';document.body.classList.add('has-sidebar');
  header.innerHTML=`<a class="app-brand" href="/hub.html"><span class="app-mark">E</span><span><b>国际物流管理系统</b><small>${active}</small></span></a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="system-directory" aria-label="展开系统目录">目录</button><nav id="system-directory" class="system-nav" aria-label="系统目录">${pages.map(section=>section.group==='首页'?`<div class="nav-home">${items(section)}</div>`:`<details class="nav-group" data-nav-group="${section.group}" ${section.items.some(([href])=>href===activePath)||saved[section.group]?'open':''}><summary>${section.group}</summary><div class="nav-children">${items(section)}</div></details>`).join('')}</nav>`;
  if(path!=='/workspace.html'){const signout=document.createElement('button');signout.type='button';signout.className='nav-signout';signout.textContent='退出登录';signout.addEventListener('click',async()=>{if(window.eurasiagoWorkspace?.beforeLogout&&!window.eurasiagoWorkspace.beforeLogout())return;signout.disabled=true;try{await logout();}catch{location.replace('/login.html');}});header.querySelector('.system-nav').append(signout);}
@@ -62,8 +59,21 @@ if(header&&!embedded){
  nav.addEventListener('click',event=>{if(event.target.closest('a'))close();});
  for(const group of nav.querySelectorAll('details'))group.addEventListener('toggle',()=>{saved[group.dataset.navGroup]=group.open;try{localStorage.setItem('eurasiago-nav-groups',JSON.stringify(saved));}catch{}});
 }
-if(pricePages[path]){const context=document.createElement('nav');context.className='price-breadcrumb';context.setAttribute('aria-label','当前位置');context.innerHTML=`<a href="/pricing.html">采购价格中心</a><span> / </span><span>${pricePages[path][0]}</span><span> / </span><span>${pricePages[path][1]}</span>`;document.querySelector('main')?.prepend(context);}
-
-
+if(Object.hasOwn(pricePages,path)){
+ const context=document.createElement('nav');
+ context.className='cost-price-nav';context.setAttribute('aria-label','采购价格板块');
+ const back=document.createElement('a');back.href='/pricing.html';back.textContent='返回采购价格中心';
+ const label=document.createElement('label');label.textContent='切换价格板块';
+ const select=document.createElement('select');
+ for(const [href,name] of Object.entries(pricePages))select.add(new Option(name,href,false,href===path));
+ label.append(select);
+ select.onchange=()=>{
+  const target=select.value;select.value=path;
+  if(!Object.hasOwn(pricePages,target))return;
+  if(embedded)window.parent.eurasiagoWorkspace.open(target);
+  else location.assign(target);
+ };
+ context.dataset.workspaceFilter='';context.append(back,label);document.querySelector('main')?.prepend(context);
+}
 installLanguage();
 if(['/fcl-rail.html','/overseas-delivery.html','/trucking.html','/container-rental.html'].includes(path))import('./master-data-picker.js').then(m=>m.installMasterPickers());

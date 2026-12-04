@@ -36,7 +36,7 @@ function render(){
  const renew=mode==='renew', batchMode=renew||mode==='draft'||!mode;
  const eligible=new Map(),chosen=new Map(),boxes=new Map();
  for(const i of filtered){
-  if(!batchMode||i.task.paused||i.active.length)continue;
+  if(!batchMode||i.task.paused||renew&&i.active.length)continue;
   const candidates=renew?i.prior.filter(r=>r.status==='confirmed'&&r.u<monthDates($('month').value).first&&!r.trainUntil&&!r.departures?.length):i.draft;
   if(candidates.length!==1)continue;
   const r=candidates[0];
