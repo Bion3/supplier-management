@@ -7,7 +7,10 @@ async function request(path, options = {}, token, withCount=false) {
  const response = await fetch(url + path, {...options, headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} : {}),...options.headers}});
  const data = await response.json().catch(()=>null);
  if(response.status===401&&session&&!path.startsWith('/auth/v1/token')){remember(null);if(typeof location!=='undefined')location.replace('/login.html');}
- if(!response.ok) throw new Error(data?.msg || data?.message || data?.error_description || '数据库请求失败，请检查网络和登录状态。');
+ if(!response.ok){
+  const error=new Error(data?.msg || data?.message || data?.error_description || '数据库请求失败，请检查网络和登录状态。');
+  error.code=data?.code;error.status=response.status;throw error;
+ }
  if(withCount){
   const total=response.headers.get('content-range')?.split('/').pop();
   if(!/^\d+$/.test(total||''))throw Error(withCount==='number'?'未取得记录数量，请刷新重试。':'未取得供应商数量，请刷新重试。');

@@ -31,3 +31,8 @@ test('mail has one preview action, one state switch, and distinct inbox navigati
  assert(mailStateMatches('sent','issues','bounce_invalid'));
  assert(!mailStateMatches('draft','queue'));
 });
+
+test('CRM removes only empty filters before calling the paged query', async()=>{
+ const {compactCrmFilters}=await import('../src/crm-page-model.js');
+ assert.deepEqual(compactCrmFilters({query:'',region:'波兰',owner:null,excluded:false,n:0,role:'同行'}),{region:'波兰',excluded:false,n:0,role:'同行'});
+});

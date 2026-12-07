@@ -1,9 +1,9 @@
 import {loadCountryCatalog} from './country-loader.js';
 import {countryCatalog,locationLabel} from './country-catalog.js';
-await loadCountryCatalog();
+const countriesRequest=loadCountryCatalog();
 import {contactAddedRange,contactAddedLabel} from './crm-contact-dates.js';
 import {companyDirectoryTypes} from './crm-directories.js';
-import {crmFilterFields,crmViewFilters,mergeRows,pageRequest,pageCount} from './crm-page-model.js';
+import {crmFilterFields,crmViewFilters,mergeRows,pageRequest,pageCount,compactCrmFilters} from './crm-page-model.js';
 import {mailContent} from './mail-content.js';
 import {openAcquisitionMail} from './mail-acquisition.js';
 import {installDirectDevelopment,contactGapIndex,contactSource} from './crm-development.js';
@@ -40,7 +40,7 @@ async function all(table,order='id.asc',columns='*'){
 }
 function authUI(){syncAuthShell();}
 function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));return crmViewFilters(customerView,{...value,priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});}
-const rpcPage=(body,signal)=>cloudRequest('rpc/freight_crm_page',{method:'POST',body:JSON.stringify(body),signal});
+const rpcPage=(body,signal)=>cloudRequest('rpc/freight_crm_page',{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(body.p_filters)}),signal});
 function absorb(data){const ids=new Set((data.companies||[]).map(c=>c.id)),oldContacts=new Map(contacts.map(c=>[c.id,c]));companies=mergeRows(companies,data.companies||[]);contacts=[...contacts.filter(c=>!ids.has(c.company_id)),...(data.contacts||[]).map(c=>({...oldContacts.get(c.id),...c}))];followups=[...followups.filter(c=>!ids.has(c.company_id)),...(data.followups||[])];}
 let statsRefreshPending=false;
 async function loadStats(force=false){
@@ -53,14 +53,33 @@ async function loadStats(force=false){
  try{
   const data=await rpcPage({p_filters:crmViewFilters(customerView),p_mode:'stats'});
   if(user!==currentUser()?.id||request!==statsRequest)return;
-  stats=data;statsLoadedAt=Date.now();statsRetryAfter=0;render();
+  stats=data;statsLoadedAt=Date.now();statsRetryAfter=0;renderStats();
  }catch(e){
   if(user!==currentUser()?.id||request!==statsRequest)return;
   statsRetryAfter=Date.now()+60000;
   if(!stats&&!loading)$('notice').textContent='客户列表与筛选可正常使用；统计服务繁忙，请稍后刷新。';
  }finally{if(request===statsRequest){statsLoading=false;if(statsRefreshPending){statsRefreshPending=false;void loadStats(true);}}}
 }
-async function loadFacets(){const user=currentUser()?.id;if(keyView||facets||!user)return;try{const data=await rpcPage({p_filters:crmViewFilters(customerView),p_mode:'facets'});if(user!==currentUser()?.id)return;facets=data;fillOwners();fillGroups();fillMailGroups();}catch(e){$('notice').textContent='分组筛选读取失败，可重新展开重试：'+e.message;}}
+let facetRequest=null,facetsVersion=0,facetRetryAfter=0;
+function invalidateFacets(){facets=null;facetsVersion++;facetRetryAfter=0;facetRequest?.controller.abort();facetRequest=null;}
+async function loadFacets(){
+ const user=currentUser()?.id;
+ if(keyView||facets||!user||facetRequest||loading||Date.now()<facetRetryAfter)return;
+ const controller=new AbortController(),version=facetsVersion;facetRequest={controller,version};
+ const p_filters=compactCrmFilters(crmViewFilters(customerView));
+ try{
+  let data;
+  try{data=await cloudRequest('rpc/freight_crm_facets_v2',{method:'POST',signal:controller.signal,body:JSON.stringify({p_filters})});}
+  catch(error){if(!['PGRST202','42883'].includes(error.code)&&!/could not find the function.*freight_crm_facets_v2/i.test(error.message))throw error;data=await rpcPage({p_filters,p_mode:'facets'},controller.signal);}
+  if(user!==currentUser()?.id||version!==facetsVersion)return;
+  facets=data;fillOwners();fillGroups();fillMailGroups();
+ }catch(e){
+  if(e.name==='AbortError'||version!==facetsVersion||user!==currentUser()?.id)return;
+  facetRetryAfter=Date.now()+2000;
+  if(!loading)$('notice').textContent='分组筛选读取失败，可重新展开重试：'+e.message;
+ }finally{if(facetRequest?.version===version)facetRequest=null;}
+}
+
 document.querySelector('.crm-filters').addEventListener('toggle',e=>{if(e.target.open)loadFacets();});
 let listCurrent=false,selectionFilterKey=null,selectRequest=null;
 function syncSelectionScope(currentFilters){
@@ -83,21 +102,26 @@ function filterProgress(message){
  const n=[...document.querySelectorAll('.crm-filter-group input,.crm-filter-group select')].filter(el=>!el.disabled&&el.value.trim()&&!(el.id==='contact-added-date'&&$('contact-added-filter').value!=='date')).length;
  $('advanced-filter-summary').textContent=n?'更多筛选（已选 '+n+' 项）':'更多筛选';
 }
-async function load(){
- const currentFilters=filters();
+let listReadKey=null;
+async function load({force=false}={}){
+ const currentFilters=filters(),key=JSON.stringify([compactCrmFilters(currentFilters),page,size,currentUser()?.id]);
+ if(!force&&loading&&listReadKey===key)return;
  invalidateList(currentFilters);
  if(!currentUser()){filterProgress('请先登录');return;}
  listController?.abort();listController=new AbortController();const controller=listController;
- const g=++generation;loading=true;
+ const g=++generation;loading=true;listReadKey=key;
  filterProgress('正在查询…');
  const slow=setTimeout(()=>{if(g===generation&&loading)filterProgress('仍在查询，请稍候…');},4000);$('add-company').disabled=false;$('notice').textContent='正在读取第 '+page+' 页…';
-
- try{const data=await rpcPage(pageRequest(currentFilters,page,size),controller.signal);if(g!==generation)return;const pages=pageCount(data.total,size);if(page>pages){page=pages;return load();}absorb(data);listIds=data.companies.map(c=>c.id);listTotal=data.total;listCurrent=true;render();if(!stats&&!statsLoading)loadStats();filterProgress(listTotal?'筛选完成':'暂无匹配客户');$('notice').textContent='已加载本页 '+listIds.length+' 家，共 '+listTotal+' 家。';if(pendingOpen){const id=pendingOpen;pendingOpen=null;openDetail(id);}}
+ let success=false;
+ try{const data=await rpcPage(pageRequest(currentFilters,page,size),controller.signal);if(g!==generation)return;const pages=pageCount(data.total,size);if(page>pages){page=pages;return load();}
+  absorb(data);listIds=data.companies.map(c=>c.id);listTotal=data.total;listCurrent=true;render();success=true;
+  filterProgress(listTotal?'筛选完成':'暂无匹配客户');$('notice').textContent='已加载本页 '+listIds.length+' 家，共 '+listTotal+' 家。';if(pendingOpen){const id=pendingOpen;pendingOpen=null;openDetail(id);}
+ }
  catch(e){if(g!==generation||e.name==='AbortError')return;filterProgress(listIds.length?'查询失败，当前为上次结果。请重新加载。':'查询失败，请重新加载。');$('notice').textContent=(listIds.length?'更新失败，保留上次列表：':'客户暂未加载成功，请重试：')+e.message;authUI();}
- finally{clearTimeout(slow);if(g===generation)loading=false;}
+ finally{clearTimeout(slow);if(g===generation){loading=false;listReadKey=null;if(success){if(document.querySelector('.crm-filters').open)void loadFacets();if(!stats&&!statsLoading)setTimeout(()=>{if(g===generation&&!loading)void loadStats();},180);}}}
 }
-function refreshWorkspace(){render();facets=null;load().then(()=>loadStats());if(document.querySelector('.crm-filters').open)loadFacets();}
-function markFiltersPending(){invalidateList();filterProgress('筛选已修改，请点应用筛选。');++generation;listController?.abort();}
+function refreshWorkspace(){render();invalidateFacets();load({force:true}).then(()=>loadStats());}
+function markFiltersPending(){invalidateList();filterProgress('筛选已修改，请点应用筛选。');++generation;loading=false;listReadKey=null;listController?.abort();}
 async function ensureIds(ids){const user=currentUser()?.id;for(let i=0;i<ids.length;i+=500){const data=await rpcPage(pageRequest({},1,500,{p_ids:ids.slice(i,i+500)}));if(user!==currentUser()?.id)throw Error('账号已切换，请重新操作');absorb(data);$('notice').textContent='准备操作资料 '+Math.min(i+500,ids.length)+' / '+ids.length+' 家…';}}
 async function selectedData(){await ensureIds([...selectedCompanies]);}
 async function matchingIds(custom=filters()){const user=currentUser()?.id;const data=await rpcPage({p_filters:custom,p_mode:'ids'});if(user!==currentUser()?.id)throw Error('账号已切换，请重新操作');return data.ids;}
@@ -130,15 +154,21 @@ function td(text){const el=document.createElement('td');el.textContent=text??'�
 function paragraph(text){const el=document.createElement('p');el.textContent=text;return el;}
 function btn(text,action){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',action);return b;}
 function viewCompanies(){return peerView?companies.filter(c=>c.role==='同行'):companies;}
+function renderStats(){
+ renderQuickViews();
+ $('development-count').textContent=stats?.stages?.['待开发']??'—';$('key-count').textContent=stats?.key??'—';$('total').textContent=stats?.total??'—';$('pending').textContent=stats?.pending??'—';$('due-count').textContent=stats?.due??'—';
+}
 function render(){
  if(peerView)$('role-filter').value='同行';
- gaps=contactGapIndex(companies,contacts);renderQuickViews();const latest=latestFollowups(followups),today=chinaDate();
- $('development-count').textContent=stats?.stages?.['待开发']??'—';$('key-count').textContent=stats?.key??'—';$('total').textContent=stats?.total??'—';$('pending').textContent=stats?.pending??'—';$('due-count').textContent=stats?.due??'—';
- const visible=listIds.map(id=>companies.find(c=>c.id===id)).filter(Boolean),pages=pageCount(listTotal,size);
+ renderStats();
+ const byId=new Map(companies.map(c=>[c.id,c])),visible=listIds.map(id=>byId.get(id)).filter(Boolean),
+  ids=new Set(listIds),visibleContacts=contacts.filter(row=>ids.has(row.company_id)),latest=latestFollowups(followups.filter(row=>ids.has(row.company_id))),today=chinaDate(),
+  currentFilters=filters(),pages=pageCount(listTotal,size);
+ gaps=contactGapIndex(visible,visibleContacts);
  $('count').textContent=`共 ${listTotal} 家`;$('rows').replaceChildren();
- const byCompany=new Map();for(const c of contacts){const list=byCompany.get(c.company_id)||[];list.push(c);byCompany.set(c.company_id,list);}
+ const byCompany=new Map();for(const c of visibleContacts){const list=byCompany.get(c.company_id)||[];list.push(c);byCompany.set(c.company_id,list);}
  filteredCompanies=visible;pageCompanies=visible;for(const c of pageCompanies){
-  const tr=document.createElement('tr'),name=td(''),title=btn(c.company_name,()=>openDetail(c.id));title.className='crm-company-link';name.className='crm-identity';name.append(title);const meta=document.createElement('small');meta.textContent=(c.role||'待核实')+' · '+companySourceTypes(c).join(' / ');name.append(meta);const addedLabel=contactAddedLabel(c.contact_added_dates,filters());if(addedLabel){const badge=document.createElement('small');badge.className='crm-directory-tag';badge.textContent=addedLabel;name.append(badge);}for(const value of companyDirectoryTypes(c)){const tag=keyView?document.createElement('small'):btn(value,()=>{$('directory-filter').value=value;page=1;load();});tag.className='crm-directory-tag';if(keyView)tag.textContent=value;else tag.setAttribute('aria-label','筛选 '+value+' 名录');name.append(tag);}
+  const tr=document.createElement('tr'),name=td(''),title=btn(c.company_name,()=>openDetail(c.id));title.className='crm-company-link';name.className='crm-identity';name.append(title);const meta=document.createElement('small');meta.textContent=(c.role||'待核实')+' · '+companySourceTypes(c).join(' / ');name.append(meta);const addedLabel=contactAddedLabel(c.contact_added_dates,currentFilters);if(addedLabel){const badge=document.createElement('small');badge.className='crm-directory-tag';badge.textContent=addedLabel;name.append(badge);}for(const value of companyDirectoryTypes(c)){const tag=keyView?document.createElement('small'):btn(value,()=>{$('directory-filter').value=value;page=1;load();});tag.className='crm-directory-tag';if(keyView)tag.textContent=value;else tag.setAttribute('aria-label','筛选 '+value+' 名录');name.append(tag);}
   const candidates=byCompany.get(c.id)||[],info=contactColumns(candidates);
   const route=td(c.current_routes||(c.historical_routes||[]).slice(0,2).join('\n')||'待补充');if(!c.current_routes){const note=document.createElement('small');note.textContent='历史线路';route.append(note);}
   const next=latest.get(c.id)?.next_date,action=td('');action.append(btn('查看 / 跟进',()=>openDetail(c.id)),btn('写邮件',()=>openAcquisitionMail('company',[c]).catch(e=>{$('notice').textContent=e.message;})));const outcome=document.createElement('small');outcome.className='crm-gap';outcome.textContent=({uncollected:'未采集 · 可首次补全',running:'排队 / 采集中',collected:'已采集 · 获得新联系方式',checked:'已检查 · 暂无新增',failed:'采集失败 · 待处理',no_website:'无可用补全来源'})[c._enrichment_state]||'';name.append(outcome);const gap=gaps.get(c.id);if(gap.email||gap.phone){const hint=document.createElement('small');hint.className='crm-gap';hint.textContent=(lowerPriority(c)?'已有补全记录 · ':'')+[gap.email?'缺邮箱':'',gap.phone?'缺电话':''].filter(Boolean).join(' / ');name.append(hint);const complete=btn(contactSource(c)?'补全联系方式':'添加联系方式',()=>directDevelopment.complete(c,complete));action.append(complete);}
@@ -236,12 +266,12 @@ formHandler('company-form','company-error',async data=>{const value=validateComp
  const path='freight_companies?id=eq.'+encodeURIComponent(editingCompany)+'&updated_at=eq.'+encodeURIComponent(editingCompanyVersion);
  const rows=await cloudRequest(path,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(value)});
  if(rows.length!==1)throw Error('档案已更新或不可编辑。当前输入已保留，请复制需要保留的内容，再重新打开最新档案。');
- saved=rows[0];}else{const initial=readInitialContacts().map(c=>({id:crypto.randomUUID(),...c}));const result=await cloudRequest('rpc/freight_create_company',{method:'POST',body:JSON.stringify({p_company:{id:crypto.randomUUID(),...value},p_contacts:initial})});if(!result.company?.id||!Array.isArray(result.contacts))throw Error('保存结果异常，请刷新后检查。');saved=result.company;contacts=[...result.contacts,...contacts];}companies=editingCompany?companies.map(c=>c.id===editingCompany?saved:c):[saved,...companies];render();renderDetail();$('company-editor').close();facets=null;load();loadStats(true);if(document.querySelector('.crm-filters').open)loadFacets();});
-formHandler('contact-form','contact-error',async data=>{if(!selected)throw Error('请先选择公司。');const value=validateContact(data);const saved=await save('freight_contacts',editingContact?value:{id:crypto.randomUUID(),company_id:selected,...value},editingContact);contacts=editingContact?contacts.map(c=>c.id===editingContact?saved:c):[saved,...contacts];render();renderDetail();$('contact-editor').close();void loadContactMailPermissions(selected,detailGeneration);facets=null;load();loadStats(true);if(document.querySelector('.crm-filters').open)loadFacets();});
-formHandler('followup-form','followup-error',async data=>{const result=String(data.result||'').trim(),next_action=String(data.next_action||'').trim();if(!result)throw Error('请填写沟通结果。');if(data.next_date&&!next_action)throw Error('安排下次联系时，请填写下一步动作。');const saved=await save('freight_followups',{company_id:selected,result,next_action,next_date:data.next_date||null,owner_id:currentUser().id});followups.unshift(saved);render();renderDetail();$('followup-form').reset();facets=null;load();loadStats(true);if(document.querySelector('.crm-filters').open)loadFacets();});
+ saved=rows[0];}else{const initial=readInitialContacts().map(c=>({id:crypto.randomUUID(),...c}));const result=await cloudRequest('rpc/freight_create_company',{method:'POST',body:JSON.stringify({p_company:{id:crypto.randomUUID(),...value},p_contacts:initial})});if(!result.company?.id||!Array.isArray(result.contacts))throw Error('保存结果异常，请刷新后检查。');saved=result.company;contacts=[...result.contacts,...contacts];}companies=editingCompany?companies.map(c=>c.id===editingCompany?saved:c):[saved,...companies];render();renderDetail();$('company-editor').close();invalidateFacets();load({force:true}).then(()=>loadStats(true));});
+formHandler('contact-form','contact-error',async data=>{if(!selected)throw Error('请先选择公司。');const value=validateContact(data);const saved=await save('freight_contacts',editingContact?value:{id:crypto.randomUUID(),company_id:selected,...value},editingContact);contacts=editingContact?contacts.map(c=>c.id===editingContact?saved:c):[saved,...contacts];render();renderDetail();$('contact-editor').close();void loadContactMailPermissions(selected,detailGeneration);invalidateFacets();load({force:true}).then(()=>loadStats(true));});
+formHandler('followup-form','followup-error',async data=>{const result=String(data.result||'').trim(),next_action=String(data.next_action||'').trim();if(!result)throw Error('请填写沟通结果。');if(data.next_date&&!next_action)throw Error('安排下次联系时，请填写下一步动作。');const saved=await save('freight_followups',{company_id:selected,result,next_action,next_date:data.next_date||null,owner_id:currentUser().id});followups.unshift(saved);render();renderDetail();$('followup-form').reset();invalidateFacets();load({force:true}).then(()=>loadStats(true));});
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
-$('logout').addEventListener('click',async()=>{++generation;++detailGeneration;++statsRequest;statsRefreshPending=false;stats=null;statsLoading=false;statsLoadedAt=0;statsRetryAfter=0;facets=null;listIds=[];listTotal=0;invalidateList();try{await logout();}catch{}companies=[];contacts=[];shipments=[];followups=[];selected=null;selectedCompanies.clear();for(const id of ['detail','company-editor','contact-editor','mail-permission-editor'])$(id).close();render();authUI();});
-$('refresh').addEventListener('click',()=>{facets=null;load().then(()=>loadStats(true));if(document.querySelector('.crm-filters').open)loadFacets();});$('add-company').addEventListener('click',()=>openCompany());$('edit-company').addEventListener('click',async()=>{try{const id=selected,rows=await cloudRequest('freight_companies?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');if(selected!==id)return;if(!rows.length)throw Error('客户不存在或无权访问');companies=mergeRows(companies,rows);openCompany(rows[0]);}catch(e){$('followup-error').textContent=e.message;}});$('add-contact').addEventListener('click',()=>openContact());
+$('logout').addEventListener('click',async()=>{++generation;++detailGeneration;++statsRequest;statsRefreshPending=false;stats=null;statsLoading=false;statsLoadedAt=0;statsRetryAfter=0;invalidateFacets();listController?.abort();loading=false;listReadKey=null;listIds=[];listTotal=0;invalidateList();try{await logout();}catch{}companies=[];contacts=[];shipments=[];followups=[];selected=null;selectedCompanies.clear();for(const id of ['detail','company-editor','contact-editor','mail-permission-editor'])$(id).close();render();authUI();});
+$('refresh').addEventListener('click',()=>{invalidateFacets();load({force:true}).then(()=>loadStats(true));});$('add-company').addEventListener('click',()=>openCompany());$('edit-company').addEventListener('click',async()=>{try{const id=selected,rows=await cloudRequest('freight_companies?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');if(selected!==id)return;if(!rows.length)throw Error('客户不存在或无权访问');companies=mergeRows(companies,rows);openCompany(rows[0]);}catch(e){$('followup-error').textContent=e.message;}});$('add-contact').addEventListener('click',()=>openContact());
 $('apply-filters').onclick=()=>{page=1;load();};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=1;load();}});
 for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
@@ -283,7 +313,7 @@ $('prev').addEventListener('click',()=>{page--;load();});$('next').addEventListe
 
 
 
-async function quickPatch(company,patch,control){control.disabled=true;try{const rows=await cloudRequest('freight_companies?id=eq.'+encodeURIComponent(company.id)+'&updated_at=eq.'+encodeURIComponent(company.updated_at),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});if(rows.length!==1)throw Error('资料已变化，请刷新后重试。');companies=companies.map(c=>c.id===company.id?rows[0]:c);render();renderDetail();$('notice').textContent='已更新 '+company.company_name+' 的分类。';loadStats();load();}catch(e){$('notice').textContent=e.message;render();}finally{control.disabled=false;}}
+async function quickPatch(company,patch,control){control.disabled=true;try{const rows=await cloudRequest('freight_companies?id=eq.'+encodeURIComponent(company.id)+'&updated_at=eq.'+encodeURIComponent(company.updated_at),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});if(rows.length!==1)throw Error('资料已变化，请刷新后重试。');companies=companies.map(c=>c.id===company.id?rows[0]:c);render();renderDetail();$('notice').textContent='已更新 '+company.company_name+' 的分类。';load({force:true}).then(()=>loadStats());}catch(e){$('notice').textContent=e.message;render();}finally{control.disabled=false;}}
 function renderQuickViews(){
  const node=$('crm-quick-views');node.replaceChildren();if(keyView)return;
  const added=btn('今日新增联系方式 '+(stats?.contact_added_today??'—'),()=>{$('contact-added-filter').value=$('contact-added-filter').value==='today'?'':'today';$('contact-added-date-label').hidden=true;page=1;load();});
@@ -362,4 +392,7 @@ $('portal-account-reset').addEventListener('click',async()=>{
  }catch(e){$('portal-account-status').textContent='重置失败：'+e.message}finally{button.disabled=false}
 });
 
-const countryOptions=document.createElement('datalist');countryOptions.id='crm-country-options';for(const c of countryCatalog.filter(r=>r.enabled)){const option=document.createElement('option');option.value=c.name_zh;option.label=c.name_en+' · '+c.business_region;countryOptions.append(option);}document.body.append(countryOptions);document.querySelector('#company-form [name=region]').setAttribute('list',countryOptions.id);
+const countryOptions=document.createElement('datalist');countryOptions.id='crm-country-options';document.body.append(countryOptions);document.querySelector('#company-form [name=region]').setAttribute('list',countryOptions.id);
+function refreshCountryOptions(){countryOptions.replaceChildren(...countryCatalog.filter(r=>r.enabled).map(c=>{const option=new Option(c.name_zh,c.name_zh);option.label=c.name_en+' · '+c.business_region;return option;}));}
+refreshCountryOptions();
+countriesRequest.then(changed=>{if(!changed)return;refreshCountryOptions();if(listCurrent)render();});

@@ -15,21 +15,40 @@ export function regionInfo(company){
  for(const [city,value] of Object.entries(cities))if(address.includes(city))return {value,inferred:true};
  return {value:'未填写',inferred:false};
 }
-export function filterRecipients(contacts,companies,filters={}){
- const byCompany=new Map();for(const c of contacts){if(!byCompany.has(c.company_id))byCompany.set(c.company_id,[]);byCompany.get(c.company_id).push(c);}const groupMap=new Map(companies.map(c=>[c.id,companyGroups(c,byCompany.get(c.id)||[])]));
- const map=new Map(companies.map(c=>[c.id,c])),q=(filters.query||'').trim().toLowerCase();
+// Build stable per-directory search facts once; changing a filter need not rebuild
+// company joins, group inheritance, email deduplication or normalization.
+export function prepareRecipientDirectory(contacts,companies){
+ const byCompany=new Map();
+ for(const c of contacts){if(!byCompany.has(c.company_id))byCompany.set(c.company_id,[]);byCompany.get(c.company_id).push(c);}
+ const companyMap=new Map(companies.map(c=>[c.id,c]));
+ const groupMap=new Map(companies.map(c=>[c.id,companyGroups(c,byCompany.get(c.id)||[])]));
  const blocked=new Set(contacts.filter(c=>c.channel==='邮箱'&&c.email_allowed===false).map(c=>c.value.trim().toLowerCase()));
- const eligible=new Set(eligibleContacts(contacts.filter(c=>!mailExclusionReason(map.get(c.company_id)))).filter(c=>!blocked.has(c.value.trim().toLowerCase())).map(c=>c.id));
- return contacts.filter(c=>{const co=map.get(c.company_id),groups=groupMap.get(c.company_id)||[];
- return c.channel==='邮箱'&&(!q||[c.value,c.name,co?.company_name,co?.current_routes,JSON.stringify(co?.historical_routes),groups.join(' ')].join(' ').toLowerCase().includes(q))
- &&(!filters.stage||companyStage(co||{})===filters.stage)&&(!filters.focus||co?.is_key_customer===true)&&(!filters.source||companySourceTypes(co||{}).includes(filters.source))
- &&(!filters.status||co?.status===filters.status)&&(!filters.role||(co?.role||'待核实')===filters.role)
- &&(!filters.region?.trim()||regionInfo(co).value.toLocaleLowerCase().includes(filters.region.trim().toLocaleLowerCase()))&&(!filters.verification||c.status===filters.verification)
- &&(!filters.allowed||(filters.allowed==='yes'?c.email_allowed!==false:c.email_allowed===false))
- &&(!filters.group||(filters.group==='__ungrouped'?!groups.length:groups.includes(filters.group)))
- &&(!filters.sendStatus||(filters.sendStatus==='sent'?filters.sentEmails?.has(c.value.trim().toLowerCase()):!filters.sentEmails?.has(c.value.trim().toLowerCase())))
- &&(!filters.sendable||(eligible.has(c.id)&&!mailExclusionReason(co)))
- &&(!filters.selectedOnly||filters.selected?.has(c.id));});
+ const eligible=new Set(eligibleContacts(contacts.filter(c=>!mailExclusionReason(companyMap.get(c.company_id)))).filter(c=>!blocked.has(c.value.trim().toLowerCase())).map(c=>c.id));
+ const companyFacts=new Map(companies.map(co=>[co.id,{co,region:regionInfo(co),stage:companyStage(co),sources:companySourceTypes(co),excluded:mailExclusionReason(co),groups:groupMap.get(co.id)}]));
+ const missing={co:undefined,region:regionInfo(),stage:companyStage({}),sources:companySourceTypes({}),groups:[],excluded:''};
+ const order=new Map(contacts.map((c,i)=>[c.id,i]));
+ const facts=contacts.filter(c=>c.channel==='邮箱').map(c=>{
+  const extra=companyFacts.get(c.company_id)||missing,{co,groups}=extra;
+  return {c,extra,email:c.value.trim().toLowerCase(),text:[c.value,c.name,co?.company_name,co?.current_routes,JSON.stringify(co?.historical_routes),groups.join(' ')].join(' ').toLowerCase()};
+ });
+ return {companyMap,companyFacts,blocked,order,filter(filters={}){
+ const q=(filters.query||'').trim().toLowerCase(),region=(filters.region||'').trim().toLocaleLowerCase(),result=[];
+ for(const {c,extra:{co,groups,region:loc,stage,sources,excluded},email,text} of facts){
+  if((!q||text.includes(q))
+   &&(!filters.stage||stage===filters.stage)&&(!filters.focus||co?.is_key_customer===true)&&(!filters.source||sources.includes(filters.source))
+   &&(!filters.status||co?.status===filters.status)&&(!filters.role||(co?.role||'待核实')===filters.role)
+   &&(!region||loc.value.toLocaleLowerCase().includes(region))&&(!filters.verification||c.status===filters.verification)
+   &&(!filters.allowed||(filters.allowed==='yes'?c.email_allowed!==false:c.email_allowed===false))
+   &&(!filters.group||(filters.group==='__ungrouped'?!groups.length:groups.includes(filters.group)))
+   &&(!filters.sendStatus||(filters.sendStatus==='sent'?filters.sentEmails?.has(email):!filters.sentEmails?.has(email)))
+   &&(!filters.sendable||(eligible.has(c.id)&&!excluded))
+   &&(!filters.selectedOnly||filters.selected?.has(c.id)))result.push(c);
+ }
+ return result;
+ }};
+}
+export function filterRecipients(contacts,companies,filters={}){
+ return prepareRecipientDirectory(contacts,companies).filter(filters);
 }
 export function groupNames(value){const groups=[...new Set(String(value||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean))];if(!groups.length||groups.some(x=>x.length>50))throw Error('请填写分组名称，每个名称最多50字，可用逗号分隔。');return groups;}
 export function batchRecipients(selected,contacts,limit=10){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadMailDirectory,loadSelectedMailDirectory} from '../src/mail-directory.js';
+import {loadMailDirectory,loadSelectedMailDirectory,loadBatchedMailDirectory} from '../src/mail-directory.js';
 
 test('timeout retries the same cursor with a smaller page without dropping recipients',async()=>{
  const calls=[],records=Array.from({length:7},(_,i)=>({id:String(i+1).padStart(2,'0')}));
@@ -41,4 +41,29 @@ test('handoff rejects filter syntax and canceled reads without querying the dire
  await assert.rejects(loadSelectedMailDirectory(['id),or=(id.neq.x'],req),/客户编号无效/);
  const controller=new AbortController();controller.abort();
  await assert.rejects(loadSelectedMailDirectory(['valid'],req,{signal:controller.signal}),{name:'AbortError'});
+});
+
+test('batched directory preserves ordered continuation beyond PostgREST row limit',async()=>{
+ const rows=Array.from({length:4300},(_,i)=>({id:String(i+1).padStart(5,'0')}));
+ const calls=[],progress=[];
+ const loaded=await loadBatchedMailDirectory('contacts',async(path,options)=>{
+  assert.equal(path,'rpc/freight_mail_directory_batch');
+  const {p_kind,p_after,p_pages}=JSON.parse(options.body);calls.push(p_after);assert.equal(p_kind,'contacts');
+  const part=rows.filter(x=>x.id>p_after).slice(0,p_pages*1000);
+  return {rows:part,done:part.length<p_pages*1000};
+ },{onProgress:n=>progress.push(n)});
+ assert.deepEqual(calls,['','04000']);
+ assert.deepEqual(progress,[4000,4300]);assert.deepEqual(loaded,rows);
+});
+test('batched directory shrinks on timeout and only falls back for a missing RPC',async()=>{
+ const calls=[];const rows=await loadBatchedMailDirectory('companies',async(path,{body})=>{
+  const input=JSON.parse(body);calls.push([path,input.p_after,input.p_pages]);
+  if(calls.length===1)throw Error('canceling statement due to statement timeout');
+  if(calls.length===2)return {rows:[{id:'a'}],done:false};
+  if(calls.length===3)throw Object.assign(Error('not in schema cache'),{code:'PGRST202'});
+  return [{id:'b'}];
+ });
+ assert.deepEqual(calls,[['rpc/freight_mail_directory_batch','',4],['rpc/freight_mail_directory_batch','',2],['rpc/freight_mail_directory_batch','a',2],['rpc/freight_mail_companies_after','a',undefined]]);
+ assert.deepEqual(rows,[{id:'a'},{id:'b'}]);
+ await assert.rejects(loadBatchedMailDirectory('contacts',async()=>{throw Object.assign(Error('no access'),{code:'42501'});}),/no access/);
 });

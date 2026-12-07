@@ -30,6 +30,12 @@
       ]
     },
     {
+      "source": "/src/immutable/:asset",
+      "headers": [
+        {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}
+      ]
+    },
+    {
       "source": "/login.html",
       "headers": [
         {

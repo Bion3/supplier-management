@@ -1,14 +1,34 @@
 import {renderHomeMap} from './render-home-map.mjs';
 import {renderHubCorridors} from './render-hub-corridors.mjs';
+import {build} from 'esbuild';
 import {mkdir, rm, cp, readFile, writeFile} from 'node:fs/promises';
 await rm('dist', {recursive:true,force:true});
 await mkdir('dist',{recursive:true});
+// Bundle the two data workspaces to shorten their initial module waterfall.
+const bundles=new Map();
+await mkdir('dist/src/immutable',{recursive:true});
+await Promise.all(['crm','mail'].map(async page=>{
+ const result=await build({
+  stdin:{contents:"import './src/"+page+".js';\nimport './src/nav.js';",sourcefile:page+'.entry.js',resolveDir:process.cwd()},
+  bundle:true,minify:true,format:'esm',target:'es2022',outdir:'dist/src/immutable',entryNames:page+'-[hash]',write:false
+ });
+ const [asset]=result.outputFiles,name=asset.path.split('/').at(-1);
+ await writeFile('dist/src/immutable/'+name,asset.contents);
+ bundles.set(page+'.html',name);
+}));
 const htmlFiles=['inquiries.html','orders.html','assistant.html','workspace.html','index.html','crm.html','customs-data.html','exhibitions.html','industry-resources.html','discovery.html','lead-map.html','knowledge.html','mail.html','inbox.html','cost.html','rates.html','rail-rates.html','fcl-rail.html','container-rental.html','trucking.html','overseas-delivery.html','hub.html','daily-dashboard.html','pickup-rates.html','pricing.html','monthly-prices.html','sales-prices.html','tracking.html','logistics-map.html'];
 const authBoot='<link rel="stylesheet" href="/src/workspace-page.css"><script data-auth-boot src="/src/auth-boot.js"></script>';
 htmlFiles.push('country-management.html','master-data.html','domestic-warehouses.html');
 for(const file of htmlFiles){
  const html=await readFile(file,'utf8');
- const source=file==='hub.html'?renderHomeMap(renderHubCorridors(html)):html;
+ let source=file==='hub.html'?renderHomeMap(renderHubCorridors(html)):html;
+ const asset=bundles.get(file);
+ if(asset){
+  const app='<script type="module" src="/src/'+file.replace('.html','.js')+'"></script>',nav='<script type="module" src="/src/nav.js"></script>';
+  if(!source.includes(app)||!source.includes(nav))throw Error('Missing CRM/mail module entries in '+file);
+  source=source.replace(app,'<script type="module" src="/src/immutable/'+asset+'"></script>').replace(nav,'');
+ }
+
  await writeFile(`dist/${file}`,source.replace('</head>',authBoot+'</head>'));
 }
 await cp('client.html','dist/client.html');

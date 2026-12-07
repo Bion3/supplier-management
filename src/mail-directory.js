@@ -1,18 +1,18 @@
 // Resume from the last confirmed id after a transient database timeout.
-export async function loadMailDirectory(kind,request,{pageSize=1000,minPageSize=125,signal}={}){
+export async function loadMailDirectory(kind,request,{pageSize=1000,minPageSize=125,signal,after='',onProgress}={}){
  const rows=[];
  let size=pageSize;
  for(;;){
   signal?.throwIfAborted();
   let batch;
   try{
-   batch=await request(`rpc/freight_mail_${kind}_after`,{method:'POST',signal,body:JSON.stringify({p_after:rows.at(-1)?.id||'',p_limit:size})});
+   batch=await request(`rpc/freight_mail_${kind}_after`,{method:'POST',signal,body:JSON.stringify({p_after:rows.at(-1)?.id||after,p_limit:size})});
   }catch(error){
    signal?.throwIfAborted();
    if(/statement timeout|timed? out/i.test(error.message||'')&&size>minPageSize){size=Math.max(minPageSize,Math.floor(size/2));continue;}
    throw Error(`第 ${Math.floor(rows.length/pageSize)+1} 页：${error.message}`);
   }
-  rows.push(...batch);
+  rows.push(...batch);onProgress?.(rows.length);
   if(batch.length<size)return rows;
  }
 }
@@ -41,4 +41,30 @@ export async function loadSelectedMailDirectory(companyIds,request,{signal,batch
   companies.push(...co);contacts.push(...ct);
  }
  return {companies,contacts};
+}
+
+// v2 responds with a scalar object so the API row cap does not truncate its
+// underlying pages. Both versions use the same cursor, order and permissions.
+export async function loadBatchedMailDirectory(kind,request,{signal,onProgress}={}){
+ const rows=[];
+ let pages=4;
+ for(;;){
+  signal?.throwIfAborted();
+  const after=rows.at(-1)?.id||'';
+  let batch;
+  try{
+   batch=await request('rpc/freight_mail_directory_batch',{method:'POST',signal,body:JSON.stringify({p_kind:kind,p_after:after,p_pages:pages})});
+  }catch(error){
+   signal?.throwIfAborted();
+   if(/statement timeout|timed? out/i.test(error.message||'')&&pages>1){pages=Math.floor(pages/2);continue;}
+   if(['PGRST202','42883'].includes(error.code)||/could not find the function.*freight_mail_directory_batch/i.test(error.message||'')){
+    const legacy=await loadMailDirectory(kind,request,{signal,after,onProgress:count=>onProgress?.(rows.length+count)});
+    return rows.concat(legacy);
+   }
+   throw error;
+  }
+  if(!Array.isArray(batch?.rows)||typeof batch.done!=='boolean'||!batch.done&&(!batch.rows.length||batch.rows.at(-1)?.id===after))throw Error('客户目录分页返回异常，请刷新重试。');
+  rows.push(...batch.rows);onProgress?.(rows.length);
+  if(batch.done)return rows;
+ }
 }

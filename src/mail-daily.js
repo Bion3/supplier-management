@@ -15,7 +15,7 @@ export function dailyOutreachPlan(visible,allContacts,companies,messages,{now=Da
  const pastEmails=new Set(messages.filter(m=>m.purpose==='开发客户').map(email));
  const candidates=visible.filter(c=>{
   const company=byCompany.get(c.company_id),region=company&&regionInfo(company);
-  return company&&company.role===audience&&region&&!region.inferred&&europe.has(region.value)
+  return company&&company.role===audience&&region&&!region.inferred&&region.value.split(' / ').some(label=>europe.has(label))
    &&!pastCompanies.has(company.id)&&!pastEmails.has(String(c.value||'').trim().toLowerCase());
  });
  const plan=outreachPlan(candidates,allContacts,messages,{onePerCompany:true,recentDays:30,now,companyRows:companies});
