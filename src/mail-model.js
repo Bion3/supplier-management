@@ -31,9 +31,11 @@ export function prepareRecipientDirectory(contacts,companies){
   const extra=companyFacts.get(c.company_id)||missing,{co,groups}=extra;
   return {c,extra,email:c.value.trim().toLowerCase(),text:[c.value,c.name,co?.company_name,co?.current_routes,JSON.stringify(co?.historical_routes),groups.join(' ')].join(' ').toLowerCase()};
  });
+ const factById=new Map(facts.map(fact=>[fact.c.id,fact]));
  return {companyMap,companyFacts,blocked,order,filter(filters={}){
  const q=(filters.query||'').trim().toLowerCase(),region=(filters.region||'').trim().toLocaleLowerCase(),result=[];
- for(const {c,extra:{co,groups,region:loc,stage,sources,excluded},email,text} of facts){
+ const scope=filters.selectedOnly?[...(filters.selected||[])].sort((a,b)=>(order.get(a)??Infinity)-(order.get(b)??Infinity)).map(id=>factById.get(id)).filter(Boolean):facts;
+ for(const {c,extra:{co,groups,region:loc,stage,sources,excluded},email,text} of scope){
   if((!q||text.includes(q))
    &&(!filters.stage||stage===filters.stage)&&(!filters.focus||co?.is_key_customer===true)&&(!filters.source||sources.includes(filters.source))
    &&(!filters.status||co?.status===filters.status)&&(!filters.role||(co?.role||'待核实')===filters.role)

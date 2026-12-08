@@ -69,22 +69,28 @@ export async function loadBatchedMailDirectory(kind,request,{signal,onProgress}=
  }
 }
 
-// An explicit, read-only lookup on the original company date, not updated_at.
-// Half-open bounds include exactly one Beijing calendar day.
-export async function loadNewCompanyIds(day,request,{signal,pageSize=500}={}){
+// Read only the requested Beijing date. Supabase checks normalized addresses
+// across companies, and no error falls back to a full directory scan.
+export async function loadNewCustomerDirectory(day,request,{signal}={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day.startsWith('0000'))throw Error('请选择有效的客户建档日期。');
  const calendar=Date.parse(day+'T00:00:00Z');
  if(!Number.isFinite(calendar)||new Date(calendar).toISOString().slice(0,10)!==day)throw Error('请选择有效的客户建档日期。');
- const start=calendar-8*3600000,ids=[],seen=new Set();
+ const companies=[],contacts=[],seen=new Set();let after='',scanned=0;
  for(;;){
   signal?.throwIfAborted();
-  const params=new URLSearchParams({select:'id',order:'id.asc',limit:String(pageSize)});
-  params.append('created_at','gte.'+new Date(start).toISOString());
-  params.append('created_at','lt.'+new Date(start+86400000).toISOString());
-  if(ids.length)params.set('id','gt.'+ids.at(-1));
-  const rows=await request('freight_companies?'+params,{signal});
-  if(!Array.isArray(rows)||rows.some(row=>{if(typeof row?.id!=='string'||!row.id||seen.has(row.id))return true;seen.add(row.id);return false;}))throw Error('新增客户读取不完整，请重试。');
-  ids.push(...rows.map(row=>row.id));
-  if(rows.length<pageSize)return ids;
+  let batch;
+  try{
+   batch=await request('rpc/freight_mail_new_customers_by_day',{method:'POST',signal,body:JSON.stringify({p_day:day,p_after:after})});
+  }catch(error){
+   if(['PGRST202','42883'].includes(error.code))throw Error('按日期带入接口尚未发布，未读取全量客户。');
+   throw error;
+  }
+  if(!batch||!Number.isInteger(batch.scanned)||batch.scanned<0||batch.scanned>200
+   ||!Array.isArray(batch.companies)||!Array.isArray(batch.contacts)
+   ||batch.companies.length>batch.scanned
+   ||(batch.next_after!==null&&(batch.scanned!==200||typeof batch.next_after!=='string'||!batch.next_after||batch.next_after===after||seen.has(batch.next_after))))throw Error('新增客户读取不完整，请重试。');
+  scanned+=batch.scanned;companies.push(...batch.companies);contacts.push(...batch.contacts);
+  if(batch.next_after===null)return {scanned,companies,contacts};
+  after=batch.next_after;seen.add(after);
  }
 }

@@ -68,21 +68,25 @@ test('batched directory shrinks on timeout and only falls back for a missing RPC
  await assert.rejects(loadBatchedMailDirectory('contacts',async()=>{throw Object.assign(Error('no access'),{code:'42501'});}),/no access/);
 });
 
-test('new company lookup reads only IDs within one Beijing calendar day, with keyset paging',async()=>{
- const {loadNewCompanyIds}=await import('../src/mail-directory.js');
- const cursors=[];
- const result=await loadNewCompanyIds('2026-12-08',async(path,options)=>{
-  const [table,query]=path.split('?'),p=new URLSearchParams(query);
-  assert.equal(table,'freight_companies');
-  assert.equal(p.get('select'),'id');
-  assert.equal(p.get('order'),'id.asc');
-  assert.deepEqual(p.getAll('created_at'),['gte.2026-12-07T16:00:00.000Z','lt.2026-12-08T16:00:00.000Z']);
-  assert.equal(options.method,undefined);
-  cursors.push(p.get('id'));
-  return p.has('id')?[{id:'c'}]:[{id:'a'},{id:'b'}];
- },{pageSize:2});
- assert.deepEqual(result,['a','b','c']);
- assert.deepEqual(cursors,[null,'gt.b']);
- await assert.rejects(loadNewCompanyIds('2026-02-30',()=>assert.fail('must not query')),/有效/);
- await assert.rejects(loadNewCompanyIds('2026-12-08',async()=>[{id:'a'}],{pageSize:1}),/不完整/);
+test('day shortcut calls only scoped RPC, keeps cursor output and never falls back to the directory',async()=>{
+ const {loadNewCustomerDirectory}=await import('../src/mail-directory.js');
+ const calls=[];
+ const result=await loadNewCustomerDirectory('2026-12-08',async(path,options)=>{
+  assert.equal(path,'rpc/freight_mail_new_customers_by_day');
+  assert.equal(options.method,'POST');
+  const {p_day,p_after}=JSON.parse(options.body);assert.equal(p_day,'2026-12-08');
+  calls.push(p_after);
+  return p_after?{scanned:1,next_after:null,companies:[{id:'z'}],contacts:[{id:'z1'}]}
+   :{scanned:200,next_after:'m',companies:[{id:'a'}],contacts:[{id:'a1'}]};
+ });
+ assert.deepEqual(calls,['','m']);
+ assert.deepEqual(result,{scanned:201,companies:[{id:'a'},{id:'z'}],contacts:[{id:'a1'},{id:'z1'}]});
+ await assert.rejects(loadNewCustomerDirectory('2026-02-30',()=>assert.fail('must not query')),/有效/);
+ let failures=0;
+ await assert.rejects(loadNewCustomerDirectory('2026-12-08',async path=>{
+  assert.equal(path,'rpc/freight_mail_new_customers_by_day');failures++;
+  throw Object.assign(Error('not listed'),{code:'PGRST202'});
+ }),/未读取全量客户/);
+ assert.equal(failures,1);
+ await assert.rejects(loadNewCustomerDirectory('2026-12-08',async()=>({scanned:200,next_after:'m',companies:[],contacts:[]})),/不完整/);
 });
