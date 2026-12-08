@@ -48,3 +48,9 @@ export function activationIssue(item,row){
  if(!item.draft.includes(row)||!row.f||!row.u||row.f>row.u||row.trainUntil)return '需核对有效期或班次';
  return '';
 }
+
+// A validity view only: never reinterpret the record creation date as validity.
+export function currentMonthlyRates(item,today){
+ if(item.task?.paused||!/^\d{4}-\d{2}-\d{2}$/.test(today))return [];
+ return item.active.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.f||'')&&/^\d{4}-\d{2}-\d{2}$/.test(r.u||'')&&r.f<=today&&today<=r.u);
+}

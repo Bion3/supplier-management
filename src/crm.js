@@ -3,7 +3,7 @@ import {countryCatalog,locationLabel} from './country-catalog.js';
 const countriesRequest=loadCountryCatalog();
 import {contactAddedRange,contactAddedLabel} from './crm-contact-dates.js';
 import {companyDirectoryTypes} from './crm-directories.js';
-import {crmFilterFields,crmViewFilters,mergeRows,pageRequest,pageCount,compactCrmFilters} from './crm-page-model.js';
+import {crmFilterFields,crmViewFilters,mergeRows,pageRequest,pageCount,compactCrmFilters,crmRecentScope} from './crm-page-model.js';
 import {mailContent} from './mail-content.js';
 import {openAcquisitionMail} from './mail-acquisition.js';
 import {installDirectDevelopment,contactGapIndex,contactSource} from './crm-development.js';
@@ -20,6 +20,8 @@ const directoryQuery=new URLSearchParams(location.search).get('directory')?.toUp
 const requestedView=new URLSearchParams(location.search).get('view');
 const customerView=['key','peers'].includes(requestedView)?requestedView:'all';
 const peerView=customerView==='peers',keyView=customerView==='key';
+let companyDateScope=sourceQuery||directoryQuery?'all':'recent';
+$('company-time-controls').hidden=customerView!=='all';
 document.body.dataset.customerView=customerView;
 document.querySelector(`[data-customer-view="${customerView}"]`).setAttribute('aria-current','page');
 if(keyView){
@@ -39,23 +41,35 @@ async function all(table,order='id.asc',columns='*'){
  for(let offset=0;;offset+=500){const rows=await cloudRequest(`${table}${table.includes('?')?'&':'?'}select=${columns}&order=${order}&limit=500&offset=${offset}`);result.push(...rows);if(rows.length<500)return result;}
 }
 function authUI(){syncAuthShell();}
-function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));return crmViewFilters(customerView,{...value,priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});}
-const rpcPage=(body,signal)=>cloudRequest('rpc/freight_crm_page',{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(body.p_filters)}),signal});
+function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));const scoped=crmViewFilters(customerView,{...value,priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});return {...scoped,...(crmRecentScope(customerView,companyDateScope,scoped)?{_recent:true}:{})};}
+const rpcPage=(body,signal)=>{
+ const {_recent,...actual}=body.p_filters||{};
+ return cloudRequest('rpc/'+(_recent?'freight_crm_recent_workspace':'freight_crm_page'),{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(actual)}),signal});
+};
+function syncTimeScope(current){
+ if(customerView!=='all')return;
+ const forcesAll=Boolean(current.query||current.due||current.contact_added_from||current.contact_added_to);
+ $('company-recent').setAttribute('aria-pressed',String(!!current._recent));
+ $('company-recent').disabled=forcesAll;
+ $('company-all-dates').setAttribute('aria-pressed',String(!current._recent));
+ $('company-time-summary').textContent=current.query?'当前为跨日期搜索':current.due||current.contact_added_from?'当前按跟进或联系方式日期查全库':current._recent?'按客户建档日期 · 北京时间':'当前显示不限建档日期';
+}
 function absorb(data){const ids=new Set((data.companies||[]).map(c=>c.id)),oldContacts=new Map(contacts.map(c=>[c.id,c]));companies=mergeRows(companies,data.companies||[]);contacts=[...contacts.filter(c=>!ids.has(c.company_id)),...(data.contacts||[]).map(c=>({...oldContacts.get(c.id),...c}))];followups=[...followups.filter(c=>!ids.has(c.company_id)),...(data.followups||[])];}
-let statsRefreshPending=false;
+let statsRefreshPending=false,statsKey='';
 async function loadStats(force=false){
- const user=currentUser()?.id,now=Date.now();
+ const user=currentUser()?.id,now=Date.now(),recent=!!filters()._recent,key=recent?'recent':'all';
+ if(statsKey!==key){statsKey=key;stats=null;statsLoadedAt=0;statsRetryAfter=0;renderStats();if(statsLoading){statsRefreshPending=true;return;}}
  // A stats query aggregates the whole CRM; avoid duplicate refreshes and retry storms.
  if(force)statsLoadedAt=0;
  if(user&&force&&statsLoading)statsRefreshPending=true;
  if(!user||statsLoading||now<statsRetryAfter||(!force&&stats&&now-statsLoadedAt<120000))return;
  const request=++statsRequest;statsLoading=true;
  try{
-  const data=await rpcPage({p_filters:crmViewFilters(customerView),p_mode:'stats'});
-  if(user!==currentUser()?.id||request!==statsRequest)return;
+  const data=await rpcPage({p_filters:{...crmViewFilters(customerView),...(recent?{_recent:true}:{})},p_mode:'stats'});
+  if(user!==currentUser()?.id||request!==statsRequest||statsKey!==key)return;
   stats=data;statsLoadedAt=Date.now();statsRetryAfter=0;renderStats();
  }catch(e){
-  if(user!==currentUser()?.id||request!==statsRequest)return;
+  if(user!==currentUser()?.id||request!==statsRequest||statsKey!==key)return;
   statsRetryAfter=Date.now()+60000;
   if(!stats&&!loading)$('notice').textContent='客户列表与筛选可正常使用；统计服务繁忙，请稍后刷新。';
  }finally{if(request===statsRequest){statsLoading=false;if(statsRefreshPending){statsRefreshPending=false;void loadStats(true);}}}
@@ -104,7 +118,7 @@ function filterProgress(message){
 }
 let listReadKey=null;
 async function load({force=false}={}){
- const currentFilters=filters(),key=JSON.stringify([compactCrmFilters(currentFilters),page,size,currentUser()?.id]);
+ const currentFilters=filters(),key=JSON.stringify([compactCrmFilters(currentFilters),page,size,currentUser()?.id]);syncTimeScope(currentFilters);
  if(!force&&loading&&listReadKey===key)return;
  invalidateList(currentFilters);
  if(!currentUser()){filterProgress('请先登录');return;}
@@ -118,10 +132,10 @@ async function load({force=false}={}){
   filterProgress(listTotal?'筛选完成':'暂无匹配客户');$('notice').textContent='已加载本页 '+listIds.length+' 家，共 '+listTotal+' 家。';if(pendingOpen){const id=pendingOpen;pendingOpen=null;openDetail(id);}
  }
  catch(e){if(g!==generation||e.name==='AbortError')return;filterProgress(listIds.length?'查询失败，当前为上次结果。请重新加载。':'查询失败，请重新加载。');$('notice').textContent=(listIds.length?'更新失败，保留上次列表：':'客户暂未加载成功，请重试：')+e.message;authUI();}
- finally{clearTimeout(slow);if(g===generation){loading=false;listReadKey=null;if(success){if(document.querySelector('.crm-filters').open)void loadFacets();if(!stats&&!statsLoading)setTimeout(()=>{if(g===generation&&!loading)void loadStats();},180);}}}
+ finally{clearTimeout(slow);if(g===generation){loading=false;listReadKey=null;if(success){if(document.querySelector('.crm-filters').open)void loadFacets();if(!stats||statsKey!==(currentFilters._recent?'recent':'all'))setTimeout(()=>{if(g===generation&&!loading)void loadStats();},180);}}}
 }
 function refreshWorkspace(){render();invalidateFacets();load({force:true}).then(()=>loadStats());}
-function markFiltersPending(){invalidateList();filterProgress('筛选已修改，请点应用筛选。');++generation;loading=false;listReadKey=null;listController?.abort();}
+function markFiltersPending(){syncTimeScope(filters());invalidateList();filterProgress('筛选已修改，请点应用筛选。');++generation;loading=false;listReadKey=null;listController?.abort();}
 async function ensureIds(ids){const user=currentUser()?.id;for(let i=0;i<ids.length;i+=500){const data=await rpcPage(pageRequest({},1,500,{p_ids:ids.slice(i,i+500)}));if(user!==currentUser()?.id)throw Error('账号已切换，请重新操作');absorb(data);$('notice').textContent='准备操作资料 '+Math.min(i+500,ids.length)+' / '+ids.length+' 家…';}}
 async function selectedData(){await ensureIds([...selectedCompanies]);}
 async function matchingIds(custom=filters()){const user=currentUser()?.id;const data=await rpcPage({p_filters:custom,p_mode:'ids'});if(user!==currentUser()?.id)throw Error('账号已切换，请重新操作');return data.ids;}
@@ -155,6 +169,7 @@ function paragraph(text){const el=document.createElement('p');el.textContent=tex
 function btn(text,action){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',action);return b;}
 function viewCompanies(){return peerView?companies.filter(c=>c.role==='同行'):companies;}
 function renderStats(){
+ $('crm-stats-scope').textContent=statsKey==='recent'?'统计范围：近 30 天新建档客户；老客户待办点「查看全部待跟进」。':'统计范围：'+(customerView==='all'?'不限建档日期':'当前客户板块');
  renderQuickViews();
  $('development-count').textContent=stats?.stages?.['待开发']??'—';$('key-count').textContent=stats?.key??'—';$('total').textContent=stats?.total??'—';$('pending').textContent=stats?.pending??'—';$('due-count').textContent=stats?.due??'—';
 }
@@ -168,7 +183,7 @@ function render(){
  $('count').textContent=`共 ${listTotal} 家`;$('rows').replaceChildren();
  const byCompany=new Map();for(const c of visibleContacts){const list=byCompany.get(c.company_id)||[];list.push(c);byCompany.set(c.company_id,list);}
  filteredCompanies=visible;pageCompanies=visible;for(const c of pageCompanies){
-  const tr=document.createElement('tr'),name=td(''),title=btn(c.company_name,()=>openDetail(c.id));title.className='crm-company-link';name.className='crm-identity';name.append(title);const meta=document.createElement('small');meta.textContent=(c.role||'待核实')+' · '+companySourceTypes(c).join(' / ');name.append(meta);const addedLabel=contactAddedLabel(c.contact_added_dates,currentFilters);if(addedLabel){const badge=document.createElement('small');badge.className='crm-directory-tag';badge.textContent=addedLabel;name.append(badge);}for(const value of companyDirectoryTypes(c)){const tag=keyView?document.createElement('small'):btn(value,()=>{$('directory-filter').value=value;page=1;load();});tag.className='crm-directory-tag';if(keyView)tag.textContent=value;else tag.setAttribute('aria-label','筛选 '+value+' 名录');name.append(tag);}
+  const tr=document.createElement('tr'),name=td(''),title=btn(c.company_name,()=>openDetail(c.id));title.className='crm-company-link';name.className='crm-identity';name.append(title);const meta=document.createElement('small');meta.textContent=(c.role||'待核实')+' · '+companySourceTypes(c).join(' / ');name.append(meta);if(c.created_at){const created=document.createElement('small');created.textContent='建档 · '+chinaDate(new Date(c.created_at));name.append(created);}const addedLabel=contactAddedLabel(c.contact_added_dates,currentFilters);if(addedLabel){const badge=document.createElement('small');badge.className='crm-directory-tag';badge.textContent=addedLabel;name.append(badge);}for(const value of companyDirectoryTypes(c)){const tag=keyView?document.createElement('small'):btn(value,()=>{$('directory-filter').value=value;page=1;load();});tag.className='crm-directory-tag';if(keyView)tag.textContent=value;else tag.setAttribute('aria-label','筛选 '+value+' 名录');name.append(tag);}
   const candidates=byCompany.get(c.id)||[],info=contactColumns(candidates);
   const route=td(c.current_routes||(c.historical_routes||[]).slice(0,2).join('\n')||'待补充');if(!c.current_routes){const note=document.createElement('small');note.textContent='历史线路';route.append(note);}
   const next=latest.get(c.id)?.next_date,action=td('');action.append(btn('查看 / 跟进',()=>openDetail(c.id)),btn('写邮件',()=>openAcquisitionMail('company',[c]).catch(e=>{$('notice').textContent=e.message;})));const outcome=document.createElement('small');outcome.className='crm-gap';outcome.textContent=({uncollected:'未采集 · 可首次补全',running:'排队 / 采集中',collected:'已采集 · 获得新联系方式',checked:'已检查 · 暂无新增',failed:'采集失败 · 待处理',no_website:'无可用补全来源'})[c._enrichment_state]||'';name.append(outcome);const gap=gaps.get(c.id);if(gap.email||gap.phone){const hint=document.createElement('small');hint.className='crm-gap';hint.textContent=(lowerPriority(c)?'已有补全记录 · ':'')+[gap.email?'缺邮箱':'',gap.phone?'缺电话':''].filter(Boolean).join(' / ');name.append(hint);const complete=btn(contactSource(c)?'补全联系方式':'添加联系方式',()=>directDevelopment.complete(c,complete));action.append(complete);}
@@ -272,6 +287,9 @@ formHandler('followup-form','followup-error',async data=>{const result=String(da
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
 $('logout').addEventListener('click',async()=>{++generation;++detailGeneration;++statsRequest;statsRefreshPending=false;stats=null;statsLoading=false;statsLoadedAt=0;statsRetryAfter=0;invalidateFacets();listController?.abort();loading=false;listReadKey=null;listIds=[];listTotal=0;invalidateList();try{await logout();}catch{}companies=[];contacts=[];shipments=[];followups=[];selected=null;selectedCompanies.clear();for(const id of ['detail','company-editor','contact-editor','mail-permission-editor'])$(id).close();render();authUI();});
 $('refresh').addEventListener('click',()=>{invalidateFacets();load({force:true}).then(()=>loadStats(true));});$('add-company').addEventListener('click',()=>openCompany());$('edit-company').addEventListener('click',async()=>{try{const id=selected,rows=await cloudRequest('freight_companies?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');if(selected!==id)return;if(!rows.length)throw Error('客户不存在或无权访问');companies=mergeRows(companies,rows);openCompany(rows[0]);}catch(e){$('followup-error').textContent=e.message;}});$('add-contact').addEventListener('click',()=>openContact());
+$('company-recent').onclick=()=>{companyDateScope='recent';page=1;load();};
+$('company-all-dates').onclick=()=>{companyDateScope='all';page=1;load();};
+$('company-all-due').onclick=()=>{clearAllFilters();$('due').value='due';page=1;load();};
 $('apply-filters').onclick=()=>{page=1;load();};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=1;load();}});
 for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
@@ -302,7 +320,8 @@ function syncCompanySelection(){
  for(const id of ['mail-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts'])$(id).disabled=!canBatch;
  $('bulk-email-verification').disabled=!listCurrent||selectRequest?.generation===generation||!listTotal;
 }
-$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();render();};$('clear-filters').onclick=()=>{priorityView='';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;page=1;load();};
+$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;page=1;}
+$('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
 installCrmBulk({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,selected:selectedCompanies,applyCompanies:rows=>{const map=new Map(rows.map(r=>[r.id,r]));companies=companies.map(c=>map.get(c.id)||c);fillOwners();render();},applyFollowups:rows=>{followups.unshift(...rows);render();},render:refreshWorkspace});
 installMailVerification({buttonId:'bulk-email-verification',prepare:async()=>{const ids=await matchingIds();await ensureIds([...new Set([...ids,...selectedCompanies])]);verificationIds=new Set(ids);},getContacts:()=>contacts,getEpoch:()=>generation,getScopes:()=>{

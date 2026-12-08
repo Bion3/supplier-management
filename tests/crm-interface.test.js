@@ -36,3 +36,28 @@ test('CRM removes only empty filters before calling the paged query', async()=>{
  const {compactCrmFilters}=await import('../src/crm-page-model.js');
  assert.deepEqual(compactCrmFilters({query:'',region:'波兰',owner:null,excluded:false,n:0,role:'同行'}),{region:'波兰',excluded:false,n:0,role:'同行'});
 });
+
+test('date view does not hide search matches, established customer lists or older due work', async()=>{
+ const {crmRecentScope}=await import('../src/crm-page-model.js');
+ assert(crmRecentScope('all','recent',{region:'波兰'}));
+ for(const filters of [{query:'old@example.test'},{due:'overdue'},{contact_added_from:'2026-12-08'}])assert(!crmRecentScope('all','recent',filters));
+ assert(!crmRecentScope('key','recent'));assert(!crmRecentScope('peers','recent'));assert(!crmRecentScope('all','all'));
+});
+
+test('mail date range uses Beijing dawn, includes unresolved history, and honors all history',async()=>{
+ const {mailHistoryPath}=await import('../src/mail-history-scope.js');
+ const date=Date.parse('2026-12-07T16:02:00Z'),recent=decodeURIComponent(mailHistoryPath('30',date));
+ assert.match(recent,/sent_at.gte.2026-11-08T16:00:00.000Z/);
+ assert.match(recent,/and\(sent_at.is.null,created_at.gte/);
+ assert.match(recent,/draft,scheduled,sending,failed,unknown/);
+ assert.match(recent,/bounce_review/);
+ assert.equal(mailHistoryPath('all',date),'freight_mail_messages');
+});
+
+test('monthly current view honors validity windows, not creation time or drafts',async()=>{
+ const {currentMonthlyRates}=await import('../src/monthly-price-model.js');
+ const r={id:'old',created_at:'2025-01-01',f:'2026-11-20',u:'2026-12-08'};
+ const i={active:[r,{f:'2026-12-09',u:'2026-12-30'},{f:'2026-12-01',u:'2026-12-07'},{u:'2026-12-10'}],draft:[{...r,id:'draft'}]};
+ assert.deepEqual(currentMonthlyRates(i,'2026-12-08'),[r]);
+ assert.deepEqual(currentMonthlyRates({...i,task:{paused:true}},'2026-12-08'),[]);
+});

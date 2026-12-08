@@ -1,6 +1,7 @@
 import {cloudRequest,syncAuthShell} from './cloud.js';
 import {loadMonthlyPrices} from './monthly-price-source.js';
-import {activationIssue,monthDates,changeLabel} from './monthly-price-model.js';
+import {activationIssue,monthDates,changeLabel,currentMonthlyRates} from './monthly-price-model.js';
+import {chinaDate} from './crm-model.js';
 import {enableCost} from './cost-enable-model.js';
 
 const modules={
@@ -12,9 +13,8 @@ const modules={
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 function button(text,handler){const node=el('button',text);node.type='button';node.onclick=handler;return node;}
-const now=new Date(),china=new Date(now.getTime()+8*3600000);
-$('month').value=china.toISOString().slice(0,7);
-$('view').value='draft';
+$('month').value=chinaDate().slice(0,7);
+$('view').value='valid';
 $('kind').append(new Option('全部板块',''),...Object.entries(modules).map(([k,[label]])=>new Option(label,k)));
 let items=[],selected=null,generation=0,busy=false;
 async function load(){
@@ -27,12 +27,12 @@ async function load(){
  }catch(error){if(seq===generation)$('notice').textContent='读取失败：'+error.message;}
 }
 function render(){
- const mode=$('view').value,kind=$('kind').value,query=$('search').value.trim().toLowerCase();
+ const mode=$('view').value,kind=$('kind').value,query=$('search').value.trim().toLowerCase(),today=chinaDate();
  const filtered=items.filter(i=>(!kind||kind===i.kind)&&[i.supplier,i.origin,i.destination,...Object.values(i.specs)].join(' ').toLowerCase().includes(query)
- &&(mode==='paused'?i.task.paused:!mode||!i.task.paused&&({draft:i.draft.length,renew:i.renewable,missing:i.missing,partial:i.coverage==='部分日期或有条件'})[mode]));
+ &&(mode==='paused'?i.task.paused:!mode||!i.task.paused&&({valid:currentMonthlyRates(i,today).length,draft:i.draft.length,renew:i.renewable,missing:i.missing,partial:i.coverage==='部分日期或有条件'})[mode]));
  const groups=new Map();
  for(const i of filtered){const key=modules[i.kind][0]+' · '+i.supplier;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
- $('groups').replaceChildren();$('notice').textContent='共 '+filtered.length+' 个价格项 · '+groups.size+' 个供应商板块';
+ $('groups').replaceChildren();$('notice').textContent=(mode==='valid'?'截至 '+today+'（北京时间） · ':'')+'共 '+filtered.length+' 个价格项 · '+groups.size+' 个供应商板块'+(mode==='valid'&&!filtered.length?'。待启用或往期价格可在筛选中查看。':'');
  const renew=mode==='renew', batchMode=renew||mode==='draft'||!mode;
  const eligible=new Map(),chosen=new Map(),boxes=new Map();
  for(const i of filtered){
@@ -174,4 +174,4 @@ $('save-task').onclick=()=>perform(async()=>{
  await cloudRequest('freight_monthly_price_followups?on_conflict=month_start,item_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({month_start:monthDates($('month').value).first,item_key:selected.key,owner_name:$('owner').value.trim(),follow_date:$('due').value||null,paused:$('paused').checked})});
 });
 for(const id of ['kind','view','search'])$(id).addEventListener(id==='search'?'input':'change',render);
-$('refresh').onclick=load;$('month').onchange=load;syncAuthShell();load();
+$('refresh').onclick=load;$('month').onchange=()=>{if($('view').value==='valid'&&$('month').value!==chinaDate().slice(0,7))$('view').value='';load();};syncAuthShell();load();

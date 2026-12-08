@@ -10,3 +10,8 @@ export function pageCount(total,size){return Math.max(1,Math.ceil(total/size));}
 
 // Some database paths test whether a key exists, not just whether it has text.
 export function compactCrmFilters(filters={}){return Object.fromEntries(Object.entries(filters).filter(([,value])=>value!==''&&value!=null));}
+
+// Follow-up and contact activity dates are independent of company creation.
+export function crmRecentScope(view,mode,filters={}){
+ return view==='all'&&mode==='recent'&&!filters.query&&!filters.due&&!filters.contact_added_from&&!filters.contact_added_to;
+}

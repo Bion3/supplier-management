@@ -54,3 +54,5 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
  .crm-page #workspace .crm-filter-group .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:380px){.crm-page #workspace .crm-filter-group .fields{grid-template-columns:minmax(0,1fr)}}
+
+.crm-time-scope{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0}.crm-time-scope button[aria-pressed=true]{background:#176b5c;color:#fff}.crm-time-scope small,.crm-stats-scope{color:#416363;font-size:12px}.crm-stats-scope{margin:8px 0 0}

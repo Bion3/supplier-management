@@ -6,6 +6,7 @@ import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} fro
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
 import {companyGroupOptions} from './crm-model.js';
 import {installDraftBulk} from './mail-drafts.js';
+import {mailHistoryPath} from './mail-history-scope.js';
 import {installMailVerification} from './mail-verification.js';
 import {createPager} from './pagination.js';
 import {mailContent,personaliseBody} from './mail-content.js';
@@ -17,7 +18,7 @@ const $=id=>document.getElementById(id);
 const selectedTemplates=new Set();
 let draftBulk=null,mailView="recipients";
 try{const saved=sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts"].includes(saved))mailView=saved;}catch{}
-let companies=[],contacts=[],templates=[],messages=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
+let companies=[],contacts=[],templates=[],messages=[],mailSafety=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
 let progressTimer=null,progressGeneration=0;
 let previewAdjustment=null,filterTimer=null;
 let recipientLoadState='idle',recipientLoadError='',importingNewCustomers=false,fullMode=false;
@@ -42,13 +43,46 @@ function reportDirectoryProgress(kind,count){
  const note='正在加载客户邮箱… 已读取 '+directoryProgress.contacts+' 条邮箱 / '+directoryProgress.companies+' 家公司';
  $('recipient-state').textContent=note;
 }
-async function loadMailHistory(signal){
+async function loadMailSafety(signal){
+ return all('freight_mail_messages?status=in.(sent,scheduled,sending,unknown)','created_at.desc,id.desc',signal,'id,recipient,purpose,status,created_at,sent_at');
+}
+function mailAuditRows(){
+ const merged=new Map(mailSafety.map(m=>[m.id,m]));
+ for(const m of messages)merged.set(m.id,m);
+ return [...merged.values()];
+}
+async function loadMailHistory(scope,signal){
  const [headers,drafts]=await Promise.all([
-  all('freight_mail_messages','created_at.desc,id.desc',signal,historyColumns),
+  all(mailHistoryPath(scope),'created_at.desc,id.desc',signal,historyColumns),
   all('freight_mail_messages?status=eq.draft','created_at.desc,id.desc',signal,'id,body')
  ]);
  const byId=new Map(drafts.map(m=>[m.id,m.body]));
  return headers.map(m=>byId.has(m.id)?{...m,body:byId.get(m.id)}:m);
+}
+
+let historyController,lastHistoryScope='';
+async function refreshVisibleHistory(){
+ const scope=$('history-scope').value,e=epoch;
+ historyController?.abort();const controller=new AbortController();historyController=controller;
+ $('history-scope-state').textContent='正在读取发送记录…';
+ $('draft-panel').querySelector('.table-wrap').inert=true;
+ draftBulk?.render();
+ $('draft-bulk-send').disabled=true;
+ try{
+  const next=await loadMailHistory(scope,controller.signal);
+  if(e!==epoch||historyController!==controller)return;
+  messages=next;lastHistoryScope=scope;
+  $('history-scope-state').textContent='草稿、排队和异常记录不受时间范围限制。';
+ }catch(error){
+  if(e!==epoch||historyController!==controller||error.name==='AbortError')return;
+  if(lastHistoryScope)$('history-scope').value=lastHistoryScope;
+  $('history-scope-state').textContent='读取失败'+(lastHistoryScope?'，仍显示上次范围':'')+'：'+error.message;
+ }finally{
+  if(e===epoch&&historyController===controller){
+   $('draft-panel').querySelector('.table-wrap').inert=false;
+   historyController=null;draftBulk?.resetPage();render();
+  }
+ }
 }
 
 const mailColumns={
@@ -96,7 +130,7 @@ async function load(){
  if(!fullMode&&$('view-mode').value==='selected'&&!selected.size)clearRecipientFilters();
  fullMode=true;quickMetadata=null;
  clearTimeout(filterTimer);filterTimer=null;
- loadController?.abort();loadController=new AbortController();const {signal}=loadController,e=++epoch;
+ loadController?.abort();historyController?.abort();historyController=null;loadController=new AbortController();const {signal}=loadController,e=++epoch;
  const batch=readHandoff(),handoffValid=handoffContacts(batch,currentUser()?.id,[])!==null;
  if(handoffValid&&!earlyCompose){mailView='recipients';applyMailView();}
  $('handoff-fast').hidden=true;$('handoff-fast-compose').hidden=true;setPreviewReady(false);$('prepare-send').disabled=true;
@@ -120,18 +154,18 @@ async function load(){
   }).catch(()=>{}); // The normal full-load path remains the fallback.
  }
  try{
-  const [nextContacts,nextCompanies,nextTemplates,nextMessages,settings]=await Promise.all([
+  const [nextContacts,nextCompanies,nextTemplates,nextSafety,settings]=await Promise.all([
    all('freight_contacts','id.asc',signal),all('freight_companies','id.asc',signal),
-   templatesRequest,loadMailHistory(signal),
+   templatesRequest,loadMailSafety(signal),
    appRequest('/api/mail',{signal}),
   ]);
   await countryCatalog;
   if(e!==epoch)return;
-  contacts=nextContacts;companies=nextCompanies;templates=nextTemplates;messages=nextMessages;
+  contacts=nextContacts;companies=nextCompanies;templates=nextTemplates;mailSafety=nextSafety;
   updateSettings(settings);
   const contactIds=new Set(contacts.map(c=>c.id));selected=new Set([...selected].filter(id=>contactIds.has(id)));applyHandoff();
   $('handoff-fast').hidden=true;
-  recipientLoadState='ready';setPreviewReady(true);if(!earlyCompose&&!keepComposer){loadSignature();renderTemplates();}earlyCompose=false;renderFilterOptions();render();$('notice').textContent='邮件数据已同步。';
+  recipientLoadState='ready';setPreviewReady(true);if(!earlyCompose&&!keepComposer){loadSignature();renderTemplates();}earlyCompose=false;renderFilterOptions();render();$('notice').textContent='邮件数据已同步。';if(mailView==='drafts')void refreshVisibleHistory();
  }catch(err){if(e===epoch){
   loadController.abort();recipientLoadState='error';recipientLoadError=err.message;$('recipient-count').textContent='读取失败';
   if(!$('handoff-fast').hidden)$('handoff-fast-summary').textContent='已选客户已载入，但发信状态尚未核对，请重试读取。';
@@ -166,7 +200,7 @@ function cell(text){const td=document.createElement('td');td.textContent=text;re
 function button(text,fn){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',async()=>{b.disabled=true;try{await fn();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}});return b;}
 function renderTemplates(){const purpose=$('purpose').value;$('template').replaceChildren();for(const t of templatePool(templates,purpose,$('template-language').value)){const o=document.createElement('option');o.value=t.id;o.textContent=t.name;$('template').append(o);}useTemplate();renderTemplatePool();}
 function useTemplate(){const t=templatePool(templates,$('purpose').value,$('template-language').value).find(t=>t.id===$('template').value);$('subject').value=t?.subject||'';editor.set(t?.body||'');$('template-name').value=t?.name?.replace(/^参考 · /,'')||'';$('update-template').disabled=!templates.some(saved=>saved.id===t?.id);}
-function filters(){const scope=$('view-mode').value;return {stage:$('stage').value,source:$('source').value,query:$('search').value,role:$('role').value,region:$('region').value,verification:({pending:'待核实',valid:'有效',invalid:'失效'})[scope]||'',allowed:scope==='blocked'?'no':'',group:$('group').value,sendStatus:['sent','unsent'].includes(scope)?scope:'',sentEmails:sentRecipientEmails(messages),sendable:['sendable','unsent'].includes(scope),selectedOnly:scope==='selected',selected};}
+function filters(){const scope=$('view-mode').value;return {stage:$('stage').value,source:$('source').value,query:$('search').value,role:$('role').value,region:$('region').value,verification:({pending:'待核实',valid:'有效',invalid:'失效'})[scope]||'',allowed:scope==='blocked'?'no':'',group:$('group').value,sendStatus:['sent','unsent'].includes(scope)?scope:'',sentEmails:sentRecipientEmails(mailAuditRows()),sendable:['sendable','unsent'].includes(scope),selectedOnly:scope==='selected',selected};}
 function filtered(currentFilters=filters()){return directory().filter(currentFilters);}
 function renderFilterOptions(){
  const regionOptions=$('region-options');regionOptions.replaceChildren();
@@ -186,7 +220,7 @@ function setMailView(view){
  if(!['recipients','compose','drafts'].includes(view))return;
  if(view==='compose'&&!selected.size&&mailView!=='compose'){$('notice').textContent='请先选择客户邮箱。';return;}
  mailView=view;try{sessionStorage.setItem('mail-active-panel',view);}catch{}applyMailView();
- if(view==='drafts'&&!fullMode)load();
+ if(view==='drafts'){if(!fullMode)void load();else if(recipientLoadState==='ready')void refreshVisibleHistory();}
 }
 for(const button of document.querySelectorAll('[data-mail-view]'))button.addEventListener('click',()=>setMailView(button.dataset.mailView));
 let lastRecipientRender=null;
@@ -218,7 +252,7 @@ function render(){
   const groups=cell('');for(const group of c.mail_groups||[]){const groupBadge=document.createElement('span');groupBadge.className='mail-group-badge';groupBadge.textContent=group;groups.append(groupBadge);}
   tr.append(choose,cell(co?.company_name||'—'),cell(c.name||'姓名待补充'),location,cell(co?.role||'待核实'),email,sendState,groups,verify,opt);$('recipients').append(tr);
  }
- draftBulk?.render();applyMailView();
+ if(mailView==='drafts')draftBulk?.render();applyMailView();
 }
 async function setAllowed(contact,value){
  const ids=emailContactScope([contact],contacts);
@@ -232,7 +266,7 @@ function countDelivery(rows){const counts={scheduled:0,sending:0,sent:0,failed:0
 function deliveryProgress(rows){const c=countDelivery(rows),done=c.sent+c.failed+c.unknown,rest=c.scheduled+c.sending;showProgress(`后台发送进度：已处理 ${done} / ${rows.length} 封`,done,rows.length,`服务器已接受 ${c.sent} · 排队 ${c.scheduled} · 发送中 ${c.sending} · 失败 ${c.failed} · 结果不确定 ${c.unknown}${c.draft?' · 未提交 '+c.draft:''}。服务器接受不代表客户已收到。`);$('view-send-tasks').hidden=false;return rest;}
 function startProgressPolling(){stopProgressPolling();const generation=progressGeneration,accountEpoch=epoch,ids=savedDrafts.filter(m=>m.status!=='draft').map(m=>m.id);if(!ids.length)return;
  const poll=async()=>{if(generation!==progressGeneration||accountEpoch!==epoch||!$('preview-dialog').open)return;
-  try{for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100),rows=await cloudRequest('freight_mail_messages?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,status,error,scheduled_at,sent_at,delivery_status');if(generation!==progressGeneration||accountEpoch!==epoch)return;const byId=new Map(rows.map(m=>[m.id,m]));for(const m of savedDrafts)if(byId.has(m.id))Object.assign(m,byId.get(m.id));for(const m of messages)if(byId.has(m.id))Object.assign(m,byId.get(m.id));}
+  try{for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100),rows=await cloudRequest('freight_mail_messages?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,status,error,scheduled_at,sent_at,delivery_status');if(generation!==progressGeneration||accountEpoch!==epoch)return;const byId=new Map(rows.map(m=>[m.id,m]));for(const m of savedDrafts)if(byId.has(m.id))Object.assign(m,byId.get(m.id));for(const m of [...mailSafety,...messages])if(byId.has(m.id))Object.assign(m,byId.get(m.id));}
    render();if(!deliveryProgress(savedDrafts.filter(m=>ids.includes(m.id))))return;
   }catch(e){$('send-status-counts').textContent='状态刷新暂时失败：'+e.message+'。可到发送任务页刷新查看。';}
   if(generation===progressGeneration&&$('preview-dialog').open)progressTimer=setTimeout(poll,5000);
@@ -298,7 +332,7 @@ function renderPreviewRows(){
 function refreshPreviewAdditions(){
  if(!canAdjustPreview())return;
  const companyMap=names();
- const candidates=previewAdditions(previewRows,contacts,messages,previewAdjustment.options);
+ const candidates=previewAdditions(previewRows,contacts,mailAuditRows(),previewAdjustment.options);
  previewAdjustment.candidates=candidates.map(contact=>({
   contact,label:[companyMap.get(contact.company_id)?.company_name,contact.name,contact.value].filter(Boolean).join(' · ')
  }));
@@ -320,7 +354,7 @@ $('preview-recipient-choice').addEventListener('change',()=>{$('preview-recipien
 $('preview-recipient-add').addEventListener('click',()=>{
  if(!canAdjustPreview())return;
  const id=$('preview-recipient-choice').value;
- const contact=previewAdditions(previewRows,contacts,messages,previewAdjustment.options).find(item=>item.id===id);
+ const contact=previewAdditions(previewRows,contacts,mailAuditRows(),previewAdjustment.options).find(item=>item.id===id);
  if(!contact){refreshPreviewAdditions();$('preview-error').textContent='此邮箱当前无法加入，请重新选择。';return;}
  try{
   previewRows.push(previewAdjustment.createRow(contact));
@@ -359,7 +393,7 @@ async function sendBatch(){
    if(errors.length)throw Error(errors.length+' 封未提交，保留草稿：'+errors[0]);
   }
   deliveryProgress(savedDrafts);startProgressPolling();
- }catch(error){if(e===epoch){try{messages=await loadMailHistory();}catch{}}throw error;}
+ }catch(error){if(e===epoch){try{mailSafety=await loadMailSafety();}catch{}}throw error;}
  finally{if(e===epoch){render();$('notice').textContent=`已确认提交 ${submitted} 封；后台任务可在“发送任务”查看。其余请核对草稿。`;$('preview-count').textContent=`已确认提交 ${submitted} 封`;if(submitted&&savedDrafts.some(m=>m.status==='draft'))deliveryProgress(savedDrafts);}}
 }
 async function updateContactRows(ids,data){
@@ -401,7 +435,7 @@ function preparePreview(){
 async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['send-batch','save-drafts'].includes(id);if(previewOperation&&(previewBusy||!previewRows.length))return;if(previewOperation){previewBusy=true;if(previewAdjustment)previewAdjustment.locked=true;syncPreviewAdjustment();$('send-batch').disabled=true;$('save-drafts').disabled=true;$('close-preview').disabled=true;$('preview-send-mode').disabled=true;$('preview-send-date').disabled=true;}b.disabled=true;try{await fn();}catch(e){$(error).textContent=e.message;}finally{if(previewOperation){previewBusy=false;$('close-preview').disabled=false;$('preview-send-mode').disabled=false;$('preview-send-date').disabled=false;$('save-drafts').disabled=savedDrafts.length===previewRows.length;$('send-batch').disabled=id==='send-batch'||!configured||savedDrafts.some(m=>m.status!=='draft');}else b.disabled=false;}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
-$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();editor.clear();$('subject').value='';setMailView('recipients');authUI();render();});
+$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();editor.clear();$('subject').value='';setMailView('recipients');authUI();render();});
 $('refresh').addEventListener('click',()=>{if(fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
@@ -464,7 +498,7 @@ $('select-all-page').addEventListener('change',()=>{if(filterTimer||recipientLoa
 $('apply-contact').addEventListener('click',()=>guarded('apply-contact',async()=>{const chosen=requireSelected(),value=$('bulk-contact').value==='yes',ids=emailContactScope(chosen,contacts);await updateContactRows(ids,{email_allowed:value});render();$('bulk-result').textContent=`已为 ${chosen.length} 条选择${value?'允许':'停止'}邮件联系，覆盖同一邮箱的 ${ids.length} 条联系方式。`;}));
 $('add-groups').addEventListener('click',()=>guarded('add-groups',()=>editGroups(false)));$('remove-groups').addEventListener('click',()=>guarded('remove-groups',()=>editGroups(true)));
 $('classify-selected').addEventListener('click',()=>guarded('classify-selected',async()=>{const rows=requireSelected(),ids=[...new Set(rows.map(c=>c.company_id))],data={},region=$('region-value').value.trim(),role=$('role-value').value;if(region)data.region=region;if(role)data.role=role;if(!Object.keys(data).length)throw Error('请填写地区或选择客户类型。');for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100),saved=await cloudRequest('freight_companies?id=in.'+encodeURIComponent('('+batch.join(',')+')'),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});const map=new Map(saved.map(c=>[c.id,c]));companies=companies.map(c=>map.get(c.id)||c);if(saved.length!==batch.length)throw Error('部分公司未保存，请刷新核对。');}renderFilterOptions();render();$('notice').textContent=`已更新 ${ids.length} 家公司的地区/类型。`;}));
-$('preview-dialog').addEventListener('cancel',e=>{if(previewBusy)e.preventDefault();});$('preview-dialog').addEventListener('close',stopProgressPolling);$('close-preview').addEventListener('click',()=>$('preview-dialog').close());$('view-send-tasks').addEventListener('click',async()=>{$('preview-dialog').close();const directoryWasLoaded=fullMode;setMailView('drafts');if(!directoryWasLoaded)return;try{messages=await loadMailHistory();render();}catch(e){$('notice').textContent='发送任务刷新失败：'+e.message;}});$('save-drafts').addEventListener('click',()=>guarded('save-drafts',ensureDrafts,'preview-error'));
+$('preview-dialog').addEventListener('cancel',e=>{if(previewBusy)e.preventDefault();});$('preview-dialog').addEventListener('close',stopProgressPolling);$('close-preview').addEventListener('click',()=>$('preview-dialog').close());$('view-send-tasks').addEventListener('click',async()=>{$('preview-dialog').close();setMailView('drafts');});$('save-drafts').addEventListener('click',()=>guarded('save-drafts',ensureDrafts,'preview-error'));
 $('send-batch').addEventListener('click',()=>guarded('send-batch',sendBatch,'preview-error'));
 $('open-settings').addEventListener('click',()=>guarded('open-settings',async()=>{
  if(!fullMode)await loadQuickMetadata();
@@ -481,10 +515,10 @@ $('send-rules-form').addEventListener('submit',async e=>{e.preventDefault();awai
 function openComposer(){if(!selected.size){$('notice').textContent='请先批量选择客户邮箱。';return;}if(!currentPlan().rows.length){$('notice').textContent='所选邮箱均被跳过，请检查联系许可、状态或近期发送记录。';return;}setMailView('compose');$('composer-summary').textContent=$('selection-summary').textContent;($('template-mode').value==='random'?$('template-library'): $('subject')).focus();}
 $('prepare-send').addEventListener('click',openComposer);
 $('back-recipients').addEventListener('click',()=>setMailView('recipients'));
-draftBulk=installDraftBulk({getMessages:()=>messages,getContacts:()=>contacts,getCompanies:()=>companies,getRules:()=>rules,getEpoch:()=>epoch,isConfigured:()=>configured,openSaved,
+draftBulk=installDraftBulk({getMessages:()=>messages,getContacts:()=>contacts,getCompanies:()=>companies,getRules:()=>rules,getEpoch:()=>epoch,isConfigured:()=>configured,isHistoryLoading:()=>!!historyController,openSaved,
  async setReply(m,value){if(value==='拒绝联系'){const contact=contacts.find(c=>c.id===m.contact_id);if(contact)await setAllowed(contact,false);}await cloudRequest('freight_mail_messages?id=eq.'+encodeURIComponent(m.id),{method:'PATCH',body:JSON.stringify({reply_status:value})});m.reply_status=value;},
  async cancel(m){await appRequest('/api/mail',{method:'POST',body:JSON.stringify({id:m.id,action:'cancel'})});m.status='draft';m.scheduled_at=null;render();},
- async reloadMessages(){const e=epoch,rows=await loadMailHistory();if(e===epoch){messages=rows;render();}}
+ async reloadMessages(){await refreshVisibleHistory();}
 });
 installMailVerification({buttonId:'verify-selected',getContacts:()=>contacts,getEpoch:()=>epoch,getScopes:()=>{
  const draftView=mailView==='drafts',ids=draftView?new Set(draftBulk.getSelectedContactIds()):selected,group=draftView?$('draft-group').value:$('group').value;
@@ -492,6 +526,7 @@ installMailVerification({buttonId:'verify-selected',getContacts:()=>contacts,get
  if(group)scopes.push({value:'group',label:'当前分组：'+(group==='__ungrouped'?'未分组':group),rows:directory().filter({group})});
  const visibleIds=draftView?new Set(draftBulk.getVisibleContactIds()):null;scopes.push({value:'filtered',label:'全部筛选结果',rows:draftView?contacts.filter(c=>visibleIds.has(c.id)):filtered()});return scopes;
 },applyRows:rows=>{const map=new Map(rows.map(c=>[c.id,c]));contacts=contacts.map(c=>map.get(c.id)||c);},render});
+$('history-scope').addEventListener('change',refreshVisibleHistory);
 const entry=new URLSearchParams(location.search);
 if(entry.get('view')==='drafts'){mailView='drafts';const state=entry.get('state');if(['draft','queue','sent','issues'].includes(state))$('draft-status').value=state;}
 if(mailView==='compose')mailView='recipients';applyMailView();authUI();if(currentUser())startMail();
@@ -503,7 +538,7 @@ function currentPlan(){
  if(!selected.size)return {rows:[],skipped:[]};
  const {order}=directory();
  const chosen=[...selected].sort((a,b)=>order.get(a)-order.get(b)).map(id=>cachedDirectory.byContact.get(id)).filter(Boolean);
- return outreachPlan(chosen,contacts,messages,{onePerCompany:$('one-per-company').checked,recentDays:Number($('recent-days').value),companyRows:companies});}
+ return outreachPlan(chosen,contacts,mailAuditRows(),{onePerCompany:$('one-per-company').checked,recentDays:Number($('recent-days').value),companyRows:companies});}
 function applyHandoff(){
  if(new URLSearchParams(location.search).get('from')!=='acquisition')return;
  const handoff=readHandoff();
