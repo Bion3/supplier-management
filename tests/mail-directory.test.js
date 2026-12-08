@@ -67,3 +67,22 @@ test('batched directory shrinks on timeout and only falls back for a missing RPC
  assert.deepEqual(rows,[{id:'a'},{id:'b'}]);
  await assert.rejects(loadBatchedMailDirectory('contacts',async()=>{throw Object.assign(Error('no access'),{code:'42501'});}),/no access/);
 });
+
+test('new company lookup reads only IDs within one Beijing calendar day, with keyset paging',async()=>{
+ const {loadNewCompanyIds}=await import('../src/mail-directory.js');
+ const cursors=[];
+ const result=await loadNewCompanyIds('2026-12-08',async(path,options)=>{
+  const [table,query]=path.split('?'),p=new URLSearchParams(query);
+  assert.equal(table,'freight_companies');
+  assert.equal(p.get('select'),'id');
+  assert.equal(p.get('order'),'id.asc');
+  assert.deepEqual(p.getAll('created_at'),['gte.2026-12-07T16:00:00.000Z','lt.2026-12-08T16:00:00.000Z']);
+  assert.equal(options.method,undefined);
+  cursors.push(p.get('id'));
+  return p.has('id')?[{id:'c'}]:[{id:'a'},{id:'b'}];
+ },{pageSize:2});
+ assert.deepEqual(result,['a','b','c']);
+ assert.deepEqual(cursors,[null,'gt.b']);
+ await assert.rejects(loadNewCompanyIds('2026-02-30',()=>assert.fail('must not query')),/有效/);
+ await assert.rejects(loadNewCompanyIds('2026-12-08',async()=>[{id:'a'}],{pageSize:1}),/不完整/);
+});

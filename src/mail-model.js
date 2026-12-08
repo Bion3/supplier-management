@@ -3,7 +3,7 @@ import {companyStage,companySourceTypes,companyGroups,mailExclusionReason} from 
 import {mailContent} from './mail-content.js';
 export function validEmail(value){return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(String(value))&&String(value).length<=254;}
 export function sentRecipientEmails(messages){return new Set(messages.filter(m=>m.status==='sent'&&m.purpose!=='测试').map(m=>String(m.recipient||'').trim().toLowerCase()).filter(Boolean));}
-export function eligibleContacts(contacts){const seen=new Set(),blocked=new Set(contacts.filter(c=>c.channel==='邮箱'&&c.email_allowed===false).map(c=>c.value.trim().toLowerCase()));return contacts.filter(c=>{const e=c.value?.trim().toLowerCase();if(c.channel!=='邮箱'||c.status!=='有效'||blocked.has(e)||!validEmail(e)||seen.has(e))return false;seen.add(e);return true;});}
+export function eligibleContacts(contacts){const seen=new Set(),blocked=new Set(contacts.filter(c=>c.channel==='邮箱'&&c.email_allowed===false).map(c=>c.value.trim().toLowerCase()));return contacts.filter(c=>{const e=c.value?.trim().toLowerCase();if(c.channel!=='邮箱'||c.status!=='有效'||c.email_allowed!==true||blocked.has(e)||!validEmail(e)||seen.has(e))return false;seen.add(e);return true;});}
 export function personalise(text,company,contact){return String(text).replace(/\{\{(company|name|routes)\}\}/g,(_,key)=>({company:company?.company_name||'',name:contact?.name||'',routes:company?.current_routes||'您的运输线路'}[key]));}
 export function validateMail(subject,body){subject=String(subject||'').trim();body=String(body||'').trim();if(!subject||subject.length>200||/[\r\n]/.test(subject))throw Error('主题需为1至200字的单行文本。');if(!body||body.length>20000)throw Error('正文需为1至20000字。');if(/\{\{[^}]+\}\}/.test(subject+body))throw Error('邮件仍有未替换的模板变量。');mailContent(body);return {subject,body};}
 export function regionInfo(company){
@@ -38,7 +38,7 @@ export function prepareRecipientDirectory(contacts,companies){
    &&(!filters.stage||stage===filters.stage)&&(!filters.focus||co?.is_key_customer===true)&&(!filters.source||sources.includes(filters.source))
    &&(!filters.status||co?.status===filters.status)&&(!filters.role||(co?.role||'待核实')===filters.role)
    &&(!region||loc.value.toLocaleLowerCase().includes(region))&&(!filters.verification||c.status===filters.verification)
-   &&(!filters.allowed||(filters.allowed==='yes'?c.email_allowed!==false:c.email_allowed===false))
+   &&(!filters.allowed||(filters.allowed==='yes'?c.email_allowed===true:c.email_allowed!==true))
    &&(!filters.group||(filters.group==='__ungrouped'?!groups.length:groups.includes(filters.group)))
    &&(!filters.sendStatus||(filters.sendStatus==='sent'?filters.sentEmails?.has(email):!filters.sentEmails?.has(email)))
    &&(!filters.sendable||(eligible.has(c.id)&&!excluded))
@@ -54,7 +54,7 @@ export function groupNames(value){const groups=[...new Set(String(value||'').spl
 export function batchRecipients(selected,contacts,limit=10){
  const chosen=contacts.filter(c=>selected.has(c.id)),blocked=contacts.filter(c=>c.email_allowed===false);
  const valid=eligibleContacts([...chosen,...blocked]).filter(c=>selected.has(c.id));
- const rejected=chosen.filter(c=>c.status!=='有效'||c.email_allowed===false||!validEmail(c.value)||blocked.some(b=>b.value.trim().toLowerCase()===c.value.trim().toLowerCase()));
+ const rejected=chosen.filter(c=>c.status!=='有效'||c.email_allowed!==true||!validEmail(c.value)||blocked.some(b=>b.value.trim().toLowerCase()===c.value.trim().toLowerCase()));
  if(rejected.length)throw Error(`已选中${rejected.length}条未核实、无效或停止联系的邮箱，请先批量标记有效或取消选择。`);
  return {rows:valid.slice(0,limit),total:valid.length,remaining:Math.max(0,valid.length-limit)};
 }

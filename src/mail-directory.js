@@ -68,3 +68,23 @@ export async function loadBatchedMailDirectory(kind,request,{signal,onProgress}=
   if(batch.done)return rows;
  }
 }
+
+// An explicit, read-only lookup on the original company date, not updated_at.
+// Half-open bounds include exactly one Beijing calendar day.
+export async function loadNewCompanyIds(day,request,{signal,pageSize=500}={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day.startsWith('0000'))throw Error('请选择有效的客户建档日期。');
+ const calendar=Date.parse(day+'T00:00:00Z');
+ if(!Number.isFinite(calendar)||new Date(calendar).toISOString().slice(0,10)!==day)throw Error('请选择有效的客户建档日期。');
+ const start=calendar-8*3600000,ids=[],seen=new Set();
+ for(;;){
+  signal?.throwIfAborted();
+  const params=new URLSearchParams({select:'id',order:'id.asc',limit:String(pageSize)});
+  params.append('created_at','gte.'+new Date(start).toISOString());
+  params.append('created_at','lt.'+new Date(start+86400000).toISOString());
+  if(ids.length)params.set('id','gt.'+ids.at(-1));
+  const rows=await request('freight_companies?'+params,{signal});
+  if(!Array.isArray(rows)||rows.some(row=>{if(typeof row?.id!=='string'||!row.id||seen.has(row.id))return true;seen.add(row.id);return false;}))throw Error('新增客户读取不完整，请重试。');
+  ids.push(...rows.map(row=>row.id));
+  if(rows.length<pageSize)return ids;
+ }
+}

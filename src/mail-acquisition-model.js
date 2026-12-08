@@ -33,3 +33,19 @@ export function previewAdditions(rows,contacts,messages,options={}){
   &&(!options.onePerCompany||!companies.has(contact.company_id)));
  return outreachPlan(candidates,contacts,messages,{...options,onePerCompany:false}).rows;
 }
+
+// Populate the existing selection only. Reuse the mail safety check rather than
+// deriving sending permission from the date of acquisition.
+export function newCustomerRecipients(companyIds,contacts,companies,messages,selected,options={}){
+ const ids=new Set(companyIds),known=new Set(companies.map(c=>c.id));
+ const staged=contacts.filter(c=>selected.has(c.id));
+ const representedCompanies=new Set(staged.map(c=>c.company_id));
+ const representedEmails=new Set(staged.map(c=>address(c.value)));
+ for(const m of messages){
+  if(m.purpose==='测试')continue;
+  if(m.purpose==='开发客户'&&m.company_id)representedCompanies.add(m.company_id);
+  if(m.purpose==='开发客户'||m.status==='sent')representedEmails.add(address(m.recipient));
+ }
+ const candidates=contacts.filter(c=>ids.has(c.company_id)&&known.has(c.company_id)&&!representedCompanies.has(c.company_id)&&!representedEmails.has(address(c.value)));
+ return outreachPlan(candidates,contacts,messages,{...options,onePerCompany:true,companyRows:companies}).rows;
+}

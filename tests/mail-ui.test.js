@@ -12,3 +12,9 @@ test('groups support multiple membership and naming validation',()=>{assert.deep
 test('header checkbox selects/deselects current page while keeping other pages selected',()=>{const previous=new Set(['other-page']);const all=selectRows(previous,contacts);assert.equal(previous.size,1);assert.deepEqual(selectionState(all,contacts),{checked:true,indeterminate:false,disabled:false});assert.deepEqual([...selectRows(all,contacts,false)],['other-page']);assert.equal(selectionState(new Set(['a1']),contacts).indeterminate,true);assert.equal(selectionState(all,[]).disabled,true);});
 test('bulk mail permission includes duplicate email records outside current filters',()=>{const duplicate={...contacts[0],id:'other-company',company_id:'b',value:' A@EXAMPLE.COM '};const phone={...duplicate,id:'phone',channel:'电话'};assert.deepEqual(emailContactScope([contacts[0]],[...contacts,duplicate,phone]),['a1','other-company']);});
 test('sendable view shows each address once and honors a stop-contact record',()=>{const duplicate={...contacts[0],id:'b2',company_id:'b',value:'A@EXAMPLE.COM'};assert.deepEqual(filterRecipients([contacts[0],duplicate],companies,{sendable:true}).map(c=>c.id),['a1']);assert.deepEqual(filterRecipients([contacts[0],{...duplicate,email_allowed:false}],companies,{sendable:true}),[]);});
+
+test('sendable scope does not treat null permission as allowed or hide an allowed duplicate behind it',()=>{
+ const first={...contacts[0],id:'first',email_allowed:null};
+ assert.deepEqual(filterRecipients([first,contacts[0]],companies,{sendable:true}).map(c=>c.id),['a1']);
+ assert.deepEqual(filterRecipients([first,contacts[0]],companies,{allowed:'no'}).map(c=>c.id),['first']);
+});

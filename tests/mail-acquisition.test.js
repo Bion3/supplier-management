@@ -49,3 +49,29 @@ test('historical designated-cargo list and Landbridge directory stay out of outr
  assert.deepEqual(plan.skipped.map(x=>x.reason),['历史指定货直客名单，暂不开发','Landbridge同行名录，暂不发送']);
  assert.deepEqual(filterRecipients(rows,companies,{sendable:true}).map(c=>c.id),['new']);
 });
+
+test('daily new customers only stage one eligible unsent email per company, preserving existing selections',async()=>{
+ const {newCustomerRecipients}=await import('../src/mail-acquisition-model.js');
+ const company=id=>({id,company_name:id,status:'潜在'});
+ const email=(id,co,value,extra={})=>({id,company_id:co,channel:'邮箱',status:'有效',email_allowed:true,value,...extra});
+ const companies=['new','old','blocked','selected','previous','in-queue','no-permission','pending','same-email','replied'].map(company);
+ const contacts=[
+  email('a','new','one@example.com'),email('b','new','two@example.com'),
+  email('c','old','old@example.com'),
+  email('d','blocked','blocked@example.com'),email('e','old','BLOCKED@example.com',{email_allowed:false}),
+  email('f','selected','selected@example.com'),email('g','selected','another@example.com'),
+  email('h','previous','previous@example.com'),email('i','in-queue','queue@example.com'),
+  email('j','no-permission','permission@example.com',{email_allowed:null}),email('k','pending','pending@example.com',{status:'待核实'}),
+  email('l','same-email','SELECTED@example.com'),email('m','replied','past@example.com')
+ ];
+ const messages=[
+  {company_id:'previous',purpose:'开发客户',status:'draft',recipient:'other@example.com'},
+  {status:'scheduled',recipient:'queue@example.com'},
+  {status:'sent',purpose:'维护',recipient:'past@example.com'},
+  {status:'sent',purpose:'测试',recipient:'one@example.com',sent_at:'2026-01-01T00:00:00Z'},
+ ];
+ const selected=new Set(['f']),ids=companies.filter(c=>c.id!=='old').map(c=>c.id);
+ const rows=newCustomerRecipients(ids,contacts,companies,messages,selected,{now:Date.parse('2026-12-08T00:00:00Z')});
+ assert.deepEqual(rows.map(row=>row.id),['a']);
+ assert.deepEqual([...selected],['f']);
+});
