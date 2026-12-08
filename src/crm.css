@@ -56,3 +56,5 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 @media(max-width:380px){.crm-page #workspace .crm-filter-group .fields{grid-template-columns:minmax(0,1fr)}}
 
 .crm-time-scope{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0}.crm-time-scope button[aria-pressed=true]{background:#176b5c;color:#fff}.crm-time-scope small,.crm-stats-scope{color:#416363;font-size:12px}.crm-stats-scope{margin:8px 0 0}
+
+#crm-inline-mail{width:min(1210px,calc(100% - 24px));max-width:none;max-height:94vh;padding:12px 16px;box-sizing:border-box}#crm-mail-dialog-frame iframe{display:block;width:100%;height:min(76dvh,850px);border:0}#crm-mail-dialog-status:empty{display:none}@media(max-width:600px){#crm-inline-mail{width:calc(100% - 12px);padding:9px}#crm-mail-dialog-frame iframe{height:79dvh}}

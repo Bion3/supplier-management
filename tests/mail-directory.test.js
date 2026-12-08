@@ -90,3 +90,22 @@ test('day shortcut calls only scoped RPC, keeps cursor output and never falls ba
  assert.equal(failures,1);
  await assert.rejects(loadNewCustomerDirectory('2026-12-08',async()=>({scanned:200,next_after:'m',companies:[],contacts:[]})),/不完整/);
 });
+
+test('in-place CRM mail checks only selected company IDs and refuses full-directory fallback',async()=>{
+ const {loadScopedCompanyMail,readInlineSelection,inlineSelectionKey}=await import('../src/mail-selected-scope.js');
+ const nonce='3c149c85-6707-4ba2-80e9-801439f25b0a',now=Date.now();
+ const store={getItem:key=>key===inlineSelectionKey(nonce)?JSON.stringify({userId:'same',companyIds:['co-1','co-1','co-2'],createdAt:now}):null};
+ assert.deepEqual(readInlineSelection(nonce,store,'same',now),['co-1','co-2']);
+ assert.equal(readInlineSelection(nonce,store,'other',now),null);
+ assert.equal(readInlineSelection(nonce,store,'same',now+31*60000),null);
+ const calls=[];
+ const scope=await loadScopedCompanyMail(['co-1','co-2'],async(path,{body,method})=>{
+  assert.equal(path,'rpc/freight_crm_selected_mail');assert.equal(method,'POST');
+  const [id]=JSON.parse(body).p_company_ids;calls.push(id);
+  return {companies:[{id}],contacts:[{id:id+'-e',company_id:id}],blocked:['blocked@example.test'],states:[{email:'old@example.test',non_test_sent:'2026-10-18',in_progress:true}]};
+ },{batchSize:1});
+ assert.deepEqual(calls,['co-1','co-2']);
+ assert.deepEqual([...scope.blocked],['blocked@example.test']);assert.equal(scope.messages.length,2);
+ await assert.rejects(loadScopedCompanyMail(['co-1'],async()=>{throw Object.assign(Error('not deployed'),{code:'PGRST202'});}),/未读取全量客户/);
+ await assert.rejects(loadScopedCompanyMail(['co-1'],async()=>({companies:[{id:'out-of-scope'}],contacts:[],blocked:[],states:[]})),/不完整/);
+});

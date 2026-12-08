@@ -5,7 +5,7 @@ import {contactAddedRange,contactAddedLabel} from './crm-contact-dates.js';
 import {companyDirectoryTypes} from './crm-directories.js';
 import {crmFilterFields,crmViewFilters,mergeRows,pageRequest,pageCount,compactCrmFilters,crmRecentScope} from './crm-page-model.js';
 import {mailContent} from './mail-content.js';
-import {openAcquisitionMail} from './mail-acquisition.js';
+import {openCrmInlineMail,installCrmInlineMail} from './crm-inline-mail.js';
 import {installDirectDevelopment,contactGapIndex,contactSource} from './crm-development.js';
 import {contactColumns} from './list-filters.js';
 import {installMailVerification} from './mail-verification.js';
@@ -14,6 +14,8 @@ import {createPager} from './pagination.js';
 import {login,logout,currentUser,cloudRequest,syncAuthShell,workspaceToken} from './cloud.js';
 import {developmentStages,companyStage,companySourceTypes,latestFollowups,validateCompany,validateContact,chinaDate,initialContacts} from './crm-model.js';
 const $=id=>document.getElementById(id);
+installCrmInlineMail();
+function writeMail(ids){try{openCrmInlineMail(ids);}catch(error){$('notice').textContent=error.message;}}
 let companies=[],contacts=[],shipments=[],followups=[],page=1,selected=null,editingCompany=null,editingCompanyVersion=null,editingContact=null,generation=0,detailGeneration=0,selectedCompanies=new Set(),filteredCompanies=[],pageCompanies=[];
 const sourceQuery=new URLSearchParams(location.search).get('source');if([...$('source-filter').options].some(o=>o.value===sourceQuery))$('source-filter').value=sourceQuery;
 const directoryQuery=new URLSearchParams(location.search).get('directory')?.toUpperCase();if(['ENF','WCA','WIFFA'].includes(directoryQuery))$('directory-filter').value=directoryQuery;
@@ -186,7 +188,7 @@ function render(){
   const tr=document.createElement('tr'),name=td(''),title=btn(c.company_name,()=>openDetail(c.id));title.className='crm-company-link';name.className='crm-identity';name.append(title);const meta=document.createElement('small');meta.textContent=(c.role||'待核实')+' · '+companySourceTypes(c).join(' / ');name.append(meta);if(c.created_at){const created=document.createElement('small');created.textContent='建档 · '+chinaDate(new Date(c.created_at));name.append(created);}const addedLabel=contactAddedLabel(c.contact_added_dates,currentFilters);if(addedLabel){const badge=document.createElement('small');badge.className='crm-directory-tag';badge.textContent=addedLabel;name.append(badge);}for(const value of companyDirectoryTypes(c)){const tag=keyView?document.createElement('small'):btn(value,()=>{$('directory-filter').value=value;page=1;load();});tag.className='crm-directory-tag';if(keyView)tag.textContent=value;else tag.setAttribute('aria-label','筛选 '+value+' 名录');name.append(tag);}
   const candidates=byCompany.get(c.id)||[],info=contactColumns(candidates);
   const route=td(c.current_routes||(c.historical_routes||[]).slice(0,2).join('\n')||'待补充');if(!c.current_routes){const note=document.createElement('small');note.textContent='历史线路';route.append(note);}
-  const next=latest.get(c.id)?.next_date,action=td('');action.append(btn('查看 / 跟进',()=>openDetail(c.id)),btn('写邮件',()=>openAcquisitionMail('company',[c]).catch(e=>{$('notice').textContent=e.message;})));const outcome=document.createElement('small');outcome.className='crm-gap';outcome.textContent=({uncollected:'未采集 · 可首次补全',running:'排队 / 采集中',collected:'已采集 · 获得新联系方式',checked:'已检查 · 暂无新增',failed:'采集失败 · 待处理',no_website:'无可用补全来源'})[c._enrichment_state]||'';name.append(outcome);const gap=gaps.get(c.id);if(gap.email||gap.phone){const hint=document.createElement('small');hint.className='crm-gap';hint.textContent=(lowerPriority(c)?'已有补全记录 · ':'')+[gap.email?'缺邮箱':'',gap.phone?'缺电话':''].filter(Boolean).join(' / ');name.append(hint);const complete=btn(contactSource(c)?'补全联系方式':'添加联系方式',()=>directDevelopment.complete(c,complete));action.append(complete);}
+  const next=latest.get(c.id)?.next_date,action=td('');action.append(btn('查看 / 跟进',()=>openDetail(c.id)),btn('写邮件',()=>writeMail([c.id])));const outcome=document.createElement('small');outcome.className='crm-gap';outcome.textContent=({uncollected:'未采集 · 可首次补全',running:'排队 / 采集中',collected:'已采集 · 获得新联系方式',checked:'已检查 · 暂无新增',failed:'采集失败 · 待处理',no_website:'无可用补全来源'})[c._enrichment_state]||'';name.append(outcome);const gap=gaps.get(c.id);if(gap.email||gap.phone){const hint=document.createElement('small');hint.className='crm-gap';hint.textContent=(lowerPriority(c)?'已有补全记录 · ':'')+[gap.email?'缺邮箱':'',gap.phone?'缺电话':''].filter(Boolean).join(' / ');name.append(hint);const complete=btn(contactSource(c)?'补全联系方式':'添加联系方式',()=>directDevelopment.complete(c,complete));action.append(complete);}
   const choose=td(''),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=selectedCompanies.has(c.id);checkbox.setAttribute('aria-label','选择 '+c.company_name);checkbox.onchange=()=>{if(!listCurrent)return;checkbox.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);syncCompanySelection();};choose.append(checkbox);const classification=td(''),stage=document.createElement('select');stage.className='crm-stage-select';stage.setAttribute('aria-label',c.company_name+' 开发阶段');for(const value of developmentStages)stage.append(new Option(value,value));stage.value=companyStage(c);stage.onchange=()=>quickPatch(c,{development_stage:stage.value},stage);const focus=btn(c.is_key_customer?'★ 重点关注':'☆ 设为重点',()=>quickPatch(c,{is_key_customer:!c.is_key_customer},focus));focus.classList.toggle('is-key',!!c.is_key_customer);focus.setAttribute('aria-pressed',String(!!c.is_key_customer));classification.append(stage,focus);const geo=td(locationLabel(c.region)||'待补充'),industry=document.createElement('small');industry.textContent=c.industry||'行业待补充';geo.append(industry);const contact=td('');for(const [label,value] of [['联系人',info.names],['邮箱',info.email],['电话',info.phone],['微信',info.wechat]])if(value){const line=document.createElement('div');line.className='crm-contact-line';line.textContent=label+'：'+value;line.title=value;contact.append(line);}if(!contact.children.length)contact.textContent='待补充';const plan=td(next?next+(next<today?' · 逾期':''):'未安排');if(next&&next<=today)plan.classList.add('crm-due');const state=document.createElement('small');state.textContent='档案状态：'+c.status;plan.append(state);tr.append(choose,name,classification,geo,td(c.owner||'未分配'),contact,route,plan,action);$('rows').append(tr);
  }
  $('empty').hidden=visible.length>0;$('empty').textContent=generation?'没有符合条件的公司。':'正在加载客户…';
@@ -344,7 +346,7 @@ function renderQuickViews(){
 
 function appendAcquisitionSources(company){for(const ref of company?.source_refs||[]){const box=document.createElement('details'),summary=document.createElement('summary');summary.textContent=typeof ref==='string'?'导入批次 / 来源：'+ref:'获客来源：'+(ref.exhibition||ref.source||'其他')+(ref.edition?' · '+ref.edition:'');box.append(summary,paragraph(typeof ref==='object'?JSON.stringify(ref,null,2):ref));if(ref&&typeof ref==='object')for(const key of ['url','website']){try{const u=new URL(ref[key]);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)continue;const a=document.createElement('a');a.href=u.href;a.textContent=key==='website'?'企业官网':'原始来源';a.target='_blank';a.rel='noopener noreferrer';box.append(a,document.createTextNode(' '));}catch{}}$('sources').append(box);}}
 
-$('mail-selected').onclick=()=>openAcquisitionMail('company',[...selectedCompanies].map(id=>({id})),$('mail-selected')).catch(e=>{$('notice').textContent=e.message;});
+$('mail-selected').onclick=()=>writeMail([...selectedCompanies]);
 
 async function loadMailTimeline(id,dg){
  let section=$('customer-mail-timeline');if(!section){section=document.createElement('section');section.id='customer-mail-timeline';$('detail').append(section);}
@@ -353,7 +355,7 @@ async function loadMailTimeline(id,dg){
   const query='?company_id=eq.'+encodeURIComponent(id)+'&select=*';
   const results=await Promise.allSettled([cloudRequest('freight_mail_messages'+query+'&order=created_at.desc&limit=100'),cloudRequest('freight_mail_inbox'+query+'&order=received_at.desc&limit=100')]);
   if(dg!==detailGeneration||selected!==id)return;section.replaceChildren(title);
-  section.append(btn('写邮件',()=>openAcquisitionMail('company',[{id}]).catch(e=>{section.append(paragraph(e.message));})));
+  section.append(btn('写邮件',()=>writeMail([id])));
   const states={draft:'草稿',scheduled:'后台排队',sending:'发送中',sent:'服务器已接受',failed:'失败',unknown:'结果待核查'};
   const outgoing=results[0].status==='fulfilled'?results[0].value.map(m=>({date:m.status==='sent'?(m.sent_at||m.created_at):m.created_at,label:'发出 · '+(states[m.status]||m.status)+' · '+m.recipient,subject:m.subject,body:()=>mailContent(m.body||'').text})):[];
   const incoming=results[1].status==='fulfilled'?results[1].value.map(m=>({date:m.received_at,label:'收到 · '+m.from_email,subject:m.subject,body:()=>m.body_text||''})):[];

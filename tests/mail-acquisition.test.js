@@ -75,3 +75,10 @@ test('daily new customers only stage one eligible unsent email per company, pres
  assert.deepEqual(rows.map(row=>row.id),['a']);
  assert.deepEqual([...selected],['f']);
 });
+
+test('selected company mail blocks a normalized opted-out address outside the scoped contacts',()=>{
+ const c={id:'1',company_id:'a',channel:'邮箱',status:'有效',email_allowed:true,value:' Stop@Example.Test '};
+ const plan=outreachPlan([c],[c],[],{blockedEmails:new Set(['stop@example.test'])});
+ assert.equal(plan.rows.length,0);
+ assert.match(plan.skipped[0].reason,/停止联系/);
+});
