@@ -245,6 +245,4 @@ body>main:has(.cost-query-panel){max-width:1600px}
 .cost-selection #result:empty{display:none}
 .cost-selection #result strong{font-size:inherit}
 .cost-selection-status>span{display:block}
-.cost-selection .cost-selection-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-.cost-selection-actions :is(button,a){font-size:12px;padding:7px 10px;margin:0}
-@media(max-width:640px){.cost-selection #segments{width:100%}.cost-selection .cost-selection-actions{margin-left:0}}
+@media(max-width:640px){.cost-selection #segments{width:100%}}
