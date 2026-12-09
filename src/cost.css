@@ -174,11 +174,19 @@ main>.panel,#workspace>.panel{margin-top:16px;padding:20px}summary{cursor:pointe
 #goods .cost-destination-empty{font-size:12px;padding:12px;color:#64748b}
 @media(max-width:650px){#goods .cost-destination-panel{max-height:290px}}
 .cost-combination-panel { min-width: 0; }
-.cost-combination-panel summary span { margin-inline-start: .55rem; }
 .cost-combination-pages { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.65rem 0; }
 .cost-combination-pages[hidden] { display:none; }
 .cost-combination-pages input { width:5rem; }
-.cost-combination-row { border-top:1px solid #dce3ea; padding:.35rem 0; overflow-wrap:anywhere; }
-.cost-combination-row summary small { margin-inline-start:.5rem; display:inline-block; }
-.cost-combination-row td small { display:block; }
-.cost-combination-row .table-wrap { max-width:100%; overflow:auto; }
+.cost-combination-panel h3 span { margin-inline-start: .55rem; }
+.cost-combination-scroll { max-width:100%; overflow-x:auto; }
+.cost-combination-grid { width:100%; min-width:1030px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.cost-combination-grid > thead th { text-align:left; white-space:nowrap; background:#eef4f4; }
+.cost-combination-grid > tbody > tr:nth-child(4n+3) { background:#f8fbfb; }
+.cost-combination-grid td,.cost-combination-grid th { padding:.65rem .5rem; border-bottom:1px solid #dce3ea; vertical-align:top; }
+.cost-combination-grid td:nth-child(2) { min-width:10rem; }
+.cost-combo-num { text-align:right; white-space:nowrap; }
+.cost-combo-num small,.cost-combination-row small { display:block; line-height:1.3; color:#52646b; white-space:normal; }
+.cost-combination-row .audit-pill { white-space:nowrap; }
+.cost-combination-grid .cost-combo-detail[hidden] { display:none; }
+.cost-combo-detail > td { background:#f4f8f8; }
+.cost-combo-detail table { width:100%; }
