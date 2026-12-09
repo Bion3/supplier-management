@@ -52,3 +52,74 @@ html.workspace-embedded body > main,
 html.workspace-embedded body .orders-app main {
   padding-top: 12px;
 }
+
+/* Density is opt-in for reviewed internal pages. Dialogs, maps, the customer
+   portal and the separately tuned cost calculator retain their own layout. */
+body[data-density]>main{padding-block:12px 24px}
+html.workspace-embedded body[data-density]>main{padding-block:8px 18px}
+body[data-density] #workspace>.heading{margin-bottom:8px;gap:8px}
+html.workspace-embedded body[data-density] #workspace>.heading{margin-bottom:6px}
+body[data-density] #workspace>.heading:empty{display:none}
+body[data-density] main :is(#notice,#sync,#message):empty{display:none}
+body[data-density] #workspace>.stats{gap:7px;margin:6px 0 8px}
+body[data-density] #workspace>.stats article{padding:8px 10px}
+body[data-density] #workspace>.stats strong{font-size:21px;margin-block:2px}
+body[data-density] #workspace>.panel>.toolbar{gap:7px;padding:8px 10px}
+body[data-density] #workspace>.panel>.table-wrap :is(td,th){padding-block:7px}
+body[data-density=crm] #workspace>.panel>.table-wrap :is(td,th){padding-inline:9px}
+body[data-density=crm] #workspace .crm-time-scope{gap:6px;padding-block:5px}
+body[data-density=crm] #workspace .crm-filter-actions{gap:5px}
+body[data-density=crm] #workspace .crm-filter-actions button{padding-block:6px}
+body[data-density=suppliers] .supplier-filters{gap:7px;padding:9px 10px 7px}
+body[data-density=suppliers] .supplier-category-row{gap:8px;padding:0 10px 6px}
+body[data-density=suppliers] .supplier-result-bar{padding:6px 10px}
+body[data-density=mail] #workspace>.heading .heading-actions{gap:5px}
+body[data-density=mail] #workspace .mail-workspace-nav{padding:4px;margin:5px 0}
+body[data-density=mail] #workspace .mail-work-panel{margin:6px 0;padding:8px 10px}
+body[data-density=mail] #workspace .mail-work-panel>h2{margin:2px 0 6px;font-size:17px}
+body[data-density=mail] .recipient-filter-card{padding:8px;margin:6px 0}
+body[data-density=mail] .recipient-filter-card>.recipient-filters{gap:7px}
+body[data-density=mail] .recipient-filter-card .reset-filters{margin-top:6px}
+body[data-density=mail] .recipient-filter-card .mail-note{margin:6px 0}
+body[data-density=daily] .daily-sync{margin:5px 0 8px}
+body[data-density=daily] :is(.daily-grid,.daily-kpis){gap:8px;margin-bottom:8px}
+body[data-density=daily] .daily-kpis article{padding:8px 10px}
+body[data-density=daily] .daily-kpis strong{margin:3px 0;font-size:23px}
+body[data-density=daily] .daily-panel-head{padding:8px 10px;gap:6px}
+body[data-density=daily] .daily-panel-head h2{font-size:16px}
+body[data-density=daily] :is(.daily-chart-body,.daily-pagination,.daily-integration){padding:7px 10px}
+body[data-density=daily] .daily-module-list{padding-inline:10px}
+body[data-density=daily] .daily-module-row{padding-block:7px}
+body[data-density=daily] .daily-table-wrap :is(td,th){padding:7px 9px}
+body[data-density=daily] .daily-integration-help:not([open]){align-self:start}
+body[data-density=tracking] .tracking-panel{margin:8px 0;padding:10px 12px}
+body[data-density=tracking] .tracking-filters{gap:6px 8px}
+body[data-density=tracking] .tracking-panel h2{font-size:18px;margin-bottom:6px}
+body[data-density=tracking] .tracking-panel h3{margin:14px 0 8px}
+body[data-density=tracking] .tracking-controls .dense-help{margin-top:6px}
+body[data-density=tracking] .tracking-controls .tracking-note{margin:4px 0 1px}
+body[data-density=inquiries]>main>#list{padding:9px 11px}
+body[data-density=inquiries] #list #count{margin:5px 0}
+body[data-density=inquiries] #list :is(td,th){padding-block:7px}
+body[data-density=rates] #workspace>.panel:not(.pickup-panel){margin-top:8px}
+body[data-density=rates] :is(.pickup-panel,.hub-main>.panel){padding:10px 12px;margin-top:8px}
+body[data-density=records] main :is(.master-filters,.customs-filters,.expo-filters){gap:7px}
+body[data-density=records] main .expo-filters{padding-block:8px}
+body[data-density=records] main :is(.expo-panel,#workspace>.panel){margin-top:8px}
+body[data-density=pricing] .pricing-groups{gap:8px}
+body[data-density=pricing] .pricing-groups article{padding:10px 12px}
+body[data-density=pricing] .pricing-groups h2{font-size:17px;margin:0 0 3px}
+body[data-density=pricing] .pricing-groups p{font-size:12px;margin:3px 0 7px}
+body[data-density=pricing] .price-entry{padding:7px 0}
+body[data-density=pricing] .price-entry b{font-size:14px}
+body[data-density=pricing] .price-entry small{margin:3px 0;line-height:1.45}
+body[data-density=pricing] .price-quick-actions{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px;padding:7px 10px;background:white;border:1px solid #e1e9eb;border-radius:8px;font-size:13px}
+body[data-density=pricing] .price-quick-actions details[open]{flex-basis:100%}
+body[data-density=pricing] .price-quick-actions p{margin:4px 0}
+body[data-density] .dense-help>summary{padding:6px 0;cursor:pointer;font-size:13px}
+body[data-density=daily] .dense-help>summary{padding:8px 10px}
+@media(max-width:640px){
+ body[data-density=mail] .recipient-filter-card>.recipient-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-density=mail] .recipient-filter-card>.recipient-filters>*{min-width:0}
+ body[data-density=pricing] .pricing-groups{grid-template-columns:minmax(0,1fr)}
+}

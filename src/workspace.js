@@ -25,7 +25,8 @@ function activate(task,history=true){
  document.title=task.label+' · 多任务工作台';
  if(history){const url=new URL(location.href);if(url.searchParams.get('page')!==task.url){url.searchParams.set('page',task.url);window.history.pushState(null,'',url);}}
  task.button.scrollIntoView({block:'nearest',inline:'nearest'});
- status.textContent=`已打开 ${tasks.length} 个任务 · 切换保留输入、筛选和进度；刷新或关闭页面前请保存。`;
+ // Reserve this line for actual alerts; normal navigation is visible in the tabs.
+ status.textContent='';
 }
 function markDirty(task){task.dirty=true;task.button.textContent=task.label+' ·';task.button.title='此页面有操作记录，请保存后再关闭';}
 function close(task){

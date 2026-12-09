@@ -1,4 +1,5 @@
 import {embedLogisticsMap} from './embed-logistics-map.mjs';
+import {addWorkspaceDensity} from '../src/workspace-density.js';
 import {build} from 'esbuild';
 import {mkdir, rm, cp, readFile, writeFile} from 'node:fs/promises';
 await rm('dist', {recursive:true,force:true});
@@ -29,7 +30,7 @@ for(const file of htmlFiles){
   source=source.replace(app,'<script type="module" src="/src/immutable/'+asset+'"></script>').replace(nav,'');
  }
 
- await writeFile(`dist/${file}`,source.replace('</head>',authBoot+'</head>'));
+ await writeFile(`dist/${file}`,addWorkspaceDensity(file,source).replace('</head>',authBoot+'</head>'));
 }
 await cp('client.html','dist/client.html');
 await cp('login.html','dist/login.html');

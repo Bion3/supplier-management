@@ -54,3 +54,11 @@ test('authenticated root goes to system home and explicit supplier entry remains
   assert.equal(redirect,'/workspace.html?page='+encodeURIComponent(page));
  }
 });
+
+test('dense layout applies only to the reviewed internal list pages',async()=>{
+ const {addWorkspaceDensity}=await import('../src/workspace-density.js');
+ const html='<body class="crm-page"><main></main></body>';
+ assert.equal(addWorkspaceDensity('crm.html',html),'<body data-density="crm" class="crm-page"><main></main></body>');
+ for(const [file,group] of [['mail.html','mail'],['tracking.html','tracking'],['daily-dashboard.html','daily'],['index.html','suppliers'],['fcl-rail.html','rates'],['country-management.html','records']])assert.match(addWorkspaceDensity(file,html),new RegExp('data-density="'+group+'"'));
+ for(const file of ['login.html','client.html','orders.html','hub.html','logistics-map.html','lead-map.html','workspace.html','cost.html','constructor'])assert.equal(addWorkspaceDensity(file,html),html);
+});
