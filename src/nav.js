@@ -4,14 +4,6 @@ import {taskURL} from './workspace-model.js';
 const embedded=window.parent!==window&&!!window.parent.eurasiagoWorkspace;
 if(embedded){
  document.documentElement.classList.add('workspace-embedded');
- document.querySelector('form.hub-map-filters')?.addEventListener('submit',event=>{
-  event.preventDefault();
-  const data=new FormData(event.currentTarget),params=new URLSearchParams();
-  const route=data.get('route'),place=data.get('place')?.trim();
-  if(route&&route!=='all')params.set('route',route);
-  if(place)params.set('place',place);
-  window.parent.eurasiagoWorkspace.open('/logistics-map.html'+(params.size?'?'+params:''));
- });
  document.addEventListener('click',event=>{
   const anchor=event.target.closest('a[href]');
   if(!anchor||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||anchor.hasAttribute('download')||anchor.target&&anchor.target!=='_self')return;
@@ -21,14 +13,6 @@ if(embedded){
   if(url){event.preventDefault();window.parent.eurasiagoWorkspace.open(url);}
  });
 }
-const overviewZoom=document.getElementById('hub-map-open');
-overviewZoom?.addEventListener('click',async()=>{
- if(overviewZoom.dataset.opening)return;
- overviewZoom.dataset.opening='true';
- try{const {openHomeMap}=await import('./home-map-zoom.js');openHomeMap();}
- catch{const url='/logistics-map.html';if(embedded)window.parent.eurasiagoWorkspace.open(url);else location.assign(url);}
- finally{delete overviewZoom.dataset.opening;}
-});
 const pages=[
  {group:'首页',items:[['/hub.html','系统首页'],['/assistant.html','业务助手'],['/daily-dashboard.html','每日工作台']]},
  {group:'基础资料',items:[['/master-data.html','基础信息'],['/country-management.html','国家管理'],['/domestic-warehouses.html','国内仓库'],['/','供应商档案']]},

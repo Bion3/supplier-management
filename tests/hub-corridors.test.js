@@ -1,28 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {renderHubCorridors} from '../scripts/render-hub-corridors.mjs';
-import {renderHomeMap} from '../scripts/render-home-map.mjs';
+import {embedLogisticsMap} from '../scripts/embed-logistics-map.mjs';
 import {corridors} from '../src/logistics-corridors.js';
 
-test('homepage has a lightweight inline map and labels the descriptions as a subset',()=>{
- const source=readFileSync(new URL('../hub.html',import.meta.url),'utf8');
- const rendered=renderHomeMap(renderHubCorridors(source));
- assert.equal((rendered.match(/data-corridor-id=/g)||[]).length,corridors.filter(c=>c.overviewSummary!==false).length);
- assert.equal((rendered.match(/class="hub-corridor-zh"/g)||[]).length,corridors.filter(c=>c.overviewSummary!==false).length);
- assert.equal((rendered.match(/class="hub-corridor-en"/g)||[]).length,corridors.filter(c=>c.overviewSummary!==false).length);
- assert.match(rendered,/部分通道简介/);
- assert.match(rendered,/线路与物流通道页同步/);
- assert.doesNotMatch(rendered,/九条通道简介|hub-map\.js|logistics-world\.geojson/);
- assert.match(rendered,/href="\/logistics-map\.html"/);
- const svg=rendered.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)?.[0];
- assert(svg);
- assert.match(svg,/class="hub-map-land" d="M/);
- for(const kind of ['land','sea','planned'])assert.match(svg,new RegExp('hub-map-route-'+kind));
- assert.doesNotMatch(svg,/undefined|NaN|\bhref=|<script/);
- assert(Buffer.byteLength(svg)<36*1024);
- assert.equal(renderHomeMap(rendered),rendered);
- assert.equal(renderHubCorridors(rendered),rendered);
+test('homepage mounts the exact logistics map with its normal filters and controls',()=>{
+ const page=readFileSync(new URL('../logistics-map.html',import.meta.url),'utf8');
+ const home=readFileSync(new URL('../hub.html',import.meta.url),'utf8');
+ const rendered=embedLogisticsMap(home,page);
+ const mapBody=page.split('<main class="corridor-page" data-no-translate>')[1].split('</main>')[0];
+ assert(rendered.includes(mapBody));
+ assert.equal((rendered.match(/id="corridor-map"/g)||[]).length,1);
+ assert.match(rendered,/src="\/src\/logistics-map\.js"/);
+ assert.match(rendered,/href="\/src\/logistics-map\.css"/);
+ assert.doesNotMatch(rendered,/hub-overview-map|hub-map-open|hub-map-filters/);
+ assert.equal(embedLogisticsMap(rendered,page),rendered);
 });
 
 test('new corridors are explicitly sourced, use valid nodes, and shared segments draw once per transport mode',async()=>{
@@ -65,16 +57,6 @@ test('the public-map network is accounted for in one catalog, not drawn as a par
  const shaped=corridorEdges().find(e=>e.nodes.includes('xian')&&e.nodes.includes('alashankou'));
  assert.equal(shaped.via.length,3);
  assert.doesNotMatch(readFileSync(new URL('../logistics-map.html',import.meta.url),'utf8'),/base-network|官网线路/);
- assert.doesNotMatch(renderHomeMap(renderHubCorridors(readFileSync(new URL('../hub.html',import.meta.url),'utf8'))),/hub-map-network/);
-});
-
-test('homepage offers a static route and place filter without loading map modules',()=>{
- const home=renderHubCorridors(readFileSync(new URL('../hub.html',import.meta.url),'utf8'));
- assert.match(home,/<form data-workspace-filter class="hub-map-filters" action="\/logistics-map.html" method="get">/);
- assert.match(home,/<select name="route">/);
- assert.match(home,/<input type="search" name="place"/);
- for(const c of corridors)assert(home.includes('<option value="'+c.id+'" data-no-translate>'));
- assert.doesNotMatch(home,/hub:route-options|src="\/src\/logistics-map/);
 });
 
 test('route, region and place scopes exclude unrelated SVG elements and match bilingual station names',async()=>{
@@ -100,44 +82,6 @@ test('route, region and place scopes exclude unrelated SVG elements and match bi
  assert.equal(mapScope('10','china').edges.length,0);
  assert.deepEqual(readMapFilters(new URLSearchParams('route=10&region=europe&place=Warsaw')),{route:'10',region:'europe',query:'Warsaw'});
  assert.deepEqual(readMapFilters(new URLSearchParams('route=xxx&region=bad')),{route:'all',region:'all',query:''});
-});
-
-test('lightweight map includes the new hubs with an on-demand enlargement entry',()=>{
- const source=readFileSync(new URL('../hub.html',import.meta.url),'utf8');
- const html=renderHomeMap(source);
- const svg=html.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)[0];
- const ids=[...svg.matchAll(/data-map-station="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(ids.length,27);
- assert.equal(new Set(ids).size,ids.length);
- for(const id of ['hamburg','mala','aktau','tashkent','khorgos','manzhouli','wuhan','shanghai','shenzhen','kunming','hanoi']){
-  assert(ids.includes(id));
- }
- const [left,top,w,h]=svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
- for(const [,x,y] of svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)){
-  assert(+x>left&&+x<left+w&&+y>top&&+y<top+h);
- }
- assert.match(html,/<button[^>]+id="hub-map-open"[^>]+aria-haspopup="dialog"/);
- assert.match(html,/<dialog[^>]+id="hub-map-dialog"/);
- assert.doesNotMatch(html,/src="[^"]*home-map-zoom/);
-});
-
-test('home overview shares full-map route geometry and marks every route junction',async()=>{
- const {mapScope,nodes}=await import('../src/logistics-map-filters.js');
- const {routeEdgePath,routeOverviewView,projectRoutePoint,curvedRoutePath}=await import('../src/logistics-route-path.js');
- const svg=renderHomeMap('<!-- hub:overview-map -->');
- assert(svg.includes('viewBox="'+routeOverviewView.join(' ')+'"'));
- for(const edge of mapScope().edges){
-  assert(svg.includes(routeEdgePath(edge,nodes)));
-  for(const id of edge.nodes){
-   const {lon,lat}=nodes[id];
-   const point=projectRoutePoint([lon,lat]).map(n=>Number(n.toFixed(1)));
-   assert(svg.includes('data-map-station="'+id+'"')||svg.includes('M'+point.join(',')+'h0'),id);
-  }
- }
- assert.equal(curvedRoutePath([[0,0],[10,10]]),'M0,0L10,10');
- const turn=curvedRoutePath([[0,0],[50,20],[100,0]]);
- assert.match(turn,/^M0,0C.+ 50,20C.+ 100,0$/);
- for(const [,y] of turn.matchAll(/[\d.]+,([\d.]+)/g))assert(+y>=0&&+y<=20);
 });
 
 test('Kunming domestic feeder reaches Wuhan via named railway junctions in the shared catalog',async()=>{

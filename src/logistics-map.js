@@ -153,7 +153,7 @@ function refreshLanguage(){
  $('station-search').placeholder=language==='en'?'Baku, Hamburg, Kashgar…':'巴库、汉堡、喀什…';
  svg.setAttribute('aria-label',language==='en'?'Interactive Eurasian logistics map':'欧亚物流通道交互地图');
  $('zoom-in').setAttribute('aria-label',language==='en'?'Zoom in':'放大地图');$('zoom-out').setAttribute('aria-label',language==='en'?'Zoom out':'缩小地图');
- document.title=tr('物流通道地图')+' · Eurasiago CRM';
+ if(location.pathname==='/logistics-map.html')document.title=tr('物流通道地图')+' · Eurasiago CRM';
  renderCards();select(selected);if(focus)showStation(focus);renderSearch();renderMapStatus();
 }
 function renderMapStatus(){ $('map-status').textContent=tr(mapState==='loading'?'正在加载地理底图…':mapState==='ready'?'城市级通道示意 · 可通过通道卡片查看完整节点列表':'底图加载失败，线路与节点仍可查看，请刷新重试。')+' '+tr('区域点位仅供定位，未标注连线不代表已开通运输服务。'); }

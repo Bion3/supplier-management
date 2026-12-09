@@ -1,5 +1,4 @@
-import {renderHomeMap} from './render-home-map.mjs';
-import {renderHubCorridors} from './render-hub-corridors.mjs';
+import {embedLogisticsMap} from './embed-logistics-map.mjs';
 import {build} from 'esbuild';
 import {mkdir, rm, cp, readFile, writeFile} from 'node:fs/promises';
 await rm('dist', {recursive:true,force:true});
@@ -19,9 +18,10 @@ await Promise.all(['crm','mail'].map(async page=>{
 const htmlFiles=['inquiries.html','orders.html','assistant.html','workspace.html','index.html','crm.html','customs-data.html','exhibitions.html','industry-resources.html','discovery.html','lead-map.html','knowledge.html','mail.html','inbox.html','cost.html','rates.html','rail-rates.html','fcl-rail.html','container-rental.html','trucking.html','overseas-delivery.html','hub.html','daily-dashboard.html','pickup-rates.html','pricing.html','monthly-prices.html','sales-prices.html','tracking.html','logistics-map.html'];
 const authBoot='<link rel="stylesheet" href="/src/workspace-page.css"><script data-auth-boot src="/src/auth-boot.js"></script>';
 htmlFiles.push('country-management.html','master-data.html','domestic-warehouses.html');
+const logisticsPage=await readFile('logistics-map.html','utf8');
 for(const file of htmlFiles){
- const html=await readFile(file,'utf8');
- let source=file==='hub.html'?renderHomeMap(renderHubCorridors(html)):html;
+ const html=file==='logistics-map.html'?logisticsPage:await readFile(file,'utf8');
+ let source=file==='hub.html'?embedLogisticsMap(html,logisticsPage):html;
  const asset=bundles.get(file);
  if(asset){
   const app='<script type="module" src="/src/'+file.replace('.html','.js')+'"></script>',nav='<script type="module" src="/src/nav.js"></script>';
