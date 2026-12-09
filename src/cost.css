@@ -246,3 +246,47 @@ body>main:has(.cost-query-panel){max-width:1600px}
 .cost-selection #result strong{font-size:inherit}
 .cost-selection-status>span{display:block}
 @media(max-width:640px){.cost-selection #segments{width:100%}}
+
+/* Keep the query and its first results in the same viewport. */
+body>main:has(.cost-query-panel){padding-block:14px 22px}
+html.workspace-embedded body>main:has(.cost-query-panel){padding-block:8px 18px}
+main:has(.cost-query-panel)>#notice:empty{display:none}
+main:has(.cost-query-panel)>#notice:not(:empty){font-size:12px;margin:3px 0 6px}
+#workspace:has(#goods)>.cost-page-heading{margin:0 0 6px}
+.cost-page-heading h1{font-size:21px;line-height:1.3}
+html.workspace-embedded .cost-page-heading{display:none}
+#workspace:has(#goods)>.panel:is(.cost-query-panel,.cost-combination-panel){padding:10px 14px;margin:0 0 8px}
+.cost-query-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;border-bottom:1px solid #e1e7ee;margin-bottom:8px}
+#goods .cost-query-toolbar .cost-mode-switch{margin:0;border:0}
+.cost-maintain-link{font-size:12px;white-space:nowrap}
+#goods>.fields{gap:6px 9px}
+#goods>.fields>label,#goods .cost-destination-field>label{font-size:12px;line-height:1.35}
+#goods .cost-destination-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 4px}
+#goods .cost-destination-field>label{grid-column:1;grid-row:1;align-self:center}
+#goods #cost-destination-help{grid-column:2;grid-row:1;align-self:center;margin:0;font-size:10px;line-height:1.25;white-space:nowrap}
+#goods .cost-destination-control{grid-column:1/-1;grid-row:2;margin-top:4px}
+#goods .cost-destination-panel{top:calc(100% + 4px)}
+#goods .cost-main-actions{margin-top:7px;padding-top:6px;justify-content:flex-start;align-items:center;gap:5px 12px}
+#goods .cost-main-actions details{margin:0;border:0;padding:0;background:transparent;min-width:0}
+#goods .cost-main-actions details[open]{flex:1 0 100%;border-bottom:1px solid #e6edf1;padding-bottom:6px}
+#goods .cost-main-actions details>summary{font-size:12px;padding:5px 0;margin:0}
+#goods .cost-main-actions details>.fields{gap:6px 9px}
+#goods .cost-main-actions details>p{font-size:12px;margin:4px 0 0}
+#goods .cost-main-actions #compute{margin:0 0 0 auto}
+.cost-results-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 12px;margin:0 0 6px;font-size:12px;line-height:1.4;color:#536175}
+.cost-results-meta a{white-space:nowrap}
+.cost-combination-panel .cost-grid-title{margin-bottom:4px}
+.cost-combination-panel .cost-grid-title h3{font-size:16px}
+.cost-combination-grid>thead>tr>th,.cost-combination-grid .cost-combination-row>*{padding:5px 7px}
+@media(min-width:1230px){
+ #goods:has([data-cost-mode="fcl"][aria-pressed="true"])>.fields{grid-template-columns:minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,1.5fr) minmax(75px,.55fr) minmax(62px,.43fr) minmax(128px,.8fr)}
+ #goods:has([data-cost-mode="lcl"][aria-pressed="true"])>.fields{grid-template-columns:minmax(144px,1fr) minmax(0,1.12fr) minmax(0,1.12fr) minmax(0,1.38fr) repeat(3,minmax(70px,.44fr))}
+}
+@media(max-width:600px){
+ #goods>.fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #goods .cost-destination-field{grid-column:1/-1}
+ #goods .cost-main-actions details:not([open])>summary{padding-block:9px}
+ #goods .cost-main-actions #compute{min-height:44px}
+ #workspace:has(#goods)>.panel:is(.cost-query-panel,.cost-combination-panel){padding:8px 9px}
+}
+@media(max-width:345px){#goods>.fields{grid-template-columns:minmax(0,1fr)}}

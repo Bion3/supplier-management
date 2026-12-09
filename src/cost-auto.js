@@ -22,7 +22,7 @@ function resetCombinationAudit(){
  $('cost-combinations-badge').textContent='';
  $('cost-combinations-pages').hidden=true;
  $('cost-combinations-list').replaceChildren();
- $('cost-combinations-summary').textContent='点击上方「查询并比价」，全部组合会在这里按表格列出。';
+ $('cost-combinations-summary').textContent='查询后显示全部匹配组合。';
 }
 function renderCombinationAudit(){
  if(!activeInput)return;
@@ -133,7 +133,7 @@ function renderDestinationGroups(){
   ).join('')}</section>`
  ).join('');
  $('cost-destination-groups').innerHTML=html||'<p class="cost-destination-empty">没有匹配的已有启用价的站点，可直接输入其他目的地进行核算。</p>';
- $('cost-destination-help').textContent=`当前${kind==='fcl'?'整柜':'拼箱'}有 ${names.length} 个已录价目的站 · ${query?'筛选匹配 '+filtered.length+' 个 · ':''}支持输入区域/国家/站点搜索，或直接填写其他目的地。`;
+ $('cost-destination-help').textContent=query?'匹配 '+filtered.length+' 个':'已录价 '+names.length+' 站';
 }
 function toggleDestinationPanel(open){
  const panel=$('cost-destination-panel');
@@ -224,5 +224,5 @@ $('goods').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$('com
  $('options').innerHTML=matches.map((m,i)=>`<option value="${i}">${esc(m.label)} · USD ${m.result.cost.toFixed(2)}${m.result.complete?'':' · 参考'}</option>`).join('');$('alternatives').hidden=matches.length<2;segments();show();renderCombinationAudit();$('notice').textContent='已按路线及规格匹配采购价格；有效期展示在报价结果下方，不作为匹配限制。';
  }catch(error){selected=null;$('segments').innerHTML='';$('result').textContent=error.message;$('cost-selection').hidden=true;$('notice').textContent='测算未完成：'+error.message;}finally{busy=false;$('compute').disabled=false;}};
 $('options').onchange=()=>{selected=matches[Number($('options').value)]||matches[0];segments();show();};
-async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();await loadDestinationChoices().catch(()=>{$('cost-destination-help').textContent='站点列表暂不可用，可直接输入目的站。';});$('notice').textContent='价格在点击核算时读取；站点列表按已启用采购价筛选。';}catch(error){$('notice').textContent=error.message;}}
+async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();await loadDestinationChoices().catch(()=>{$('cost-destination-help').textContent='站点列表暂不可用，可直接输入目的站。';});}catch(error){$('notice').textContent=error.message;}}
 $('login-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);await login(f.get('email'),f.get('password'));e.target.reset();await start();}catch(error){$('notice').textContent=error.message;}};start();
