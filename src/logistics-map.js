@@ -32,12 +32,12 @@ function draw(){
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
   if(!edgePaths.has(edge))edgePaths.set(edge,routeEdgePath(edge,nodes));
   const d=edgePaths.get(edge);
-  const base=edge.kind==='land'?el('path',{d,class:'route-base',stroke:color,'aria-hidden':'true'},lines):null;
-  const line=el('path',{d,class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2',opacity:'.86','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
-  const t=el('title',{},line);t.textContent=edge.corridors.map(cName).join(' / ');
+  el('path',{d,class:'route-base',stroke:color,'stroke-dasharray':edge.kind==='land'?'none':edge.kind==='sea'?'2 6':'9 6','aria-hidden':'true'},lines);
+  el('path',{d,class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2',opacity:'.9','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
+  const hit=el('path',{d,class:'route route-hit',stroke:'transparent','stroke-width':'13'},lines);
+  const t=el('title',{},hit);t.textContent=edge.corridors.map(cName).join(' / ');
   const openEdge=()=>{if(chosen)select(chosen.id,{fit:true});else if(shared&&!stationFilter)showShared(edge);else select(edge.corridors[0].id,{fit:true});};
-  line.addEventListener('click',openEdge);
-  base?.addEventListener('click',openEdge);
+  hit.addEventListener('click',openEdge);
  }
  queueStations();
  $('node-count').textContent=language==='en'?scope.visibleStations.length+' stations · '+scope.edges.length+' segments':scope.visibleStations.length+' 个站点 · '+scope.edges.length+' 段线路';
