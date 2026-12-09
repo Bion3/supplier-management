@@ -225,3 +225,10 @@ main>.panel,#workspace>.panel{margin-top:16px;padding:20px}summary{cursor:pointe
 @media(max-width:1100px){#goods>.fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){#goods>.fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){#goods>.fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Use the available desktop width for the matrix; only the grid scrolls on mobile. */
+body>main:has(.cost-query-panel){max-width:1600px}
+#workspace .cost-grid-title>h3{padding:0;border:0;line-height:1.35}
+#goods>.fields>details:not([open]){grid-column:span 2}
+#goods>.fields>details>summary{padding:6px 0}
+@media(max-width:1100px){#goods>.fields>details:not([open]){grid-column:1/-1}}
