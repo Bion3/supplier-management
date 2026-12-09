@@ -2,7 +2,7 @@ import {stationNamesEn,mapTerms,corridorEnglish} from './logistics-map-locale.js
 import {regions} from './logistics-regions.js';
 import {corridors,sharedRouteColor} from './logistics-corridors.js';
 import {nodes,mapScope,findMapStations,readMapFilters} from './logistics-map-filters.js';
-import {curvedRoutePath} from './logistics-route-path.js';
+import {routeEdgePath,routeOverviewView,projectRoutePoint as project} from './logistics-route-path.js';
 const $=id=>document.getElementById(id),svg=$('corridor-map'),NS='http://www.w3.org/2000/svg';
 const initial=readMapFilters(new URLSearchParams(location.search));
 let language='zh-CN',focusedStation=null,mapState='loading';
@@ -12,10 +12,9 @@ const stationName=h=>language==='en'?(h.en||stationNamesEn[h.id]||h.label):h.lab
 const cName=c=>language==='en'?corridorEnglish[c.id].name:c.name;
 const cStatus=c=>language==='en'?corridorEnglish[c.id].status:c.status;
 const cNote=c=>language==='en'?corridorEnglish[c.id].note:c.note;
-const project=([lon,lat])=>[(lon+13)/149*1100,(65-lat)/55*610];
 const el=(tag,attrs={},parent=svg)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);parent.append(n);return n;};
 const land=el('g'),lines=el('g'),markers=el('g');
-let selected=initial.route,regionId=initial.region,view=[0,-78,1108,930],stationFilter=null,stationFrame=null;
+let selected=initial.route,regionId=initial.region,view=routeOverviewView,stationFilter=null,stationFrame=null;
 let scope=mapScope(selected,regionId);
 const setView=v=>{view=v;svg.setAttribute('viewBox',v.join(' '));queueStations();};
 function queueStations(){
@@ -31,7 +30,7 @@ function draw(){
  for(const edge of scope.edges){
   const chosen=edge.corridors.find(c=>String(c.id)===selected),shared=edge.corridors.length>1;
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
-  if(!edgePaths.has(edge))edgePaths.set(edge,curvedRoutePath([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>project(Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat]))));
+  if(!edgePaths.has(edge))edgePaths.set(edge,routeEdgePath(edge,nodes));
   const d=edgePaths.get(edge);
   const base=edge.kind==='land'?el('path',{d,class:'route-base',stroke:color,'aria-hidden':'true'},lines):null;
   const line=el('path',{d,class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2',opacity:'.86','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
@@ -104,6 +103,7 @@ function locateStation(id){
  stationFilter=id;draw();fitStations([id]);showStation(id);
 }
 function fitRegion(){
+ if(regionId==='all'){setView(routeOverviewView);return;}
  const [w,e,n,s]=regions.find(r=>r.id===regionId).bounds,[x,y]=project([w,n]),[right,bottom]=project([e,s]);
  setView([x,y,right-x,bottom-y]);
 }

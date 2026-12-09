@@ -12,7 +12,7 @@ test('homepage has a lightweight inline map and labels the descriptions as a sub
  assert.equal((rendered.match(/class="hub-corridor-zh"/g)||[]).length,corridors.filter(c=>c.overviewSummary!==false).length);
  assert.equal((rendered.match(/class="hub-corridor-en"/g)||[]).length,corridors.filter(c=>c.overviewSummary!==false).length);
  assert.match(rendered,/部分通道简介/);
- assert.match(rendered,/仅展示部分线路与主要站点/);
+ assert.match(rendered,/线路与物流通道页同步/);
  assert.doesNotMatch(rendered,/九条通道简介|hub-map\.js|logistics-world\.geojson/);
  assert.match(rendered,/href="\/logistics-map\.html"/);
  const svg=rendered.match(/<svg id="hub-overview-map"[\s\S]+?<\/svg>/)?.[0];
@@ -113,12 +113,31 @@ test('lightweight map includes the new hubs with an on-demand enlargement entry'
   assert(ids.includes(id));
  }
  const [left,top,w,h]=svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
- for(const [,x,y] of svg.matchAll(/cx="(\d+)" cy="(\d+)"/g)){
+ for(const [,x,y] of svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)){
   assert(+x>left&&+x<left+w&&+y>top&&+y<top+h);
  }
  assert.match(html,/<button[^>]+id="hub-map-open"[^>]+aria-haspopup="dialog"/);
  assert.match(html,/<dialog[^>]+id="hub-map-dialog"/);
  assert.doesNotMatch(html,/src="[^"]*home-map-zoom/);
+});
+
+test('home overview shares full-map route geometry and marks every route junction',async()=>{
+ const {mapScope,nodes}=await import('../src/logistics-map-filters.js');
+ const {routeEdgePath,routeOverviewView,projectRoutePoint,curvedRoutePath}=await import('../src/logistics-route-path.js');
+ const svg=renderHomeMap('<!-- hub:overview-map -->');
+ assert(svg.includes('viewBox="'+routeOverviewView.join(' ')+'"'));
+ for(const edge of mapScope().edges){
+  assert(svg.includes(routeEdgePath(edge,nodes)));
+  for(const id of edge.nodes){
+   const {lon,lat}=nodes[id];
+   const point=projectRoutePoint([lon,lat]).map(n=>Number(n.toFixed(1)));
+   assert(svg.includes('data-map-station="'+id+'"')||svg.includes('M'+point.join(',')+'h0'),id);
+  }
+ }
+ assert.equal(curvedRoutePath([[0,0],[10,10]]),'M0,0L10,10');
+ const turn=curvedRoutePath([[0,0],[50,20],[100,0]]);
+ assert.match(turn,/^M0,0C.+ 50,20C.+ 100,0$/);
+ for(const [,y] of turn.matchAll(/[\d.]+,([\d.]+)/g))assert(+y>=0&&+y<=20);
 });
 
 test('Kunming domestic feeder reaches Wuhan via named railway junctions in the shared catalog',async()=>{

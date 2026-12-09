@@ -2,7 +2,7 @@ export const terms = {
   "九条通道简介": "Nine Corridors at a Glance",
   "部分通道简介": "Selected Corridors",
   "共享路段": "Shared Segments",
-  "首页示意图，仅展示部分线路与主要站点。": "Overview of selected routes and key stations.",
+  "线路与物流通道页同步，首页标注主要站名。": "Routes match the full map. Key stations are labeled here.",
   "放大地图": "Zoom map",
   "缩小地图": "Zoom out",
   "关闭地图": "Close map",

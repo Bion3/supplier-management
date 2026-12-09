@@ -1,16 +1,10 @@
 import {readFileSync} from 'node:fs';
-import {hubs} from '../src/logistics-base-network.js';
-import {extraHubs,corridorEdges,sharedRouteColor} from '../src/logistics-corridors.js';
-import {curvedRoutePath} from '../src/logistics-route-path.js';
-
-import {regionalHubs} from '../src/logistics-regions.js';
-
-const bounds=[52,65,1020,495];
-const project=([lon,lat])=>[(lon+13)/149*1100,(65-lat)/55*610];
+import {sharedRouteColor} from '../src/logistics-corridors.js';
+import {nodes,mapScope} from '../src/logistics-map-filters.js';
+import {routeEdgePath,routeOverviewView as bounds,projectRoutePoint as project} from '../src/logistics-route-path.js';
 const encode=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const stations=new Map([...hubs,...extraHubs,...regionalHubs].map(place=>[place.id,place]));
 const at=id=>{
- const station=stations.get(id);
+ const station=nodes[id];
  if(!station)throw Error('Unknown homepage map station '+id);
  return project([station.lon,station.lat]);
 };
@@ -20,7 +14,7 @@ function distanceSquared([x,y],[ax,ay],[bx,by]){
  const dx=bx-ax,dy=by-ay,d=dx*dx+dy*dy,t=d?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/d)):0;
  return (x-ax-t*dx)**2+(y-ay-t*dy)**2;
 }
-function simplify(points,tolerance=2.3){
+function simplify(points,tolerance=3.7){
  const keep=new Set([0,points.length-1]),pending=[[0,points.length-1]];
  while(pending.length){
   const [from,to]=pending.pop();let match=-1,largest=tolerance*tolerance;
@@ -81,7 +75,7 @@ const markers=[
  ['hanoi','河内','Hanoi',0,0,'middle','dot'],
 ];
 function renderMarker([id,zh,en,dx,dy,anchor,level='primary']){
- const [x,y]=at(id).map(Math.round);
+ const [x,y]=at(id).map(value=>Number(value.toFixed(1)));
  const label=(lang,name)=>'<text class="hub-map-'+lang+'" x="'+(x+dx)+'" y="'+(y+dy)+'" text-anchor="'+anchor+'">'+encode(name)+'</text>';
  const dot='<circle class="hub-map-station" cx="'+x+'" cy="'+y+'" r="'+(level==='primary'?4.4:2.75)+'"/>';
  const names=level==='dot'?'':label('zh',zh)+label('en',en);
@@ -93,12 +87,13 @@ export function renderHomeMap(source){
  if(!source.includes(marker))return source;
  if(!svg){
   const lanesByStyle=new Map();
-  for(const edge of corridorEdges()){
+  const {edges}=mapScope();
+  for(const edge of edges){
    const shared=edge.corridors.length>1;
    const color=shared?sharedRouteColor:edge.corridors[0].color;
    if(!/^#[a-f0-9]{6}$/i.test(color)||!['land','sea','planned'].includes(edge.kind))throw Error('Invalid overview route');
    const key=[edge.kind,color,shared?' hub-map-shared':''].join('|');
-   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+curvedRoutePath([at(edge.nodes[0]),...edge.via.map(project),at(edge.nodes[1])],0));
+   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+routeEdgePath(edge,nodes));
   }
   const lanes=[...lanesByStyle].map(([key,data])=>{
    const [kind,color,shared]=key.split('|');
@@ -106,8 +101,12 @@ export function renderHomeMap(source){
    if(kind!=='land')return layer;
    return '<path class="hub-map-route-base" stroke="'+color+'" d="'+data+'"/>'+layer;
   }).join('');
+  const featuredIds=new Set(markers.map(([id])=>id));
+  const junctions=[...new Set(edges.flatMap(edge=>edge.nodes))]
+   .filter(id=>!featuredIds.has(id))
+   .map(id=>'M'+at(id).map(value=>Number(value.toFixed(1))).join(',')+'h0').join('');
   svg='<svg id="hub-overview-map" viewBox="'+bounds.join(' ')+'" role="img" aria-labelledby="hub-map-title hub-map-caption" data-no-translate xmlns="http://www.w3.org/2000/svg">'+
-   '<path class="hub-map-land" d="'+basemap()+'"/>'+lanes+markers.map(renderMarker).join('')+'</svg>';
+   '<path class="hub-map-land" d="'+basemap()+'"/>'+lanes+'<path class="hub-map-junctions" d="'+junctions+'"/>'+markers.map(renderMarker).join('')+'</svg>';
   if(Buffer.byteLength(svg)>36*1024)throw Error('Homepage map exceeds its 36 KiB inline budget.');
  }
  return source.replace(marker,svg);
