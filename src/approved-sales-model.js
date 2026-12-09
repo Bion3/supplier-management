@@ -45,3 +45,27 @@ export function buildApprovedSaleDraft(source,form,today=beijingDate()){
   pricing_meta:{sourceId:source.id,feeTermsChecked:true}
  }};
 }
+
+export function filterSaleRows(rows,{transport='',status='draft',query=''}={}){
+ const terms=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+ return rows.filter(r=>(!transport||r.transport===transport)&&(!status||r.status===status)&&
+  terms.every(term=>[r.origin,r.destination,r.container,r.equipment].join(' ').toLocaleLowerCase().includes(term)));
+}
+
+export function saleDraftIssue(row,today=beijingDate()){
+ if(row.status!=='draft')return '不是销售草稿';
+ if(!['sale','reference'].includes(row.display_kind)||row.pricing_meta?.feeTermsChecked!==true||
+    !row.source_snapshot_id||!row.updated_at)return '缺少报价类型、费用核实或成本快照';
+ if(!datePattern.test(row.valid_from||'')||!datePattern.test(row.valid_until||'')||
+    row.valid_until<today||row.valid_until<row.valid_from)return '有效期未填或已过期';
+ if(row.currency!=='USD'||!['port_to_port','station'].includes(row.service_scope)||
+    !positive(row.unit_price_low)||!positive(row.unit_price_high)||Number(row.unit_price_high)<Number(row.unit_price_low)||
+    !nonnegative(row.minimum_charge)||!nonnegative(row.shipment_fee))return '价格、范围或费用字段不完整';
+ if(row.transport==='fcl'&&row.unit==='container'&&['20GP','40HQ','45HQ'].includes(row.container)&&['COC','SOC'].includes(row.equipment))return null;
+ if(row.transport==='lcl'&&row.unit==='billable_cbm'&&positive(row.ratio)&&!row.container&&!row.equipment)return null;
+ return '缺少箱型、用箱方式或拼箱重抛比';
+}
+
+export function salePublishSelection(rows,selected,today=beijingDate()){
+ return rows.filter(row=>selected.has(row.id)&&!saleDraftIssue(row,today)).map(({id,updated_at})=>({id,updated_at}));
+}

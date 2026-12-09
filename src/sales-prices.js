@@ -1,36 +1,59 @@
 import {cloudRequest,currentUser} from './cloud.js';
-import {beijingDate,eligibleSalesSources,buildApprovedSaleDraft} from './approved-sales-model.js';
-const $=id=>document.getElementById(id);
-const state={rows:[],sources:[],busy:false};
+import {beijingDate,eligibleSalesSources,buildApprovedSaleDraft,filterSaleRows,saleDraftIssue,salePublishSelection} from './approved-sales-model.js';
+const $=id=>document.getElementById('sale-'+id);
+const section=document.getElementById('sales-publish');
+const state={rows:[],sources:[],busy:false,loaded:false,selected:new Set()};
 const tell=(id,message)=>{$(id).textContent=message;};
 const cfg={fcl:['freight_fcl_rail_rates','id,origin,destination,status,supersedes_id,quote'],lcl:['freight_rail_plans','id,origin,destination,status,supersedes_id,inputs,valid_from,valid_until']};
 const priceSummary=r=>r.transport==='fcl'?[r.container,r.equipment].join(' '):'拼箱 1:'+r.ratio;
 const lane=r=>r.origin+' → '+r.destination;
 const fmt=r=>'USD '+r.unit_price_low+'–'+r.unit_price_high+(r.transport==='fcl'?'/箱':'/计费方')+'；最低运费 '+r.minimum_charge+'，票费 '+r.shipment_fee;
+const visibleRows=()=>filterSaleRows(state.rows,{transport:$('filter-type').value,status:$('filter-status').value,query:$('filter-lane').value});
+let paintEpoch=0,loadEpoch=0,opening=null;
 function render(){
- const panel=$('rows');panel.replaceChildren();
- if(!state.rows.length){const p=document.createElement('p');p.textContent='暂无销售报价。';panel.append(p);return;}
- for(const r of state.rows){
+ const ticket=++paintEpoch,panel=$('rows'),today=beijingDate(),visible=visibleRows();
+ const eligible=visible.filter(r=>!saleDraftIssue(r,today));
+ const live=new Set(eligible.map(r=>r.id));
+ for(const key of state.selected)if(!live.has(key))state.selected.delete(key);
+ $('select-all').disabled=state.busy||!eligible.length;
+ $('select-all').checked=eligible.length>0&&state.selected.size===eligible.length;
+ $('select-all').indeterminate=state.selected.size>0&&state.selected.size<eligible.length;
+ $('publish-selected').disabled=state.busy||!state.selected.size;
+ $('selection').textContent=`已选 ${state.selected.size} / 可发布 ${eligible.length}；当前筛选 ${visible.length} 条`;
+ const nodes=document.createDocumentFragment();
+ if(!visible.length){
+  const p=document.createElement('p');p.textContent=state.loaded?'当前筛选暂无销售报价。':'正在读取销售报价…';nodes.append(p);
+ }
+ for(const r of visible){
   const item=document.createElement('article'),title=document.createElement('strong'),p=document.createElement('p');
-  const today=beijingDate();
+  const issue=saleDraftIssue(r,today);
   const status=r.status==='active'?(r.valid_from>today?'待生效':r.valid_until<today?'已过期':'官网展示中'):r.status==='draft'?'草稿':'已下架';
   title.textContent=lane(r)+' · '+priceSummary(r)+' · '+status;
   p.textContent=(r.display_kind==='reference'?'公开参考价':'销售价')+'｜'+fmt(r)+'｜'+r.valid_from+' 至 '+r.valid_until;
-  item.append(title,p);
-  if(r.status==='active'||r.status==='draft'&&r.display_kind&&r.pricing_meta?.feeTermsChecked){
-   const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=r.status==='active'?'下架':'确认发布';
-   b.onclick=()=>mutate(r).catch(e=>tell('notice',e.message));item.append(b);
+  if(r.status==='draft'){
+   const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';
+   cb.checked=state.selected.has(r.id);cb.disabled=state.busy||!!issue;
+   cb.setAttribute('aria-label','选择 '+lane(r)+' '+priceSummary(r));
+   cb.onchange=()=>{if(ticket!==paintEpoch||state.busy)return;if(cb.checked)state.selected.add(r.id);else state.selected.delete(r.id);render();};
+   label.append(cb,title);item.append(label);
+  }else item.append(title);
+  item.append(p);
+  if(r.status==='draft'&&issue){const hint=document.createElement('small');hint.textContent='暂不可发布：'+issue;item.append(hint);}
+  if(r.status==='active'){
+   const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='下架';b.disabled=state.busy;
+   b.onclick=()=>archive(r).catch(e=>tell('notice',e.message));item.append(b);
   }
-  panel.append(item,document.createElement('hr'));
+  nodes.append(item);
  }
+ panel.replaceChildren(nodes);
 }
 async function load(){
- const rows=[];
+ const epoch=++loadEpoch,rows=[];
  for(let offset=0;;offset+=100){
   const chunk=await cloudRequest('freight_public_quotes?select=*&order=created_at.desc,id&limit=100&offset='+offset);
   rows.push(...chunk);if(chunk.length<100)break;
  }
- state.rows=rows;render();
+ if(epoch===loadEpoch){state.rows=rows;state.loaded=true;render();}
 }
 function showSource(){
  const r=state.sources.find(v=>v.id===$('source').value);
@@ -60,23 +83,43 @@ async function search(event){
 }
 async function action(fn){
  if(state.busy)return;state.busy=true;
- const controls=[...document.querySelectorAll('#source-search button,#draft-form button,#rows button')];
+ const controls=[...section.querySelectorAll('form button,#sale-refresh')];
  for(const control of controls)control.disabled=true;
+ render();
  try{
   const done=await fn();
-  try{await load();}catch{tell('notice','变更已保存；列表刷新失败，请点刷新。');}
+  try{await load();}catch{tell('notice','变更已保存；列表刷新失败，请点刷新。');return;}
   if(done)tell(...done);
- }finally{state.busy=false;for(const control of controls)control.disabled=false;}
+ }finally{state.busy=false;for(const control of controls)control.disabled=false;render();}
 }
-async function mutate(r){
- const archive=r.status==='active';
- if(!confirm((archive?'确认下架：':'确认对外发布：')+lane(r)+' · '+priceSummary(r)+'\n'+fmt(r)+'\n'+r.valid_from+' 至 '+r.valid_until+'\n仅铁路站到站，不含门点和境外另计服务。'))return;
+async function publishSelected(){
+ const visible=visibleRows(),expected=salePublishSelection(visible,state.selected);
+ if(!expected.length)return;
+ if(expected.length>1000)throw Error('每次最多发布 1000 条，请缩小筛选范围。');
+ const chosen=new Set(expected.map(x=>x.id));
+ const rows=visible.filter(x=>chosen.has(x.id));
+ const preview=rows.slice(0,6).map(r=>lane(r)+' · '+priceSummary(r)+' · '+fmt(r)).join('\n');
+ if(!confirm('确认把选中的 '+expected.length+' 条销售草稿发布到官网？\n'+preview+
+  (rows.length>6?'\n另有 '+(rows.length-6)+' 条在当前选区':'')+'\n仅铁路站到站。采购成本不会公开。'))return;
  await action(async()=>{
-  const res=await cloudRequest('freight_public_quotes?id=eq.'+encodeURIComponent(r.id)+'&status=eq.'+(archive?'active':'draft'),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:archive?'inactive':'active'})});
-  if(res.length!==1)throw Error('记录已变化，请刷新重试。');
-  return ['notice',archive?'已下架。':r.valid_from>beijingDate()?'已授权，生效日才会出价。':'已发布到官网报价。'];
+  const r=await cloudRequest('rpc/freight_publish_approved_quotes',{method:'POST',body:JSON.stringify({p_quotes:expected})});
+  if(r?.[0]?.published_count!==expected.length)throw Error('发布结果待确认，请先刷新列表，不要重复提交。');
+  state.selected.clear();
+  const future=r[0].scheduled_count;
+  return ['notice',`已发布 ${expected.length} 条。`+(future?`其中 ${future} 条将在生效日显示。`:'')];
  });
 }
+async function archive(r){
+ if(!confirm('确认下架：'+lane(r)+' · '+priceSummary(r)))return;
+ await action(async()=>{
+  const res=await cloudRequest('freight_public_quotes?id=eq.'+encodeURIComponent(r.id)+'&status=eq.active',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'inactive'})});
+  if(res.length!==1)throw Error('记录已变化，请刷新重试。');
+  return ['notice','已下架。'];
+ });
+}
+$('select-all').onchange=e=>{state.selected.clear();if(e.target.checked){for(const row of visibleRows())if(!saleDraftIssue(row))state.selected.add(row.id);}render();};
+$('publish-selected').onclick=()=>publishSelected().catch(e=>tell('notice',e.message));
+for(const name of ['filter-type','filter-status','filter-lane'])$(name).addEventListener(name==='filter-lane'?'input':'change',()=>{state.selected.clear();render();});
 $('source-search').onsubmit=e=>search(e).catch(e=>tell('sources-status',e.message));
 $('source').onchange=showSource;
 $('refresh').onclick=()=>load().catch(e=>tell('notice',e.message));
@@ -90,12 +133,31 @@ $('draft-form').onsubmit=e=>{
   if(s.length!==1)throw Error('成本快照未保存。');
   const rows=await cloudRequest('freight_public_quotes',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...quote,source_snapshot_id:s[0].id})});
   if(rows.length!==1)throw Error('未保存报价草稿。');
-  return ['sources-status','销售草稿已保存，未公开。请在下方确认发布。'];
+  $('filter-status').value='draft';
+  if(!filterSaleRows(rows,{transport:$('filter-type').value,status:'draft',query:$('filter-lane').value}).length){
+   $('filter-type').value=source.transport;$('filter-lane').value='';
+  }
+  state.selected.add(rows[0].id);
+  $('list-title').scrollIntoView({block:'start'});
+  return ['notice','销售草稿已保存并选中，尚未公开。'];
  }).catch(e=>tell('sources-status',e.message));
 };
-const searchParams=new URLSearchParams(location.search);
-for(const id of ['origin','destination','transport'])if(searchParams.has(id))$(id).value=searchParams.get(id);
-if(currentUser()){
- load().catch(e=>tell('notice',e.message));
- if($('origin').value&&$('destination').value)search().catch(e=>tell('sources-status',e.message));
+function ensureList(){
+ if(!state.loaded&&!opening&&currentUser())opening=load().catch(e=>tell('notice',e.message)).finally(()=>{opening=null;});
 }
+function openPanel(){
+ section.open=true;
+ section.scrollIntoView({block:'start'});
+ ensureList();
+}
+function bringSource(values){
+ openPanel();
+ if(!state.busy){
+  for(const id of ['origin','destination','transport'])if(values[id]&&(id!=='transport'||cfg[values[id]]))$(id).value=values[id];
+  if($('origin').value&&$('destination').value)search().catch(e=>tell('sources-status',e.message));
+ }
+}
+section.addEventListener('toggle',()=>{if(section.open)ensureList();});
+document.addEventListener('cost-sale-source',e=>bringSource(e.detail||{}));
+document.getElementById('sale-jump').onclick=e=>{e.preventDefault();openPanel();};
+if(location.hash==='#sales-publish')bringSource(Object.fromEntries(new URLSearchParams(location.search)));

@@ -1,12 +1,1 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>官网销售发布</title><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/hub.css"><link rel="stylesheet" href="/src/monthly-prices.css"></head><body><header></header><main class="hub-main">
-<section class="hub-heading"><p class="eyebrow">成本中心 / 对外报价</p><h1>官网销售发布</h1><p>采购启用只供内部使用。先从已启用的铁路采购版本生成对客草稿，再在本页确认发布。当前支持铁路站到站，门到站及含未核条件的价格留给人工询价。</p></section>
-<section class="panel"><h2>1. 按线路带入采购版本</h2><form id="source-search" class="filters">
-<label>运输方式<select id="transport"><option value="fcl">整柜铁路</option><option value="lcl">拼箱铁路</option></select></label><label>起运站<input id="origin" required maxlength="80"></label><label>目的站<input id="destination" required maxlength="80"></label><button>查询采购版本</button></form><p id="sources-status" role="status"></p>
-<form id="draft-form" hidden><label>已启用采购版本<select id="source" required></select></label><p id="source-info" style="white-space:pre-wrap"></p>
-<div class="filters"><label>对外类型<select id="kind"><option value="sale">正式销售报价</option><option value="reference">公开参考价</option></select></label>
-<label>销售单价下限（USD）<input id="low" type="number" min=".01" step=".01" required></label><label>销售单价上限（USD）<input id="high" type="number" min=".01" step=".01" required></label>
-<label>最低运费（USD，不含票费）<input id="minimum" type="number" min="0" step=".01" required></label><label>每票费（USD，确认无则填0）<input id="fee" type="number" min="0" step=".01" required></label>
-<label>生效日期<input id="from" type="date" required></label><label>截止日期<input id="until" type="date" required></label></div>
-<p><label><input type="checkbox" id="checked" required> 已核实运输范围、货物限制和所有另计费用；条件费不确定的留人工询价。</label></p><button>保存官网草稿（不公开）</button></form></section>
-<section class="panel"><h2>2. 确认发布 / 下架</h2><div class="filters"><button id="refresh" class="secondary">刷新</button></div><p id="notice" role="status"></p><div id="rows"></div></section>
-</main><script type="module" src="/src/sales-prices.js"></script><script type="module" src="/src/nav.js"></script></body></html>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>官网报价已并入成本测算</title></head><body><p>官网报价已并入成本测算。<a href="/cost.html#sales-publish">打开成本测算 · 官网报价</a></p><script type="module">const next='/cost.html'+location.search+'#sales-publish';if(window.parent!==window&&window.parent.eurasiagoWorkspace?.open){window.parent.eurasiagoWorkspace.open(next);}else location.replace(next);</script></body></html>

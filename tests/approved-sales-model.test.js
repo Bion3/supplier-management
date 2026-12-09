@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eligibleSalesSources,procurementSaleSource,buildApprovedSaleDraft} from '../src/approved-sales-model.js';
+import {eligibleSalesSources,procurementSaleSource,buildApprovedSaleDraft,filterSaleRows,saleDraftIssue,salePublishSelection} from '../src/approved-sales-model.js';
 const on='2026-12-10';
 const rate={id:'fcl-purchase',origin:'郑州',destination:'华沙',status:'confirmed',quote:{scope:'站到站',currency:'CNY',price:50000,unit:'柜',container:'40HQ',equipment:'SOC',validFrom:'2026-12-01',validUntil:'2026-12-31'}};
 const plan={id:'lcl-purchase',origin:'西安',destination:'华沙',status:'confirmed',valid_from:'2026-12-01',valid_until:'2026-12-31',inputs:{railUnitCost:{complete:true,pending:[],unit:160,ratio:500,fees:100,currency:'USD'}}};
@@ -28,4 +28,15 @@ test('per-ticket, minimum and approved validity are independent for LCL',()=>{
  const {quote:x}=buildApprovedSaleDraft(source,payload,on);
  assert.equal(x.ratio,500);assert.equal(x.shipment_fee,100);assert.equal(x.minimum_charge,250);assert.equal(x.display_kind,'reference');
  for(const patch of [{fee:''},{from:'2026-11-30'},{until:'2027-01-01'},{checked:false},{high:'175'}])assert.throws(()=>buildApprovedSaleDraft(source,{...payload,...patch},on));
+});
+
+test('select all derives only eligible rows from the current filter',()=>{
+ const it=(id,extra={})=>({...buildApprovedSaleDraft(procurementSaleSource(rate,'fcl',on),quote,on).quote,id,origin:'郑州',destination:'华沙',source_snapshot_id:'cost-1',updated_at:'2026-12-10T01:00:00+00:00',...extra});
+ const rows=[it('eligible'),it('unreviewed',{pricing_meta:{}}),it('published',{status:'active'}),it('expired',{valid_until:'2026-12-08'}),it('another-lane',{destination:'汉堡'}),it('no-fee',{shipment_fee:null})];
+ const visible=filterSaleRows(rows,{query:'郑州 华沙',status:'draft',transport:'fcl'});
+ assert.equal(visible.length,4);
+ assert.deepEqual(salePublishSelection(visible,new Set(rows.map(r=>r.id)),on),[{id:'eligible',updated_at:rows[0].updated_at}]);
+ assert.match(saleDraftIssue(rows[1],on),/核实/);
+ assert.match(saleDraftIssue(rows[3],on),/过期/);
+ assert.equal(saleDraftIssue(it('future',{valid_from:'2026-12-18'}),on),null);
 });
