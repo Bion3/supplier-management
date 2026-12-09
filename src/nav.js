@@ -32,7 +32,7 @@ overviewZoom?.addEventListener('click',async()=>{
 const pages=[
  {group:'首页',items:[['/hub.html','系统首页'],['/assistant.html','业务助手'],['/daily-dashboard.html','每日工作台']]},
  {group:'基础资料',items:[['/master-data.html','基础信息'],['/country-management.html','国家管理'],['/domestic-warehouses.html','国内仓库'],['/','供应商档案']]},
- {group:'成本中心',items:[['/cost.html','成本测算'],['/pricing.html','采购价格中心'],['/monthly-prices.html','月度价格维护']]},
+ {group:'成本中心',items:[['/cost.html','成本测算'],['/pricing.html','采购价格中心'],['/monthly-prices.html','月度价格维护'],['/sales-prices.html','官网销售发布']]},
  {group:'客户与邮件',items:[['/crm.html','客户资源'],['/inquiries.html','全部询价'],['/mail.html','邮件工作台'],['/inbox.html','邮件回复']]},
  {group:'获客渠道',items:[['/discovery.html','企业线索'],['/lead-map.html','地图获客'],['/exhibitions.html','展会与展商'],['/industry-resources.html','行业名录与资源'],['/customs-data.html','海关数据']]},
  {group:'运输管理',items:[['/orders.html','订单管理'],['/tracking.html','运踪与时效'],['/logistics-map.html','物流通道地图']]},
