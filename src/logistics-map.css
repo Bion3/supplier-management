@@ -12,9 +12,9 @@
 .station-selected{fill:#fff4d6;stroke:#b84a25;stroke-width:2.5}
 .station-label{font-family:system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-weight:600;fill:#18363d}
 .station-label.station-hover{font-weight:700}
-.route-base{fill:none;stroke-width:3;stroke-opacity:.18;stroke-linecap:round;vector-effect:non-scaling-stroke;cursor:pointer}
-.route[data-route-kind="land"]{stroke-dasharray:8 12;animation:logistics-route-flow 7s linear infinite}
-.route[data-route-kind="land"]:hover,.route-base:hover+.route{stroke-dasharray:none;stroke-width:4}
-@keyframes logistics-route-flow{to{stroke-dashoffset:-80}}
-@media(prefers-reduced-motion:reduce){.route[data-route-kind="land"]{animation:none;stroke-dasharray:none}}
+.route-base{fill:none;stroke-width:1.8;stroke-opacity:.78;stroke-linecap:round;vector-effect:non-scaling-stroke;cursor:pointer}
+.route[data-route-kind="land"]{stroke:#fff;opacity:.56;stroke-width:.9;stroke-dasharray:3 25;animation:logistics-route-flow 9s linear infinite;pointer-events:none}
+.route-base:hover{stroke-width:4;stroke-opacity:1}
+@keyframes logistics-route-flow{to{stroke-dashoffset:-84}}
+@media(prefers-reduced-motion:reduce){.route[data-route-kind="land"]{display:none}}
 @media(max-width:600px){.corridor-tools label{flex:1 1 42%;min-width:0}.corridor-tools label:has(#station-search){flex-basis:100%}.corridor-tools select,.corridor-tools input{min-width:0;width:100%}.map-caption #node-count{display:inline}}
