@@ -1,5 +1,6 @@
 import {cloudRequest,currentUser} from './cloud.js';
 import {railUnit} from './rail-unit.js';
+import {websiteAdoption,planTableAdoption,sameAdoptionPrices} from './table-sale-adoption.js';
 
 // All surcharges use the same currency AND billing unit as their purchase-rate component.
 export const DEFAULT_OPERATION_PERCENT=10;
@@ -7,7 +8,7 @@ export const percentFor=(record,key)=>record?.operation_percentages?.[key]??DEFA
 export function purchaseFields(kind,row){
  const q=row?.quote||{};
  if(kind==='lcl_plan'){
-  try{return [{key:'unit',label:'铁路计费方',purchase:railUnit(row.inputs).unit,unit:'计费方'}];}
+  try{return [{key:'unit',label:'铁路计费方',purchase:(row.inputs?.railUnitCost?.unit??railUnit(row.inputs).unit),unit:'计费方'}];}
   catch{return [{key:'unit',label:'铁路计费方',purchase:null,unit:'计费方'}];}
  }
  if(kind!=='domestic')return [{key:'price',label:'每'+(q.unit||'单位'),purchase:q.price,unit:q.unit||''}];
@@ -76,10 +77,11 @@ export function mountOperationFees(){
  const configuration=config[location.pathname];if(!configuration)return;
  const [kind,selector,sourceTable]=configuration;
  const isPickup=location.pathname==='/pickup-rates.html';
+ const websiteEligiblePage=['fcl_rail','lcl_plan'].includes(kind);
  const body=document.querySelector(selector),table=body?.closest('table');if(!body||!table)return;
  let saved=new Map(),sourceRows=new Map(),selected=new Set(),busy=false,booted=false,loading=false,viewMode='all';
  const notice=document.createElement('div');notice.className='sale-toolbar';
- notice.innerHTML='<div class="sale-guide"><strong>内部参考卖价</strong><span>修改操作费只影响内部参考，不会发布到官网。</span><a href="/cost.html#sales-publish">到成本测算管理官网报价 →</a></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
+ notice.innerHTML='<div class="sale-guide"><strong>'+(websiteEligiblePage?'卖价 · 内部与官网共用':'内部参考卖价')+'</strong><span>'+(websiteEligiblePage?'修改一处卖价，符合条件可直接供官网采用。人工核价只供内部。':'本分项只用于内部，不单独发布。')+'</span></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button>'+(websiteEligiblePage?'<button type="button" class="secondary" data-adopt>官网采用所选卖价</button>':'')+'</div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  if(isPickup){
    notice.classList.add('pickup-compact-toolbar');
    notice.innerHTML='<div class="pickup-toolbar-inner"><strong>提货报价维护</strong><span>采购阶梯价 → 默认10%操作费 → 卖价自动计算</span><label class="sale-view-label">筛选 <select data-view><option value="all">全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选择本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量修改操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
@@ -90,7 +92,7 @@ export function mountOperationFees(){
   const head=table.querySelector('thead tr');if(!head)return;
   for(const key of (isPickup?['operation-fee']:['operation-fee','selling-price']))if(!head.querySelector('th[data-col="'+key+'"]')){
    const th=document.createElement('th');th.dataset.col=key;th.className='sale-col';
-   th.textContent=key==='operation-fee'?(isPickup?'卖价 / 操作费':'操作费（加价）'):'内部参考卖价';
+   th.textContent=key==='operation-fee'?(isPickup?'卖价 / 操作费':'操作费（加价）'):(websiteEligiblePage?'卖价':'内部参考卖价');
    head.insertBefore(th,head.lastElementChild);
   }
  }
@@ -125,7 +127,8 @@ export function mountOperationFees(){
    else{
     const currency=kind==='lcl_plan'?'USD':row.quote?.currency||'';
     op.innerHTML='<div class="sale-cell"><input type="checkbox" data-fee-check="'+escaped(id)+'" '+(selected.has(id)?'checked':'')+' aria-label="选中操作费"><div class="sale-inputs">'+fs.map(f=>'<label>'+escaped(f.label)+' · 固定金额<input type="number" min="0" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="fixed" value="'+escaped(record?.operation_fees?.[f.key]??0)+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label><label>采购价比例 %<input type="number" min="0" max="300" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="percent" value="'+escaped(percentFor(record,f.key))+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label>').join('')+'</div></div>';
-    sale.innerHTML='<div class="sale-inputs">'+fs.map(f=>{const fixed=Number(record?.operation_fees?.[f.key]??0),percent=Number(percentFor(record,f.key)),fee=operationFeeTotal(f.purchase,fixed,percent),value=sellingPrice(f.purchase,fee??0);return '<div class="sale-result"><small>'+escaped(f.label)+'</small><strong>'+ (value===null?'采购价待补':escaped(currency)+' '+value.toLocaleString('en-US',{maximumFractionDigits:4}))+'</strong><small>'+(value===null?'需先填写采购价':escaped(currency)+' '+Number(f.purchase).toLocaleString('en-US',{maximumFractionDigits:2})+' + '+escaped(currency)+' '+Number(fee).toLocaleString('en-US',{maximumFractionDigits:2}))+'</small></div>';}).join('')+'</div>';
+    const adoption=websiteEligiblePage?websiteAdoption(kind,row,record):null;
+    sale.innerHTML='<div class="sale-inputs">'+fs.map(f=>{const fixed=Number(record?.operation_fees?.[f.key]??0),percent=Number(percentFor(record,f.key)),fee=operationFeeTotal(f.purchase,fixed,percent),value=sellingPrice(f.purchase,fee??0);return '<div class="sale-result"><small>'+escaped(f.label)+'</small><strong>'+ (value===null?'采购价待补':escaped(currency)+' '+(adoption?.amount??value).toLocaleString('en-US',{maximumFractionDigits:4}))+'</strong><small>'+(value===null?'需先填写采购价':escaped(currency)+' '+Number(f.purchase).toLocaleString('en-US',{maximumFractionDigits:2})+' + '+escaped(currency)+' '+Number(fee).toLocaleString('en-US',{maximumFractionDigits:2}))+'</small></div>'; }).join('')+'</div>'+(adoption?'<small class="sale-public-hint">'+escaped(adoption.reason?'仅内部 · '+adoption.reason:'可供官网采用 · '+adoption.source.from+' 至 '+adoption.source.until)+'</small>':'');
    }
    tr.insertBefore(op,tr.lastElementChild);tr.insertBefore(sale,tr.lastElementChild);
   }
@@ -176,13 +179,38 @@ export function mountOperationFees(){
  notice.querySelector('[data-view]').onchange=e=>{viewMode=e.target.value;redraw();};
  notice.querySelector('[data-select]').onclick=()=>{for(const el of body.querySelectorAll('tr:not([hidden]) [data-fee-check]')){el.checked=true;selected.add(el.dataset.feeCheck);}updateCount();};
  notice.querySelector('[data-clear]').onclick=()=>{selected.clear();for(const el of body.querySelectorAll('[data-fee-check]'))el.checked=false;updateCount();};
+ function askAdoption({adopt,skip},prefix=''){
+  const lines=adopt.slice(0,6).map(x=>x.row.origin+' → '+x.row.destination+' · '+(x.source.box?x.source.box+' '+x.source.equipment+' · ':'')+'USD '+x.amount+' · '+x.source.from+' 至 '+x.source.until);
+  return confirm(prefix+'确认官网采用 '+adopt.length+' 条当前卖价？\n'+lines.join('\n')+
+   (adopt.length>6?'\n另有 '+(adopt.length-6)+' 条。':'')+(skip.length?'\n跳过 '+skip.length+' 条不符合条件的记录。':'')+
+   '\n只发布站到站销售价，不公开采购成本。');
+ }
+ async function syncAdoption(plan){
+  const r=await cloudRequest('rpc/freight_publish_table_selling_prices',{method:'POST',body:JSON.stringify({p_kind:kind,p_quotes:plan.adopt.map(x=>x.payload)})});
+  const d=r?.[0];if(!d||d.published_count+d.unchanged_count!==plan.adopt.length)throw Error('同步结果待确认，请先到成本测算查看状态。');
+  return '官网同步 '+d.published_count+' 条'+(d.scheduled_count?'（'+d.scheduled_count+' 条到生效日展示）':'')+(d.unchanged_count?'，'+d.unchanged_count+' 条无需改动':'')+(plan.skip.length?'，跳过 '+plan.skip.length+' 条不符合条件':'');
+ }
+ const manualAdopt=notice.querySelector('[data-adopt]');
+ if(manualAdopt)manualAdopt.onclick=async()=>{
+  if(busy)return;
+  const rows=[...selected].map(id=>sourceRows.get(id)).filter(Boolean);
+  if(!rows.length)return message('请先勾选要供官网采用的记录');
+  if(rows.length>500)return message('单次最多采用500条');
+  const plan=planTableAdoption(kind,rows,row=>saved.get(row.id));
+  if(!plan.adopt.length)return message('未同步：'+plan.skip[0]?.reason);
+  if(!askAdoption(plan))return;
+  busy=true;manualAdopt.disabled=true;
+  try{message(await syncAdoption(plan));}
+  catch(e){message('没有确认同步成功：'+e.message);}
+  finally{busy=false;manualAdopt.disabled=false;}
+ };
  notice.querySelector('[data-bulk]').onclick=()=>{
   const ids=[...selected].filter(id=>sourceRows.has(id));if(!ids.length)return message('先在操作费列勾选记录');
   if(ids.length>500)return message('单次最多修改500条');
   const rows=ids.map(id=>sourceRows.get(id));
   const choices=purchaseFields(kind,rows[0]);if(!choices.length)return message('采购价格暂未录入');
   const dialog=document.createElement('dialog');dialog.className='supplier-quote-dialog fee-dialog';
-  dialog.innerHTML='<form><div class="dialog-heading"><h2>批量操作费 · '+ids.length+'条</h2><button type="button" class="secondary" data-close>关闭</button></div><div class="fields"><label>费用项目<select name="field">'+choices.map(f=>'<option value="'+escaped(f.key)+'">'+escaped(f.label)+'</option>').join('')+'</select></label><label>操作费方式<select name="feeType"><option value="fixed">固定金额（原币种）</option><option value="percent">按采购价比例（%）</option></select></label><label>调整方式<select name="mode"><option value="set">统一设置</option><option value="add">每条增加</option><option value="subtract">每条减少</option></select></label><label>调整数值（金额或百分比）<input name="amount" type="number" min="0" step="any" required></label></div><p class="subtle">操作费 = 固定金额 + 采购价 × 百分比；卖价 = 采购价 + 操作费，不覆盖采购价。同一批需币种、单位、阶梯范围一致。</p><p data-error role="alert"></p><footer><button type="submit">预览并确认</button></footer></form>';
+  dialog.innerHTML='<form><div class="dialog-heading"><h2>批量操作费 · '+ids.length+'条</h2><button type="button" class="secondary" data-close>关闭</button></div><div class="fields"><label>费用项目<select name="field">'+choices.map(f=>'<option value="'+escaped(f.key)+'">'+escaped(f.label)+'</option>').join('')+'</select></label><label>操作费方式<select name="feeType"><option value="fixed">固定金额（原币种）</option><option value="percent">按采购价比例（%）</option></select></label><label>调整方式<select name="mode"><option value="set">统一设置</option><option value="add">每条增加</option><option value="subtract">每条减少</option></select></label><label>调整数值（金额或百分比）<input name="amount" type="number" min="0" step="any" required></label></div><p class="subtle">操作费 = 固定金额 + 采购价 × 百分比；卖价 = 采购价 + 操作费，不覆盖采购价。同一批需币种、单位、阶梯范围一致。</p>'+(websiteEligiblePage?'<p><label><input type="checkbox" name="adopt" value="yes"> 保存后官网采用符合条件的卖价（按原有效期）</label></p>':'')+'<p data-error role="alert"></p><footer><button type="submit">预览并确认</button></footer></form>';
   document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
   dialog.querySelector('form').onsubmit=async e=>{
    e.preventDefault();if(busy)return;
@@ -194,11 +222,23 @@ export function mountOperationFees(){
     const fieldName=v.feeType==='percent'?'operation_percentages':'operation_fees';
     const updates=rows.map(row=>({row,value:changeOperationFee(Number(v.feeType==='percent'?percentFor(saved.get(row.id),v.field):(saved.get(row.id)?.operation_fees?.[v.field]??0)),v.mode,amount)}));
     if(v.feeType==='percent'&&updates.some(x=>x.value>300))throw Error('调整后比例超过300%');
-    if(!confirm('确认对 '+rows.length+' 条记录'+({set:'统一设置为',add:'增加',subtract:'减少'}[v.mode]||'修改')+' '+amount+(v.feeType==='percent'?'%':' 原币种金额')+' 操作费？各行卖价自动重新计算，采购价不变。'))return;
-    busy=true;let done=0,failed='';
+    const summary='调整 '+rows.length+' 条记录的操作费，采购价不变。';
+    const overrides=new Map(updates.map(x=>{const before=saved.get(x.row.id)||{};return [x.row.id,{...before,[fieldName]:{...before[fieldName],[v.field]:x.value}}];}));
+    const preview=v.adopt==='yes'&&websiteEligiblePage?planTableAdoption(kind,rows,row=>overrides.get(row.id)):null;
+    if(preview?.adopt.length){if(!askAdoption(preview,summary+'\n'))return;}
+    else if(!confirm(summary+(preview?'\n这批没有符合官网条件的价格，将只保存内部卖价。':'')))return;
+    busy=true;let done=0,failed='',syncResult='';
+    dialog.querySelector('button[type="submit"]').disabled=true;
     for(const x of updates){try{await persist(x.row,v.field,x.value,v.feeType);done++;}catch(err){failed=err.message;break;}}
+    if(!failed&&preview?.adopt.length){
+      const actual=planTableAdoption(kind,rows,row=>saved.get(row.id));
+      if(!sameAdoptionPrices(preview,actual))syncResult='；官网未同步：保存后价格和确认预览不一致';
+      else try{syncResult='；'+await syncAdoption(actual);}catch(err){syncResult='；官网未同步：'+err.message;}
+    }
+    if(failed&&preview)syncResult='；未同步官网';
+    if(preview&&!preview.adopt.length&&!failed)syncResult='；官网未同步：没有符合条件的价格';
     selected.clear();redraw();dialog.close();
-    message('成功 '+done+'/'+updates.length+' 条'+(failed?'，中断原因：'+failed:'')+'；卖价已自动重算');
+    message('内部卖价已重算 '+done+'/'+updates.length+' 条'+(failed?'，中断原因：'+failed:'')+syncResult);
    }catch(err){dialog.querySelector('[data-error]').textContent=err.message;}
    finally{busy=false;}
   };
