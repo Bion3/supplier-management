@@ -102,7 +102,9 @@ export function renderHomeMap(source){
   }
   const lanes=[...lanesByStyle].map(([key,data])=>{
    const [kind,color,shared]=key.split('|');
-   return '<path class="hub-map-route hub-map-route-'+kind+shared+'" stroke="'+color+'" d="'+data+'"/>';
+   const layer='<path class="hub-map-route hub-map-route-'+kind+shared+'" stroke="'+color+'" d="'+data+'"/>';
+   if(kind!=='land')return layer;
+   return '<path class="hub-map-route-base" stroke="'+color+'" d="'+data+'"/>'+layer;
   }).join('');
   svg='<svg id="hub-overview-map" viewBox="'+bounds.join(' ')+'" role="img" aria-labelledby="hub-map-title hub-map-caption" data-no-translate xmlns="http://www.w3.org/2000/svg">'+
    '<path class="hub-map-land" d="'+basemap()+'"/>'+lanes+markers.map(renderMarker).join('')+'</svg>';

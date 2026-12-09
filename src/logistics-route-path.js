@@ -11,7 +11,7 @@ export function curvedRoutePath(points, precision = 1) {
     const dy = end[1] - start[1];
     const length = Math.hypot(dx, dy);
     if (!length) return move;
-    const bend = Math.min(length * 0.16, 20) / length;
+    const bend = Math.min(length * 0.10, 14) / length;
     return move + 'Q' + format([(start[0] + end[0]) / 2 - dy * bend, (start[1] + end[1]) / 2 + dx * bend]) + ' ' + format(end);
   }
 
