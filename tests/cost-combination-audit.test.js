@@ -49,3 +49,12 @@ test('LCL composes every pickup and trunk pairing; missing segment does not turn
  assert.equal(partial.complete,false);
  assert.ok(partial.issues.some(x=>x.includes('国内干线')));
 });
+
+test('automatic cost page scope derives trucking from the selected hub and SOC rent',()=>{
+ const i={...fcl,automaticFcl:true,truck:false,rent:false};
+ const fromAway=costCombinationAudit(i,{fcl:[rail(1)],trucks:[truck(1),truck(2)],rentals:[rent(1)]});
+ assert.equal(fromAway.total,2);
+ assert.deepEqual(fromAway.page()[0].sources.map(([name])=>name),['国内拖车','整柜铁路','SOC租箱']);
+ const station=costCombinationAudit({...i,origin:'郑州'},{fcl:[rail(1)],trucks:[truck(1),truck(2)],rentals:[rent(1)]});
+ assert.deepEqual(station.page()[0].sources.map(([name])=>name),['整柜铁路','SOC租箱']);
+});

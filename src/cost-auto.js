@@ -24,7 +24,7 @@ function resetCombinationAudit(){
 }
 function renderCombinationAudit(){
  if(!$('cost-combinations').open||!activeInput)return;
- if(!combinationIndex)combinationIndex=costCombinationAudit(activeInput,data);
+ if(!combinationIndex)combinationIndex=costCombinationAudit({...activeInput,automaticFcl:true},data);
  const {total}=combinationIndex;
  const pages=Math.max(1,Math.ceil(total/combPageSize));
  combPage=Math.min(pages,Math.max(1,combPage));

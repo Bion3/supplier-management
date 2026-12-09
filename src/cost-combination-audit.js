@@ -28,6 +28,10 @@ function fclGroups(input,data){
  return (eligible.length?eligible:[null]).flatMap((rail)=>{
   const i={...input,auditOnly:true,station:rail?.origin||input.station,equipment:rail?.quote?.equipment||input.equipment||'SOC',quantity:input.quantity||1};
   if(!i.station)return [];
+  if(input.automaticFcl){
+   i.truck=!!i.origin&&!placeMatches(i.origin,i.station);
+   i.rent=i.equipment==='SOC';
+  }
   const base=candidates(i,{...rates,fcl:rail?[rail]:[]});
   let trucks=i.truck?base.truck:[];
   if(i.truck&&i.equipment==='COC'&&rail){
