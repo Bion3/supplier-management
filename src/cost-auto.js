@@ -66,14 +66,14 @@ function renderCombinationAudit(){
     label==='国内提货'&&activeInput.pickupOverride?'手工提货费':'';
    return '<td class="cost-combo-num">'+esc(!c.applicable?'不含':c.amount===null?'缺价':amount(c.amount))+(name?'<small>'+esc(name)+'</small>':'')+'</td>';
   }).join('');
-  const validity=item.from&&item.until&&item.from>item.until?'无重叠':item.from||item.until?esc((item.from||'待补')+' 至 '+(item.until||'待补')):'待补';
+  const validity=item.from&&item.until&&item.from>item.until?'无重叠':item.from||item.until?esc(item.until||'止期待补')+'<small>起 '+esc(item.from||'待补')+'</small>':'待补';
   const firstIssue=item.issues[0]||'';
   const remark=noteOf(rail)||firstIssue;
   const locationCells=places.map(place=>'<td class="cost-grid-place">'+esc(place||'—')+'</td>').join('');
   return '<tr class="cost-combination-row"><th scope="row">'+index+'</th>'+locationCells+
    '<td class="cost-grid-service"><span>'+esc(service||'—')+'</span></td><td class="cost-grid-supplier">'+esc(railSupplier)+'</td>'+values+
    '<td class="cost-combo-num">'+esc(amount(split.extras))+'</td><td class="cost-combo-num"><strong>'+esc(amount(split.cost))+'</strong>'+(split.cost!==null&&!item.complete?'<small>仅已知小计</small>':'')+(split.roundingCents?'<small title="小计按原始精度汇总，分项显示到小数点后两位">舍入差 '+esc((split.roundingCents/100).toFixed(2))+'</small>':'')+'</td>'+
-   '<td class="cost-combo-num">'+esc(amount(split.estimatedSale))+'</td><td>'+validity+'</td>'+
+   '<td class="cost-combo-num">'+esc(amount(split.estimatedSale))+'</td><td class="cost-grid-validity">'+validity+'</td>'+
    '<td class="cost-grid-remarks"><span class="audit-pill audit-pill-'+(item.complete?'ok':'review')+'">'+(item.complete?'费用完整':'待核 / 缺价')+'</span>'+(remark?'<small title="'+esc(remark)+'">'+esc(remark)+'</small>':'')+'</td>'+
    '<td><button type="button" class="secondary" aria-expanded="false" aria-controls="cost-combo-detail-'+index+'" data-combo-detail="'+index+'">明细</button></td></tr>'+
    '<tr id="cost-combo-detail-'+index+'" class="cost-combo-detail" hidden><td colspan="'+colCount+'">'+
@@ -84,7 +84,7 @@ function renderCombinationAudit(){
  $('cost-combinations-list').innerHTML='<div class="cost-combination-scroll" role="region" aria-label="全部价格组合（可横向滚动）" tabindex="0">'+
   '<table class="cost-combination-grid" aria-label="全部价格组合（金额 USD）"><thead><tr><th scope="col">序号</th><th scope="col">始发地</th><th scope="col">起运站</th><th scope="col">目的站</th><th scope="col">箱型 / 服务</th><th scope="col">铁路供应商</th>'+
   columns.map(label=>'<th scope="col">'+esc(label)+'</th>').join('')+
-  '<th scope="col">其他 / 票费</th><th scope="col">成本 / 小计</th><th scope="col">预计卖价</th><th scope="col">有效期交集</th><th scope="col">状态 / 备注</th><th scope="col">查看</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  '<th scope="col">其他 / 票费</th><th scope="col">成本 / 小计</th><th scope="col">预计卖价</th><th scope="col">到期日 / 有效期</th><th scope="col">状态 / 备注</th><th scope="col">查看</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 $('cost-combinations-list').onclick=e=>{
  const b=e.target.closest('button[data-combo-detail]');if(!b)return;
