@@ -21,7 +21,7 @@ function resetCombinationAudit(){
  $('cost-combinations-badge').textContent='';
  $('cost-combinations-pages').hidden=true;
  $('cost-combinations-list').replaceChildren();
- $('cost-combinations-summary').textContent='点击上方「自动核价」，全部组合会在这里按表格列出。';
+ $('cost-combinations-summary').textContent='点击上方「查询并比价」，全部组合会在这里按表格列出。';
 }
 function renderCombinationAudit(){
  if(!activeInput)return;
@@ -30,41 +30,51 @@ function renderCombinationAudit(){
  const pages=Math.max(1,Math.ceil(total/combPageSize));
  combPage=Math.min(pages,Math.max(1,combPage));
  const start=(combPage-1)*combPageSize;
- $('cost-combinations-badge').textContent=' · '+total.toLocaleString()+' 组';
+ $('cost-combinations-badge').textContent=total.toLocaleString()+' 组';
  $('cost-combinations-summary').textContent=total?`共 ${total.toLocaleString()} 组，本页第 ${start+1}–${Math.min(total,start+combPageSize)} 组。分项和汇总统一显示 USD；未匹配的费用不算零，预计卖价仅在所选费用完整时显示。`:'没有匹配的铁路费用组合。请核对线路、箱型、采购状态或在上方勾选待确认参考价。';
  $('cost-combinations-pages').hidden=pages<=1;
  $('cost-combinations-prev').disabled=combPage<=1;
  $('cost-combinations-next').disabled=combPage>=pages;
  $('cost-combinations-page').max=pages;$('cost-combinations-page').value=combPage;
  const columns=combinationSegments(activeInput.transport);
- const colCount=columns.length+8;
+ const colCount=columns.length+12;
  const amount=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
  if(!total){$('cost-combinations-list').replaceChildren();return;}
  const body=combinationIndex.page(start,combPageSize).map((item,n)=>{
   const index=start+n+1;
   const split=combinationPriceColumns(item,activeInput.transport);
   const est=item.estimate,r=est?.result;
+  const rail=item.sources.find(([segment])=>['整柜铁路','铁路拼箱'].includes(segment))?.[1];
+  const noteOf=src=>String(src?.quote?.notes||src?.inputs?.notes||'').trim();
+  const railSupplier=rail?supplier(rail.supplier_id||rail.inputs?.external?.[rail.inputs?.selected]?.supplierId):'—';
+  const service=activeInput.transport==='fcl'
+   ?[rail?.quote?.container||activeInput.box,rail?.quote?.equipment||activeInput.equipment].filter(Boolean).join(' / ')
+   :activeInput.scope==='station'?'拼箱 · 站到站':'拼箱 · 始发地起算';
+  const places=[activeInput.origin||rail?.origin||activeInput.station,rail?.origin||est?.inputs?.station||activeInput.station,rail?.destination||activeInput.destination];
   const rows=item.sources.map(([segment,src])=>{
    const q=src?.quote||src?.inputs?.railUnitCost||{};
    const d=item.dates.find(x=>x.label===segment);
    const basis=(q.price??q.unit);
    const basisText=(basis!==null&&basis!==undefined&&basis!==''&&Number.isFinite(Number(basis)))?((q.currency||'币种待定')+' '+basis+(q.price!==undefined?' / '+(q.unit||'待补单位'):' / 计费方')):'金额或规则待核对';
    const special=!src&&segment==='国内提货'&&activeInput.pickupOverride?activeInput.pickupOverride:null;
-   return '<tr><td>'+esc(segment)+'</td><td>'+esc(src?supplier(src.supplier_id||src.inputs?.external?.[src.inputs?.selected]?.supplierId):special?'本次手工提货费':'未匹配')+(src?' <small>版本 '+esc(src.id)+'</small>':'')+'</td><td>'+esc(special?special.currency+' '+special.amount:basisText)+'</td><td>'+esc(d?[d.from||'起期待补',d.until||'止期待补',d.status].join(' · '):'—')+'</td><td><a href="'+segmentLink(segment,activeInput.transport)+'">价格库</a></td></tr>';
+   return '<tr><td>'+esc(segment)+'</td><td>'+esc(src?supplier(src.supplier_id||src.inputs?.external?.[src.inputs?.selected]?.supplierId):special?'本次手工提货费':'未匹配')+(src?' <small>版本 '+esc(src.id)+'</small>':'')+(noteOf(src)?'<small class="cost-detail-note">'+esc(noteOf(src))+'</small>':'')+'</td><td>'+esc(special?special.currency+' '+special.amount:basisText)+'</td><td>'+esc(d?[d.from||'起期待补',d.until||'止期待补',d.status].join(' · '):'—')+'</td><td><a href="'+segmentLink(segment,activeInput.transport)+'">价格库</a></td></tr>';
   }).join('');
   const details=(r?.lines||[]).map(l=>'<li>'+esc(l.name)+' · '+esc(l.basis)+' · USD '+esc(Number(l.value).toFixed(2))+'</li>').join('');
   const values=columns.map(label=>{
    const c=split.columns[label];
-   const name=c.supplier?supplier(c.supplier.supplier_id||c.supplier.inputs?.external?.[c.supplier.inputs?.selected]?.supplierId):
+   const name=c.supplier&&c.supplier!==rail?supplier(c.supplier.supplier_id||c.supplier.inputs?.external?.[c.supplier.inputs?.selected]?.supplierId):
     label==='国内提货'&&activeInput.pickupOverride?'手工提货费':'';
    return '<td class="cost-combo-num">'+esc(!c.applicable?'不含':c.amount===null?'缺价':amount(c.amount))+(name?'<small>'+esc(name)+'</small>':'')+'</td>';
   }).join('');
   const validity=item.from&&item.until&&item.from>item.until?'无重叠':item.from||item.until?esc((item.from||'待补')+' 至 '+(item.until||'待补')):'待补';
   const firstIssue=item.issues[0]||'';
-  return '<tr class="cost-combination-row"><th scope="row">'+index+'</th><td>'+esc(est?.label||'待核查组合')+'</td>'+values+
+  const remark=noteOf(rail)||firstIssue;
+  const locationCells=places.map(place=>'<td class="cost-grid-place">'+esc(place||'—')+'</td>').join('');
+  return '<tr class="cost-combination-row"><th scope="row">'+index+'</th>'+locationCells+
+   '<td class="cost-grid-service"><span>'+esc(service||'—')+'</span></td><td class="cost-grid-supplier">'+esc(railSupplier)+'</td>'+values+
    '<td class="cost-combo-num">'+esc(amount(split.extras))+'</td><td class="cost-combo-num"><strong>'+esc(amount(split.cost))+'</strong>'+(split.cost!==null&&!item.complete?'<small>仅已知小计</small>':'')+(split.roundingCents?'<small title="小计按原始精度汇总，分项显示到小数点后两位">舍入差 '+esc((split.roundingCents/100).toFixed(2))+'</small>':'')+'</td>'+
    '<td class="cost-combo-num">'+esc(amount(split.estimatedSale))+'</td><td>'+validity+'</td>'+
-   '<td><span class="audit-pill audit-pill-'+(item.complete?'ok':'review')+'">'+(item.complete?'费用完整':'待核 / 缺价')+'</span>'+(firstIssue?'<small>'+esc(firstIssue)+'</small>':'')+'</td>'+
+   '<td class="cost-grid-remarks"><span class="audit-pill audit-pill-'+(item.complete?'ok':'review')+'">'+(item.complete?'费用完整':'待核 / 缺价')+'</span>'+(remark?'<small title="'+esc(remark)+'">'+esc(remark)+'</small>':'')+'</td>'+
    '<td><button type="button" class="secondary" aria-expanded="false" aria-controls="cost-combo-detail-'+index+'" data-combo-detail="'+index+'">明细</button></td></tr>'+
    '<tr id="cost-combo-detail-'+index+'" class="cost-combo-detail" hidden><td colspan="'+colCount+'">'+
    (item.issues.length?'<p class="pending">'+esc(item.issues.join('；'))+'</p>':'')+
@@ -72,9 +82,9 @@ function renderCombinationAudit(){
    (details?'<ul>'+details+'</ul>':'')+'</td></tr>';
  }).join('');
  $('cost-combinations-list').innerHTML='<div class="cost-combination-scroll" role="region" aria-label="全部价格组合（可横向滚动）" tabindex="0">'+
-  '<table class="cost-combination-grid" aria-label="全部价格组合（金额 USD）"><thead><tr><th scope="col">序号</th><th scope="col">运输方案</th>'+
+  '<table class="cost-combination-grid" aria-label="全部价格组合（金额 USD）"><thead><tr><th scope="col">序号</th><th scope="col">始发地</th><th scope="col">起运站</th><th scope="col">目的站</th><th scope="col">箱型 / 服务</th><th scope="col">铁路供应商</th>'+
   columns.map(label=>'<th scope="col">'+esc(label)+'</th>').join('')+
-  '<th scope="col">其他 / 票费</th><th scope="col">成本 / 小计</th><th scope="col">预计卖价</th><th scope="col">有效期交集</th><th scope="col">状态</th><th scope="col">查看</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  '<th scope="col">其他 / 票费</th><th scope="col">成本 / 小计</th><th scope="col">预计卖价</th><th scope="col">有效期交集</th><th scope="col">状态 / 备注</th><th scope="col">查看</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 $('cost-combinations-list').onclick=e=>{
  const b=e.target.closest('button[data-combo-detail]');if(!b)return;
