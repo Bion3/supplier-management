@@ -235,7 +235,16 @@ body>main:has(.cost-query-panel){max-width:1600px}
 
 .cost-combination-row .cost-grid-validity,.cost-combination-row .cost-grid-validity small{white-space:nowrap;word-break:normal}
 
-.cost-compare-breakdown th,.cost-compare-breakdown td{padding:7px 8px;min-width:68px;font-size:12px}
-.cost-compare-breakdown td.cost-combo-num{text-align:right;white-space:nowrap}
-.cost-compare-breakdown td.cost-combo-num small{font-size:10px;white-space:nowrap}
-.cost-compare-breakdown th:nth-last-child(2),.cost-compare-breakdown td:nth-last-child(2){min-width:106px;max-width:180px}
+
+.cost-selection{display:flex;align-items:end;gap:8px 12px;flex-wrap:wrap;margin:8px 0 10px;padding:8px 10px;border:1px solid #e0e7ee;border-radius:6px;background:#f8fafc}
+.cost-selection #segments{padding:0;margin:0;border:0;gap:8px}
+.cost-selection #alternatives{min-width:0;max-width:100%;flex:1 1 255px}
+.cost-selection select{max-width:100%;min-width:0}
+.cost-selection label{font-size:12px}
+.cost-selection #result{font-size:12px;line-height:1.45}
+.cost-selection #result:empty{display:none}
+.cost-selection #result strong{font-size:inherit}
+.cost-selection-status>span{display:block}
+.cost-selection .cost-selection-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.cost-selection-actions :is(button,a){font-size:12px;padding:7px 10px;margin:0}
+@media(max-width:640px){.cost-selection #segments{width:100%}.cost-selection .cost-selection-actions{margin-left:0}}

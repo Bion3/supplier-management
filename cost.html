@@ -2,6 +2,17 @@
  <div class="cost-grid-title"><h3 id="cost-combinations-title">查询结果 · 全部价格组合</h3><span id="cost-combinations-badge"></span></div>
  <p>缺价或过期的组合也会列出。不含境外清关和末端配送，<a href="/overseas-delivery.html">查看境外配送价格</a>。</p>
  <p id="cost-combinations-summary" role="status">点击上方「查询并比价」，全部组合会在这里按表格列出。</p>
+ <div id="match-diagnostics" role="status" hidden></div>
+ <div class="cost-selection" id="cost-selection" hidden>
+  <div id="alternatives" hidden><label>选用方案<select id="options"></select></label></div>
+  <div id="segments" class="fields"></div>
+  <div id="result" class="cost-selection-status" role="status"></div>
+  <div class="cost-selection-actions">
+   <button type="button" id="save" disabled>保存成本快照</button>
+   <button type="button" id="publish" class="secondary" disabled>带入本线路报价</button>
+   <a class="secondary" href="#sales-publish" id="sale-jump">管理官网报价</a>
+  </div>
+ </div>
  <div id="cost-combinations-list"></div>
  <div id="cost-combinations-pages" class="cost-combination-pages" hidden>
   <button type="button" id="cost-combinations-prev" class="secondary">上一页</button>
@@ -9,8 +20,7 @@
   <button type="button" id="cost-combinations-next" class="secondary">下一页</button>
  </div>
 </section>
-<section class="panel cost-output"><div class="cost-output-title"><h2>报价方案比较</h2><span>自动匹配采购价，按已知总成本和卖价比较</span></div><div id="alternatives" hidden><label>切换其他运输方案<select id="options"></select></label></div><div id="segments" class="fields"></div><div id="match-diagnostics" role="status" hidden></div><div id="result"><p>输入线路和货物信息后，点击“查询并比价”，系统将列出可选运输方案和参考售价。</p></div><section id="supplier-comparison" class="cost-supplier-comparison" hidden><div class="cost-compare-title"><h3>运输方案价格比较</h3><small>优先展示已知费用完整的方案；更多方案可在上方切换</small></div><div id="comparison-rows"></div></section>
-<footer><button id="save" disabled>保存成本快照</button><button id="publish" class="secondary" disabled>带入本线路报价</button><a class="secondary" href="#sales-publish" id="sale-jump">管理官网报价</a></footer></section><details id="sales-publish" class="panel cost-sales"><summary><strong>官网报价与批量发布</strong></summary>
+<details id="sales-publish" class="panel cost-sales"><summary><strong>官网报价与批量发布</strong></summary>
 <p>仅已核实费用的销售草稿可以批量发布。采购成本和内部参考加价不会公开。</p>
 <section class="panel"><h3>带入采购版本，录入对客价</h3><form id="sale-source-search" class="filters">
 <label>运输方式<select id="sale-transport"><option value="fcl">整柜铁路</option><option value="lcl">拼箱铁路</option></select></label><label>起运站<input id="sale-origin" required maxlength="80"></label><label>目的站<input id="sale-destination" required maxlength="80"></label><button>查询采购版本</button></form><p id="sale-sources-status" role="status"></p>
