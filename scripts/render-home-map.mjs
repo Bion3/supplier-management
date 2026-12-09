@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {hubs} from '../src/logistics-base-network.js';
 import {extraHubs,corridorEdges,sharedRouteColor} from '../src/logistics-corridors.js';
+import {curvedRoutePath} from '../src/logistics-route-path.js';
 
 import {regionalHubs} from '../src/logistics-regions.js';
 
@@ -97,7 +98,7 @@ export function renderHomeMap(source){
    const color=shared?sharedRouteColor:edge.corridors[0].color;
    if(!/^#[a-f0-9]{6}$/i.test(color)||!['land','sea','planned'].includes(edge.kind))throw Error('Invalid overview route');
    const key=[edge.kind,color,shared?' hub-map-shared':''].join('|');
-   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+path([at(edge.nodes[0]),...edge.via.map(project),at(edge.nodes[1])]));
+   lanesByStyle.set(key,(lanesByStyle.get(key)||'')+curvedRoutePath([at(edge.nodes[0]),...edge.via.map(project),at(edge.nodes[1])],0));
   }
   const lanes=[...lanesByStyle].map(([key,data])=>{
    const [kind,color,shared]=key.split('|');

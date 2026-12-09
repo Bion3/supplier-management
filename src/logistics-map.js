@@ -2,6 +2,7 @@ import {stationNamesEn,mapTerms,corridorEnglish} from './logistics-map-locale.js
 import {regions} from './logistics-regions.js';
 import {corridors,sharedRouteColor} from './logistics-corridors.js';
 import {nodes,mapScope,findMapStations,readMapFilters} from './logistics-map-filters.js';
+import {curvedRoutePath} from './logistics-route-path.js';
 const $=id=>document.getElementById(id),svg=$('corridor-map'),NS='http://www.w3.org/2000/svg';
 const initial=readMapFilters(new URLSearchParams(location.search));
 let language='zh-CN',focusedStation=null,mapState='loading';
@@ -30,7 +31,7 @@ function draw(){
  for(const edge of scope.edges){
   const chosen=edge.corridors.find(c=>String(c.id)===selected),shared=edge.corridors.length>1;
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
-  if(!edgePaths.has(edge))edgePaths.set(edge,path([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat])));
+  if(!edgePaths.has(edge))edgePaths.set(edge,curvedRoutePath([edge.nodes[0],...edge.via,edge.nodes[1]].map(point=>project(Array.isArray(point)?point:[nodes[point].lon,nodes[point].lat]))));
   const line=el('path',{d:edgePaths.get(edge),class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2.6',opacity:'.93','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
   const t=el('title',{},line);t.textContent=edge.corridors.map(cName).join(' / ');
   line.addEventListener('click',()=>{if(chosen)select(chosen.id,{fit:true});else if(shared&&!stationFilter)showShared(edge);else select(edge.corridors[0].id,{fit:true});});
@@ -42,7 +43,7 @@ function draw(){
 function renderStations(){
  markers.replaceChildren();
  const rect=svg.getBoundingClientRect(),scale=Math.max(view[2]/Math.max(1,rect.width),view[3]/Math.max(1,rect.height));
- const font=11*scale,boxes=[];
+ const font=12*scale,boxes=[];
  for(const id of scope.visibleStations){const h=nodes[id],[x,y]=project([h.lon,h.lat]);
  if(x<view[0]||x>view[0]+view[2]||y<view[1]||y>view[1]+view[3])continue;
  const dot=el('circle',{cx:x,cy:y,r:(stationFilter===id?5:3)*scale,class:stationFilter===id?'station station-selected':'station',tabindex:0,role:'button','aria-label':stationName(h)},markers);
@@ -59,7 +60,7 @@ function renderStations(){
  }
  if(!box)continue;
  boxes.push(box);
- const label=el('text',{x:box.x,y:box.y,class:'station-label'},markers);label.style.fontSize=font+'px';label.style.strokeWidth=2.5*scale+'px';label.textContent=stationName(h);
+ const label=el('text',{x:box.x,y:box.y,class:'station-label'},markers);label.style.fontSize=font+'px';label.style.strokeWidth=2.8*scale+'px';label.textContent=stationName(h);
  }
 }
 function showStation(id){focusedStation=id;const h=nodes[id],detail=$('corridor-detail');detail.replaceChildren();const title=document.createElement('h2');title.textContent=stationName(h);detail.append(title);const related=corridors.filter(c=>c.segments.some(s=>s.nodes.includes(id)));const p=document.createElement('p');p.textContent=tr(related.length?'关联物流通道':'区域参考节点，尚未关联通道');detail.append(p);for(const c of related){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});detail.append(b);}}

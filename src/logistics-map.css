@@ -10,4 +10,6 @@
 .corridor-source-link{display:block;color:#156b63;font-size:13px;margin:6px 0;overflow-wrap:anywhere}
 
 .station-selected{fill:#fff4d6;stroke:#b84a25;stroke-width:2.5}
+.station-label{font-family:system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-weight:600;fill:#18363d}
+.station-label.station-hover{font-weight:700}
 @media(max-width:600px){.corridor-tools label{flex:1 1 42%;min-width:0}.corridor-tools label:has(#station-search){flex-basis:100%}.corridor-tools select,.corridor-tools input{min-width:0;width:100%}.map-caption #node-count{display:inline}}

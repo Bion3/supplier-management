@@ -21,7 +21,7 @@ html[lang=en] .hub-corridor-en{display:block}
 .hub-map-route-sea{stroke-dasharray:1.6 3}
 .hub-map-route-planned{stroke-dasharray:4 3}
 .hub-map-station{fill:#fff;stroke:#3b626d;stroke-width:.95;vector-effect:non-scaling-stroke}
-.hub-map-point text{font:500 18px system-ui,sans-serif;fill:#29464d;stroke:#fafbf7;stroke-width:2px;paint-order:stroke;stroke-linejoin:round}
+.hub-map-point text{font:600 18px system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#18363d;stroke:#fff;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .hub-map-en,html[lang=en] .hub-map-zh{display:none}
 html[lang=en] .hub-map-en{display:inline}
 .hub-map-meta{padding:8px 0 4px}
@@ -41,7 +41,7 @@ html[lang=en] .hub-map-en{display:inline}
 
 .hub-map-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .hub-map-actions button{min-height:44px;padding:6px 10px;font-size:13px;white-space:nowrap}
-.hub-map-point-secondary text{font-size:14px;fill:#3f5a61;stroke-width:1.8px}
+.hub-map-point-secondary text{font-size:14px;font-weight:500;fill:#344f57;stroke-width:2.4px}
 .hub-map-point-secondary .hub-map-station,.hub-map-point-dot .hub-map-station{stroke:#57717a}
 @media(max-width:640px){#hub-overview-map .hub-map-point-secondary text{display:none}}
 
