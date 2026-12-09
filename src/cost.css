@@ -290,3 +290,15 @@ html.workspace-embedded .cost-page-heading{display:none}
  #workspace:has(#goods)>.panel:is(.cost-query-panel,.cost-combination-panel){padding:8px 9px}
 }
 @media(max-width:345px){#goods>.fields{grid-template-columns:minmax(0,1fr)}}
+
+/* The query card normally clips its contents. Let the open destination picker
+   overlay subsequent panels without enlarging the query card. */
+#workspace>.cost-query-panel:has(#cost-destination-panel:not([hidden])){overflow:visible;position:relative;z-index:5}
+#goods #cost-destination-panel{max-height:var(--cost-picker-height,340px);overscroll-behavior:contain;scrollbar-gutter:stable}
+#goods #cost-destination-panel[data-opens-up=true]{top:auto;bottom:calc(100% + 4px)}
+#goods .cost-destination-common{background:#f3f6ff;border:1px solid #e1e8ff;border-radius:7px;padding:6px 7px;margin:0 0 5px}
+#goods .cost-destination-common h4{color:#284ac7}
+#goods .cost-destination-common .cost-destination-option{background:white;border-color:#d9e2fc;color:#2744a8}
+#goods .cost-destination-option.is-picked{border-color:#4260d4;background:#eaf0ff}
+#goods .cost-destination-option:focus-visible{outline:2px solid #4260d4;outline-offset:-2px}
+@media(max-width:600px){#goods .cost-destination-option{min-height:40px}}

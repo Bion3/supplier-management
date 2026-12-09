@@ -184,7 +184,7 @@ test('internal quote page uses FCL/LCL tabs and one searchable grouped destinati
  for(const key of ['data-cost-mode="fcl"','data-cost-mode="lcl"','id="destination"','id="cost-destination-panel"','id="cost-destination-groups"','id="cost-destination-toggle"'])assert.ok(html.includes(key),key);
  for(const retired of ['id="destination-region"','id="destination-country"','id="cost-destination-list"'])assert.equal(html.includes(retired),false,retired);
  assert.match(code,/function renderDestinationGroups\(/);
- assert.match(code,/grouped\.get\(region\)\.get\(country\)\.push\(name\)/);
+ assert.match(code,/buildDestinationMenu\(names,query\)/);
  assert.match(code,/destinationChoices\(pricedDestinations\[kind\]/);
  assert.match(code,/data-choose-destination/);
  assert.match(code,/function toggleDestinationPanel\(/);

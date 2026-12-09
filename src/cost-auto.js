@@ -1,7 +1,7 @@
 import {segmentLink} from './cost-quote-audit.js';
 import {login,listSuppliers,cloudRequest,syncAuthShell} from './cloud.js';
 import {estimateFcl,estimateFclVariants,estimateLcl,diagnoseFclMatches} from './cost-unified-model.js';
-import {classifyQuoteDestination,destinationChoices} from './cost-destination-options.js';
+import {buildDestinationMenu,destinationChoices} from './cost-destination-options.js';
 import {costCombinationAudit} from './cost-combination-audit.js';
 import {combinationPriceColumns,combinationSegments} from './cost-combination-columns.js';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -111,29 +111,32 @@ function paintCostMode(){
   button.classList.toggle('active',active);
  });
 }
+let pickedDestination='',suppressDestinationFocus=false;
 function renderDestinationGroups(){
  const kind=$('transport').value;
- const query=$('destination').value.trim().toLocaleLowerCase();
+ const value=$('destination').value.trim(),query=value===pickedDestination?'':value;
  const names=destinationChoices(pricedDestinations[kind]||[],kind);
- const filtered=names.filter(name=>{
-  const {region,country}=classifyQuoteDestination(name);
-  return !query||[name,region,country].some(v=>v.toLocaleLowerCase().includes(query));
- });
- const grouped=new Map();
- for(const name of filtered){
-  const {region,country}=classifyQuoteDestination(name);
-  if(!grouped.has(region))grouped.set(region,new Map());
-  if(!grouped.get(region).has(country))grouped.get(region).set(country,[]);
-  grouped.get(region).get(country).push(name);
- }
- const html=[...grouped.entries()].map(([region,countries])=>
-  `<section class="cost-destination-region"><h4>${esc(region)}</h4>${[...countries.entries()].map(([country,stations])=>
-   `<div class="cost-destination-country"><div class="cost-destination-country-name">${esc(country)}</div><div class="cost-destination-stations">${stations.map(name=>
-    `<button type="button" class="cost-destination-option" data-choose-destination="${esc(name)}">${esc(name)}</button>`).join('')}</div></div>`
+ const {common,regions,matched}=buildDestinationMenu(names,query);
+ const buttons=stations=>stations.map(name=>`<button type="button" class="cost-destination-option${name===pickedDestination?' is-picked':''}" data-choose-destination="${esc(name)}">${esc(name)}</button>`).join('');
+ const pinned=common.length?`<section class="cost-destination-region cost-destination-common"><h4>常用站点</h4><div class="cost-destination-stations">${buttons(common)}</div></section>`:'';
+ const html=regions.map(([region,countries])=>
+  `<section class="cost-destination-region"><h4>${esc(region)}</h4>${countries.map(([country,stations])=>
+   `<div class="cost-destination-country"><div class="cost-destination-country-name">${esc(country)}</div><div class="cost-destination-stations">${buttons(stations)}</div></div>`
   ).join('')}</section>`
  ).join('');
- $('cost-destination-groups').innerHTML=html||'<p class="cost-destination-empty">没有匹配的已有启用价的站点，可直接输入其他目的地进行核算。</p>';
- $('cost-destination-help').textContent=query?'匹配 '+filtered.length+' 个':'已录价 '+names.length+' 站';
+ $('cost-destination-groups').innerHTML=pinned+html||'<p class="cost-destination-empty">未找到已录价站点，仍可直接输入目的站。</p>';
+ $('cost-destination-help').textContent=query?'匹配 '+matched+' 个':'已录价 '+names.length+' 站';
+ $('cost-destination-panel').scrollTop=0;
+}
+function positionDestinationPanel(){
+ const panel=$('cost-destination-panel');
+ if(panel.hidden)return;
+ const r=panel.parentElement.getBoundingClientRect();
+ if(r.bottom<=0||r.top>=window.innerHeight){toggleDestinationPanel(false);return;}
+ const below=window.innerHeight-r.bottom-10,above=r.top-10;
+ const up=below<236&&above>below;
+ panel.dataset.opensUp=String(up);
+ panel.style.setProperty('--cost-picker-height',Math.max(0,Math.floor(Math.min(up?above:below,340)))+'px');
 }
 function toggleDestinationPanel(open){
  const panel=$('cost-destination-panel');
@@ -141,11 +144,11 @@ function toggleDestinationPanel(open){
  $('destination').setAttribute('aria-expanded',String(open));
  $('cost-destination-toggle').setAttribute('aria-expanded',String(open));
  $('cost-destination-toggle').setAttribute('aria-label',open?'收起目的站选择':'展开目的站选择');
- if(open)renderDestinationGroups();
+ if(open){renderDestinationGroups();positionDestinationPanel();}
 }
 function setCostMode(kind){
  if(kind===$('transport').value)return;
- $('transport').value=kind;$('destination').value='';
+ $('transport').value=kind;$('destination').value='';pickedDestination='';
  mode();paintCostMode();toggleDestinationPanel(false);renderDestinationGroups();invalidate();
 }
 document.querySelectorAll('[data-cost-mode]').forEach(b=>b.addEventListener('click',()=>setCostMode(b.dataset.costMode)));
@@ -154,11 +157,12 @@ $('cost-destination-toggle').addEventListener('click',()=>{
  toggleDestinationPanel(open);
  if(open)$('destination').focus();
 });
-$('destination').addEventListener('focus',()=>toggleDestinationPanel(true));
-$('destination').addEventListener('input',()=>toggleDestinationPanel(true));
+$('destination').addEventListener('focus',()=>{if(!suppressDestinationFocus)toggleDestinationPanel(true);});
+$('destination').addEventListener('input',()=>{pickedDestination='';toggleDestinationPanel(true);});
 $('destination').addEventListener('keydown',e=>{
- if(e.key==='Escape')toggleDestinationPanel(false);
- if(e.key==='ArrowDown'&&!$('cost-destination-panel').hidden){
+ if(e.key==='Escape'&&!$('cost-destination-panel').hidden){e.preventDefault();toggleDestinationPanel(false);}
+ if(e.key==='ArrowDown'){
+  if($('cost-destination-panel').hidden)toggleDestinationPanel(true);
   const first=$('cost-destination-groups').querySelector('button');
   if(first){e.preventDefault();first.focus();}
  }
@@ -166,12 +170,18 @@ $('destination').addEventListener('keydown',e=>{
 $('cost-destination-groups').addEventListener('click',e=>{
  const option=e.target.closest('[data-choose-destination]');
  if(!option)return;
- $('destination').value=option.dataset.chooseDestination;
+ pickedDestination=option.dataset.chooseDestination;$('destination').value=pickedDestination;
  toggleDestinationPanel(false);invalidate();
  $('destination').dispatchEvent(new Event('change',{bubbles:true}));
+ if(e.detail===0)focusDestinationWithoutOpening();
 });
+function focusDestinationWithoutOpening(){
+ suppressDestinationFocus=true;$('destination').focus();suppressDestinationFocus=false;
+}
 $('cost-destination-groups').addEventListener('keydown',e=>{
- if(e.key==='Escape'){toggleDestinationPanel(false);$('destination').focus();}
+ if(e.key==='Escape'){
+  e.preventDefault();toggleDestinationPanel(false);focusDestinationWithoutOpening();return;
+ }
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
   const list=[...$('cost-destination-groups').querySelectorAll('button')],index=list.indexOf(document.activeElement);
   if(index>=0){e.preventDefault();list[(index+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus();}
@@ -180,6 +190,9 @@ $('cost-destination-groups').addEventListener('keydown',e=>{
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('.cost-destination-field'))toggleDestinationPanel(false);
 });
+document.addEventListener('focusin',e=>{if(!e.target.closest('.cost-destination-field'))toggleDestinationPanel(false);});
+window.addEventListener('resize',positionDestinationPanel);
+window.addEventListener('scroll',positionDestinationPanel,{passive:true});
 async function loadDestinationChoices(){
  async function fetchStations(table){
   const result=[];

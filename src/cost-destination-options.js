@@ -28,11 +28,44 @@ const groups=[
  ['东南亚','老挝',/老挝|万象|琅勃拉邦|纳堆/],
  ['中国境内','中国',/郑州|西安|阿拉山口|满洲里|阳平|果斯/]
 ];
+// Default shortcuts follow the core routes. The menu only surfaces real,
+// confirmed destination labels, never a guessed or automatically added rate.
+const usual=[
+ ['欧洲','波兰',['华沙','Warsaw','Warszawa']],
+ ['欧洲','波兰',['马拉舍维奇','马拉','Małaszewicze','Malaszewicze','Malaszewicze PKP']],
+ ['欧洲','德国',['汉堡','Hamburg']],
+ ['欧洲','德国',['杜伊斯堡','杜堡','Duisburg','D3T','DIT']],
+ ['欧洲','匈牙利',['布达佩斯','Budapest']],
+ ['欧洲','捷克',['布拉格','Prague','Praha']],
+ ['欧洲','意大利',['米兰','Milan','Milano']],
+ ['欧洲','英国',['伦敦','London']],
+ ['俄罗斯及独联体','俄罗斯',['莫斯科','Moscow','Moskva']],
+ ['中亚','哈萨克斯坦',['阿拉木图','Almaty']],
+ ['中亚','乌兹别克斯坦',['塔什干','Tashkent','Toshkent']]
+];
+const regionOrder=['欧洲','俄罗斯及独联体','中亚','西亚及高加索','东南亚','中国境内','未分类'];
+const countryAliases={
+ 波兰:'Poland Polska',德国:'Germany Deutschland',匈牙利:'Hungary Magyarország',捷克:'Czech Czechia',
+ 意大利:'Italy Italia',英国:'United Kingdom UK Britain',俄罗斯:'Russia',哈萨克斯坦:'Kazakhstan',
+ 乌兹别克斯坦:'Uzbekistan',荷兰:'Netherlands Holland',比利时:'Belgium',法国:'France',土耳其:'Turkey Türkiye'
+};
+const fold=v=>String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ł/g,'l').trim();
+const simpleLabel=name=>fold(String(name).replace(/[（(].*$/,'').trim().replace(/(?:铁路站|总站|站)$/,''));
+function usualFor(name){
+ if(/[\/／、＋+]|→/.test(name))return -1;
+ const simple=simpleLabel(name);
+ return usual.findIndex(([,country,aliases])=>aliases.some(alias=>{
+  const key=fold(alias);
+  return simple===key||simple===fold(country)+key;
+ }));
+}
 export function classifyQuoteDestination(raw){
  const name=String(raw||'').trim();
  if(!name)return {region:'未分类',country:'待核实'};
  // Mixed-country/multi-stop records need human classification, not an invented country.
  if(/[\/／]/.test(name)&&!(/莫斯科|塔什干|阿拉木图/.test(name)))return {region:'未分类',country:'待核实'};
+ const rank=usualFor(name);
+ if(rank>=0){const [region,country]=usual[rank];return {region,country};}
  const m=groups.find(([region,country,re])=>re.test(name));
  return m?{region:m[0],country:m[1]}:{region:'未分类',country:'待核实'};
 }
@@ -48,4 +81,30 @@ export function destinationChoices(rows,kind,{region='',country=''}={}){
   names.add(d);
  }
  return [...names].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+}
+
+export function buildDestinationMenu(names,query=''){
+ const terms=fold(query).split(/\s+/).filter(Boolean);
+ const matched=names.flatMap(name=>{
+  const {region,country}=classifyQuoteDestination(name),rank=usualFor(name);
+  const search=fold([name,region,country,countryAliases[country],...(usual[rank]?.[2]||[])].filter(Boolean).join(' '));
+  return terms.every(term=>search.includes(term))?[{name,region,country,rank}]:[];
+ });
+ const common=[];
+ for(let rank=0;rank<usual.length;rank++){
+  const entries=matched.filter(row=>row.rank===rank);
+  const best=entries.find(row=>fold(row.name)===fold(usual[rank][2][0]))||entries[0];
+  if(best)common.push(best.name);
+ }
+ const pinned=new Set(common);
+ const groups=new Map();
+ for(const row of matched){
+  if(pinned.has(row.name))continue;
+  if(!groups.has(row.region))groups.set(row.region,new Map());
+  const countries=groups.get(row.region);
+  if(!countries.has(row.country))countries.set(row.country,[]);
+  countries.get(row.country).push(row.name);
+ }
+ const regions=regionOrder.filter(region=>groups.has(region)).map(region=>[region,[...groups.get(region)].sort(([a],[b])=>a.localeCompare(b,'zh-CN'))]);
+ return {common,regions,matched:matched.length};
 }
