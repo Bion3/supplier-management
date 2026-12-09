@@ -35,7 +35,7 @@ function normalizeFclInput(input,data){
 export function candidates(i,data){
  const matchesBox=r=>box(r.quote.container)===box(i.box)||(box(i.box)==='40HQ'&&r.quote.container==='40尺');
  return {
-  rail:usable(data.fcl||[],i).filter(r=>placeMatches(r.origin,i.station)&&placeMatches(r.destination,i.destination)&&r.quote.scope==='站到站'&&r.quote.equipment===i.equipment&&matchesBox(r)&&(r.quote.unit==='柜'||box(r.quote.unit)===box(i.box))),
+  rail:usable(data.fcl||[],i).filter(r=>placeMatches(r.origin,i.station)&&placeMatches(r.destination,i.destination)&&(r.quote.scope==='站到站'||i.auditOnly&&String(r.quote.scope).startsWith('站到站（'))&&r.quote.equipment===i.equipment&&matchesBox(r)&&(r.quote.unit==='柜'||box(r.quote.unit)===box(i.box))),
   truck:i.truck?usable(data.trucks||[],i).filter(r=>(!i.pickupPlace?.trim()||placeMatches(r.origin,i.pickupPlace))&&loadingMatches(r.quote.loadingPlace,i.origin)&&placeMatches(r.destination,i.station)&&box(r.quote.container)===box(i.box)):[],
   rent:i.rent&&i.equipment==='SOC'?usable(data.rentals||[],i).filter(r=>placeMatches(r.origin,i.station)&&placeMatches(r.destination,i.destination)&&box(r.quote.container)===box(i.box)&&(!r.quote.service||r.quote.service==='整柜')):[]
  };
@@ -76,6 +76,7 @@ export function estimateFcl(input,data,choices={}){
   const list=available[key],r=choices[key]?list.find(x=>x.id===choices[key]):list[0];if(!r){pending.push(label+'：未匹配适用报价');return;}
   sources[key]=structuredClone(r);const q=r.quote;
   if(r.status!=='confirmed')pending.push(label+'：待确认参考报价');
+  if(i.auditOnly&&(q.manualPricingOnly||q.unreleasedOnly||q.trainFrom||q.trainUntil||q.departures?.length||key==='rail'&&q.scope!=='站到站'||/另计|另收|待填|单询|另询|待确认|需确认/.test(q.notes||'')))pending.push(label+'：限用、人工核价或费用条件需核实');
   validity.push({name:label,quoteId:r.id,...procurementValidity(r,i.date)});
   if(q.price===0)pending.push(label+'：采购金额为零，需人工确认');
   if(key==='rail'&&box(q.container)!==box(i.box))pending.push(label+'：原价仅注明40尺，需确认适用40HQ');

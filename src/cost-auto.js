@@ -4,6 +4,7 @@ import {login,listSuppliers,cloudRequest,syncAuthShell} from './cloud.js';
 import {estimateFcl,estimateFclVariants,estimateLcl,diagnoseFclMatches} from './cost-unified-model.js';
 import {addPagerAfter} from './pagination.js';
 import {classifyQuoteDestination,destinationChoices} from './cost-destination-options.js';
+import {costCombinationAudit} from './cost-combination-audit.js';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let data={},suppliers=[],history=[],matches=[],selected=null,choices={},activeInput=null,busy=false,historyPage=1,pricedDestinations={lcl:[],fcl:[]};
 const pager=addPagerAfter($('history'),'cost-history',n=>{historyPage=n;renderHistory();});
@@ -12,7 +13,52 @@ $('date').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'
 async function all(table){const rows=[];for(let offset=0;;offset+=500){const batch=await cloudRequest(`${table}?select=*&order=created_at.desc,id.asc&limit=500&offset=${offset}`);rows.push(...batch);if(batch.length<500)return rows;}}
 function read(){const out={};for(const id of ['transport','scope','origin','station','destination','date','box','equipment','pickupPlace','profitMode','webValidUntil'])out[id]=$(id).value.trim();for(const id of ['pieces','weight','volume','quantity','fx','profit','eurFx','webRange','webMinimum'])out[id]=$(id).value===''?null:Number($(id).value);for(const id of ['truck','rent','preview'])out[id]=$(id).checked;if($('pickupMode').value==='manual')out.pickupOverride={amount:$('pickupAmount').value===''?null:Number($('pickupAmount').value),currency:$('pickupCurrency').value,reason:$('pickupReason').value.trim()};if(out.equipment==='COC')out.rent=false;return out;}
 function mode(){const fcl=$('transport').value==='fcl';document.querySelectorAll('[data-lcl]').forEach(el=>{el.hidden=fcl;el.querySelectorAll('input,select').forEach(control=>control.disabled=fcl);});document.querySelectorAll('[data-fcl]').forEach(el=>{el.hidden=!fcl;el.querySelectorAll('input,select').forEach(control=>control.disabled=!fcl);});$('rent').disabled=!fcl||$('equipment').value==='COC';$('pickup-place-wrap').hidden=!fcl;const origin=$('origin-field');origin.hidden=false;origin.querySelector('input').disabled=false;paintCostMode();}
-function invalidate(){$('supplier-comparison').hidden=true;$('comparison-rows').innerHTML='';$('match-diagnostics').hidden=true;$('match-diagnostics').textContent='';selected=null;activeInput=null;choices={};$('result').textContent='输入已改变，请重新匹配价格并核算。';$('save').disabled=true;$('publish').disabled=true;$('segments').innerHTML='';$('alternatives').hidden=true;}
+let combinationIndex=null,combPage=1;
+const combPageSize=12;
+function resetCombinationAudit(){
+ combinationIndex=null;combPage=1;
+ $('cost-combinations-badge').textContent='';
+ $('cost-combinations-pages').hidden=true;
+ $('cost-combinations-list').replaceChildren();
+ $('cost-combinations-summary').textContent='请先在上方核算，再展开查看采购版本和费用明细。';
+}
+function renderCombinationAudit(){
+ if(!$('cost-combinations').open||!activeInput)return;
+ if(!combinationIndex)combinationIndex=costCombinationAudit(activeInput,data);
+ const {total}=combinationIndex;
+ const pages=Math.max(1,Math.ceil(total/combPageSize));
+ combPage=Math.min(pages,Math.max(1,combPage));
+ const start=(combPage-1)*combPageSize;
+ $('cost-combinations-badge').textContent=' · '+total.toLocaleString()+' 组';
+ $('cost-combinations-summary').textContent=total?`共 ${total.toLocaleString()} 组，本页第 ${start+1}–${Math.min(total,start+combPageSize)} 组。金额按本票货量和汇率计算；缺价费用不视为 0。`:'没有匹配的铁路费用组合。请核对线路、箱型、采购状态或在上方勾选待确认参考价。';
+ $('cost-combinations-pages').hidden=pages<=1;
+ $('cost-combinations-prev').disabled=combPage<=1;
+ $('cost-combinations-next').disabled=combPage>=pages;
+ $('cost-combinations-page').max=pages;$('cost-combinations-page').value=combPage;
+ $('cost-combinations-list').innerHTML=combinationIndex.page(start,combPageSize).map((item,n)=>{
+  const est=item.estimate,r=est?.result;
+  const rows=item.sources.map(([segment,src])=>{
+   const q=src?.quote||src?.inputs?.railUnitCost||{};
+   const d=item.dates.find(x=>x.label===segment);
+   const basis=(q.price??q.unit);
+   const basisText=(basis!==null&&basis!==undefined&&basis!==''&&Number.isFinite(Number(basis)))?((q.currency||'币种待定')+' '+basis+(q.price!==undefined?' / '+(q.unit||'待补单位'):' / 计费方')):'金额或规则待核对';
+   const special=!src&&segment==='国内提货'&&activeInput.pickupOverride?activeInput.pickupOverride:null;
+   return '<tr><td>'+esc(segment)+'</td><td>'+esc(src?supplier(src.supplier_id||src.inputs?.external?.[src.inputs?.selected]?.supplierId):special?'本次手工提货费':'未匹配')+(src?' <small>版本 '+esc(src.id)+'</small>':'')+'</td><td>'+esc(special?special.currency+' '+special.amount:basisText)+'</td><td>'+esc(d?[d.from||'起期待补',d.until||'止期待补',d.status].join(' · '):'—')+'</td><td><a href="'+segmentLink(segment,activeInput.transport)+'">价格库</a></td></tr>';
+  }).join('');
+  const details=(r?.lines||[]).map(l=>'<li>'+esc(l.name)+' · '+esc(l.basis)+' · USD '+esc(Number(l.value).toFixed(2))+'</li>').join('');
+  return '<details class="cost-combination-row"><summary><strong>'+esc((start+n+1)+'. '+(est?.label||'待核查组合'))+'</strong><span>'+esc(item.complete?'所选费用完整':'待核 / 缺价')+'</span>'+
+   (r?' <small>'+esc((item.complete?'成本 ':'已知小计 ')+'USD '+r.cost.toFixed(2))+'</small>':'')+'</summary>'+
+   (item.from||item.until?'<p>已知分项的有效期交集：'+esc(item.from||'待补')+' 至 '+esc(item.until||'待补')+'</p>':'')+
+   (item.issues.length?'<p class="pending">'+esc(item.issues.join('；'))+'</p>':'')+
+   (rows?'<div class="table-wrap"><table><thead><tr><th>费用段</th><th>供应商 / 采购版本</th><th>原始采购价</th><th>有效期 / 状态</th><th>查看</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
+   (details?'<ul>'+details+'</ul>':'')+'</details>';
+ }).join('');
+}
+$('cost-combinations').addEventListener('toggle',renderCombinationAudit);
+$('cost-combinations-prev').onclick=()=>{combPage--;renderCombinationAudit();};
+$('cost-combinations-next').onclick=()=>{combPage++;renderCombinationAudit();};
+$('cost-combinations-page').onchange=e=>{combPage=Math.floor(Number(e.target.value)||1);renderCombinationAudit();};
+function invalidate(){resetCombinationAudit();$('supplier-comparison').hidden=true;$('comparison-rows').innerHTML='';$('match-diagnostics').hidden=true;$('match-diagnostics').textContent='';selected=null;activeInput=null;choices={};$('result').textContent='输入已改变，请重新匹配价格并核算。';$('save').disabled=true;$('publish').disabled=true;$('segments').innerHTML='';$('alternatives').hidden=true;}
 function paintCostMode(){
  document.querySelectorAll('[data-cost-mode]').forEach(button=>{
   const active=button.dataset.costMode===$('transport').value;
@@ -185,10 +231,10 @@ function show(){
  $('publish').disabled=!r.complete||mid===null;
 
 }
-$('segments').onchange=e=>{if(e.target.hasAttribute('data-pickup')){activeInput.pickupQuoteId=e.target.value;delete activeInput.pickupOverride;const previous=selected.id;matches=estimateLcl(activeInput,data);selected=matches.find(m=>m.id===previous)||matches[0];segments();show();return;}const key=e.target.dataset.segment;if(!key||!activeInput)return;choices[key]=e.target.value;selected=estimateFcl(activeInput,data,choices);segments();show();};
+$('segments').onchange=e=>{if(e.target.hasAttribute('data-pickup')){activeInput.pickupQuoteId=e.target.value;delete activeInput.pickupOverride;const previous=selected.id;combinationIndex=null;matches=estimateLcl(activeInput,data);selected=matches.find(m=>m.id===previous)||matches[0];segments();show();renderCombinationAudit();return;}const key=e.target.dataset.segment;if(!key||!activeInput)return;choices[key]=e.target.value;selected=estimateFcl(activeInput,data,choices);segments();show();};
 $('goods').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$('compute').disabled=true;const input=read(),fingerprint=JSON.stringify(input);invalidate();try{$('notice').textContent='正在读取最新采购价格…';await loadData(input);if(JSON.stringify(read())!==fingerprint){$('notice').textContent='输入已变化，请重新核算。';return;}activeInput=input;
  if(input.transport==='fcl'){matches=estimateFclVariants(input,data,{limit:35});selected=matches[0]||null;if(!selected&&input.station?.trim()){selected=estimateFcl(input,data,choices);matches=[selected];}}else{matches=estimateLcl(input,data);selected=matches[0]||null;}for(const item of [selected,...matches].filter(Boolean))Object.assign(item.inputs,{webRange:input.webRange,webMinimum:input.webMinimum,webValidUntil:input.webValidUntil});
- $('options').innerHTML=matches.map((m,i)=>`<option value="${i}">${esc(m.label)} · USD ${m.result.cost.toFixed(2)}${m.result.complete?'':' · 参考'}</option>`).join('');$('alternatives').hidden=matches.length<2;segments();show();$('notice').textContent='已按路线及规格匹配采购价格；有效期展示在报价结果下方，不作为匹配限制。';
+ $('options').innerHTML=matches.map((m,i)=>`<option value="${i}">${esc(m.label)} · USD ${m.result.cost.toFixed(2)}${m.result.complete?'':' · 参考'}</option>`).join('');$('alternatives').hidden=matches.length<2;segments();show();renderCombinationAudit();$('notice').textContent='已按路线及规格匹配采购价格；有效期展示在报价结果下方，不作为匹配限制。';
  }catch(error){selected=null;$('segments').innerHTML='';$('result').textContent=error.message;$('save').disabled=true;$('notice').textContent='测算未完成，请检查输入或价格库。';}finally{busy=false;$('compute').disabled=false;}};
 $('options').onchange=()=>{selected=matches[Number($('options').value)]||matches[0];segments();show();};
 function renderHistory(){const p=pager.update(history.length,historyPage);historyPage=p.page;$('history').innerHTML=history.slice(p.start,p.end).map((h,j)=>`<button class="secondary" data-history="${p.start+j}">${esc(h.route)} · ${esc(new Date(h.created_at).toLocaleString())}</button>`).join('')||'暂无历史测算';}

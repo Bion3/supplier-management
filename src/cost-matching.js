@@ -11,9 +11,12 @@ const missing=(name)=>({...blankRate(),status:'draft',rule:'unknown',source:name
 export function matchCosts(input,rates,plans){
  if(!input.origin.trim()||!input.destination.trim())return [];
  if(!Number.isInteger(input.pieces)||input.pieces<=0)throw Error('件数必须是正整数');
- const valid=currentRates(rates,input.date),replaced=new Set(plans.map(p=>p.supersedes_id).filter(Boolean));const result=[];
- for(const plan of plans.filter(p=>!replaced.has(p.id)&&p.status==='confirmed'&&(!p.inputs.importSource||p.inputs.railUnitCost?.complete===true)&&placeMatches(p.destination,input.destination))){
-  const config=structuredClone(plan.inputs),volume=input.volume,weight=input.weight,fx=config.fx;
+ const valid=input.auditOnly&&input.preview?rates.filter(r=>['confirmed','draft'].includes(r.status)):currentRates(rates,input.date),replaced=new Set(plans.map(p=>p.supersedes_id).filter(Boolean));const result=[];
+ for(const plan of plans.filter(p=>!replaced.has(p.id)&&(p.status==='confirmed'||input.auditOnly&&input.preview&&p.status==='draft')&&(input.auditOnly||!p.inputs.importSource||p.inputs.railUnitCost?.complete===true)&&placeMatches(p.destination,input.destination))){
+  const config=structuredClone(plan.inputs),volume=input.volume,weight=input.weight,fx=input.fx??config.fx;
+  if(input.fx!==undefined)config.fx=input.fx;
+  if(input.profit!==undefined)config.profit=input.profit;
+  if(input.profitMode)config.profitMode=input.profitMode;
   // A confirmed rail unit tariff is the source of truth. Do not silently
   // manufacture a per-RT price by dividing an own-train container cost pool.
   config.railUnitCost=config.railUnitCost||(
@@ -48,7 +51,8 @@ export function matchCosts(input,rates,plans){
   }else{
     // An unknown intercity trunk must stay missing, not be invented as 0 or
     // substituted with freight from another origin city.
-    combos.push({p:null,l:null,missingLinehaul:true});
+    if(input.auditOnly&&(stationPickups.length||shared.length)){for(const p of [...stationPickups,...shared])combos.push({p,l:null,missingLinehaul:true});}
+    else combos.push({p:null,l:null,missingLinehaul:true});
   }
   const scored=combos.map(c=>{try{let score=0,price=0;for(const q of [c.p,c.l])if(q){const r=domesticCost(snapshot(q),volume,weight,fx,input.date);score+=r.complete?1:0;price+=r.usd;}return {...c,score,price};}catch{return {...c,score:-1,price:Infinity};}}).sort((a,b)=>Number(!!b.p&&!!(b.l||b.directPickup)&&b.score===1+Number(!!b.l))-Number(!!a.p&&!!(a.l||a.directPickup)&&a.score===1+Number(!!a.l))||Number(!!b.p&&!b.p.quote.sharedPickup)-Number(!!a.p&&!a.p.quote.sharedPickup)||b.score-a.score||a.price-b.price);
   let chosen=scored[0];if(input.pickupQuoteId){const specific=scored.find(c=>c.p?.id===input.pickupQuoteId);if(specific)chosen=specific;}

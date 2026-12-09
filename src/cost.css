@@ -173,3 +173,12 @@ main>.panel,#workspace>.panel{margin-top:16px;padding:20px}summary{cursor:pointe
 #goods .cost-destination-option:hover,#goods .cost-destination-option:focus-visible{border-color:#1a8d7c;background:#e9f7f3;outline:none}
 #goods .cost-destination-empty{font-size:12px;padding:12px;color:#64748b}
 @media(max-width:650px){#goods .cost-destination-panel{max-height:290px}}
+.cost-combination-panel { min-width: 0; }
+.cost-combination-panel summary span { margin-inline-start: .55rem; }
+.cost-combination-pages { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.65rem 0; }
+.cost-combination-pages[hidden] { display:none; }
+.cost-combination-pages input { width:5rem; }
+.cost-combination-row { border-top:1px solid #dce3ea; padding:.35rem 0; overflow-wrap:anywhere; }
+.cost-combination-row summary small { margin-inline-start:.5rem; display:inline-block; }
+.cost-combination-row td small { display:block; }
+.cost-combination-row .table-wrap { max-width:100%; overflow:auto; }
