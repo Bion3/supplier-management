@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+import {trackingChartData} from '../src/tracking-charts.js';
+import {excludeFutureActuals} from '../src/tracking-model.js';
 import {dateValue,parseSheets,stage,summarize,stats,days,attachDomestic,workbookSheets,trainKey,departureInfo,fromXianDays} from '../src/tracking-model.js';
 test('reject incomplete and invalid dates; retain serial Excel clock values',()=>{assert.equal(dateValue('2026/10/'),null);assert.equal(dateValue('2026/02/30'),null);assert.equal(dateValue('2026/10/09 03:50'),'2026-10-09T03:50:00');assert.equal(dateValue(46300),'2026-10-05T00:00:00');assert.equal(days('2026-10-10T00:00:00','2026-10-09T00:00:00'),null);});
 const fixture=()=>[{name:'WB1009-605 FTS',rows:[[],[null,'Update time','Current Location','kms to Brest','Latest ATA KZH border','Latest ATD KZH border','Remark',null,null,null,null,null,null,'Latest ATA Duis'],[null,'2026/10/20','Orsk',2921,'2026/10/11 12:00','2026/10/18 12:00','ATD XIAN 2026/10/09 03:50',null,null,null,null,null,null,'2026/10/25 10:00'],[null,null,'Tobol',3500,null,null,'part 2-1 unit'],[null,null,null,null,'Latest ATA Brest'],[null,null,null,null,'2026/10/24 01:00'],[null,'No.','Container','Part','remark','Size','Destination','ATA Mala','ETD  Mala','ATD Mala','ETA DEST','ATA DEST','Pick-up notice /ATB/MRN','Destination terminal'],[null,1,'XAGU1234567','part 1',null,'40HQ','dui','2026/10/23',null,'2026/10/24','2026/10/25','2026/10/25',null,'DIT'],[null,2,'XAGU1234568','part 2','detached','40HQ','dui',null,null,null,'2026/10/27',null,null,'DIT']]}];
@@ -11,3 +13,18 @@ test('confirmed label date supplies day precision without fabricating an actual 
 test('actual departure overrides label date for elapsed time',()=>{const t={departure:'2026-10-05T12:00:00',planned:'2026-10-04T00:00:00',asOf:'2026-10-30'};assert.equal(fromXianDays(t,'2026-10-07T00:00:00'),1.5);assert.equal(departureInfo(t).precision,'time');});
 test('same-day operator services remain distinct and do not share a guessed domestic ATD',()=>{const a={key:trainKey('112999 XIAN-2551 WB0101'),operator:'RTSB',asOf:'2026-10-30'},b={...a,key:trainKey('113000 XIAN-2552 WB0101')};assert.notEqual(a.key,b.key);attachDomestic([a,b],[{name:'WB0101-RTSB-1',operator:'RTSB',departure:'2026-01-01T03:50:00'}]);assert.equal(a.departure,undefined);assert.equal(b.departure,undefined);});
 test('Excel used ranges beginning in B preserve physical column positions',()=>{const context={};vm.createContext(context);vm.runInContext(fs.readFileSync(new URL('../src/vendor/xlsx.full.min.js',import.meta.url),'utf8'),context);const XLSX=context.XLSX,s=fixture()[0],ws=XLSX.utils.aoa_to_sheet(s.rows);ws['!ref']='B1:N9';const sheets=workbookSheets({SheetNames:[s.name],Sheets:{[s.name]:ws}},XLSX);const t=parseSheets(sheets,{operator:'DB'}).trains[0];assert.equal(t.departure,'2026-10-09T03:50:00');assert.equal(t.borderArrival,'2026-10-11T12:00:00');assert.equal(t.events.length,2);});
+
+test('report cutoff excludes future actual nodes, retains source warning and future ETA',()=>{
+ const t={asOf:'2026-12-09',latest:{'Latest ATA Mala':'2026-12-10T00:00:00'},containers:[{row:19,mala:'2027-10-27T00:00:00',arrival:'2026-12-09T09:00:00',eta:'2026-12-12T00:00:00'}],events:[{at:'2026-12-10T01:00:00',row:3}]};
+ excludeFutureActuals(t);
+ assert.equal(t.containers[0].mala,null);assert.equal(t.containers[0].arrival,'2026-12-09T09:00:00');assert.equal(t.containers[0].eta,'2026-12-12T00:00:00');
+ assert.equal(t.events.length,0);assert.equal(t.dateWarnings.length,3);assert.equal(t.dateWarnings.find(x=>x.row===19).value,'2027-10-27T00:00:00');
+});
+test('charts count once per train or train and destination, retaining zero and excluding incomplete routes',()=>{
+ const a=(n)=>({operator:'DB',dispatchPrecision:'day',xianBorderDays:n,borderDays:0,dests:[{dest:'Hamburg',complete:true,totalDays:n+10,dateBased:true},{dest:'Warsaw',complete:false,totalDays:99}]});
+ const {operators,routes}=trackingChartData([a(3),a(4),a(5),{operator:'RTSB',dests:[{dest:'Warsaw',totalDays:null}]}],'xianBorderDays');
+ assert.equal(operators[0].mean,4);assert.equal(operators[0].estimated,3);assert.equal(operators[1].n,0);
+ assert.deepEqual(routes.map(x=>[x.name,x.n,x.median,x.p90]),[['DB / Hamburg',3,14,15]]);
+ assert.equal(trackingChartData([a(3)],'borderDays').operators[0].mean,0);
+ assert.equal(trackingChartData([a(3)],'borderDays').operators[0].estimated,0);
+});

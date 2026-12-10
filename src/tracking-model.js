@@ -66,6 +66,7 @@ export function parseSheets(sheets,{operator,filename,asOf}){
   const legacy=key.match(/WB(\d{2})(\d{2})(?:-|$)/);if(!planned&&legacy){const year=(departure||borderArrival||lastDate||asOf||'').slice(0,4);planned=dateValue(`${year}-${legacy[1]}-${legacy[2]}`);}
   const labelDate=(label,c)=>{const i=top.findIndex(r=>new RegExp(label,'i').test(str(r[c])));return i>=0?dateValue(top[i+1]?.[c]):null;};
   const t={key,name:sheet.name,operator,filename,asOf,departure,departureBasis:departure?'运营商 ATD XIAN':null,planned,borderArrival,borderDeparture,brestArrival:labelDate('Latest ATA Brest',4),brestDeparture:labelDate('Latest ATD Brest',5),latest,events,containers};
+  excludeFutureActuals(t);
   trains.push(t);
  }
  const merged=new Map();for(const x of incidents){const id=trainKey(x.train)+'|'+x.container+'|'+x.problem.toLowerCase();if(merged.has(id)){const p=merged.get(id);p.events.push(...x.events);p.finished=x.finished||p.finished;}else merged.set(id,x);}
@@ -74,13 +75,25 @@ export function parseSheets(sheets,{operator,filename,asOf}){
  if(!trains.length&&!incidents.length&&!domestic.length)warnings.push('未识别到支持的运踪模板');
  return {trains,incidents,domestic,warnings};
 }
+// ETA/ETD are forecasts; only actual nodes after the report cutoff are excluded.
+export function excludeFutureActuals(t){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(t.asOf||''))return t;
+ const warnings=[];
+ const clear=(obj,key,label,row)=>{const value=obj[key];if(value&&value.slice(0,10)>t.asOf){warnings.push({label,row,value});obj[key]=null;}};
+ for(const [key,label] of Object.entries({departure:'西安实发',borderArrival:'口岸实到',borderDeparture:'口岸实发',brestArrival:'布列斯特实到',brestDeparture:'布列斯特实发'}))clear(t,key,label);
+ for(const key of Object.keys(t.latest||{}))clear(t.latest,key,key);
+ for(const c of t.containers)for(const [key,label] of Object.entries({mala:'马拉实到',euDeparture:'欧洲段实发',arrival:'目的站实到'}))clear(c,key,label,c.row);
+ t.events=t.events.filter(e=>{if(e.at?.slice(0,10)>t.asOf){warnings.push({label:'位置更新',row:e.row,value:e.at});return false;}return true;});
+ if(warnings.length)t.dateWarnings=warnings;
+ return t;
+}
 export function attachDomestic(trains,domestic,universe=trains){
  for(const t of trains){
   if(t.departure)continue;
   const m=t.key.match(/WB(\d{4})/),year=(t.borderArrival||t.asOf||'').slice(0,4);
   if(!m)continue;
   if(universe.filter(p=>p.operator===t.operator&&p.key.match(/WB(\d{4})/)?.[1]===m[1]&&(p.borderArrival||p.asOf||'').slice(0,4)===year).length!==1)continue;
-  const matches=domestic.filter(d=>d.name.startsWith('WB'+m[1]+'-')&&d.operator.toUpperCase().trim()===t.operator&&d.departure?.startsWith(year));
+  const matches=domestic.filter(d=>d.name.startsWith('WB'+m[1]+'-')&&d.operator.toUpperCase().trim()===t.operator&&d.departure?.startsWith(year)&&d.departure.slice(0,10)<=t.asOf);
   if(matches.length===1){t.departure=matches[0].departure;t.departureBasis='国内运踪唯一匹配（运营商＋班次月日＋年份）';t.domesticTrain=matches[0].train;t.domesticEvents=matches[0].events;}
  }
  return trains;

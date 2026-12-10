@@ -1,3 +1,4 @@
+import {drawTrackingCharts,trackingMetrics} from './tracking-charts.js';
 import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
 import {DAY,days,ms,stats,recent,stage,departureInfo} from './tracking-model.js';
@@ -34,7 +35,12 @@ function render(){
  renderAnalysis(ts);renderTrains(rows);renderIncidents();renderSources();
 }
 function grouped(ts){const groups=new Map();for(const t of ts)for(const d of t.dests){if($('dest').value&&d.dest!==$('dest').value)continue;const key=t.operator+' / '+d.dest;if(!groups.has(key))groups.set(key,[]);groups.get(key).push({t,d});}return groups;}
+const metricSelect=$('tracking-chart-metric');
+metricSelect.replaceChildren(...trackingMetrics.map(m=>new Option(m.label,m.key)));
+const charts=ts=>drawTrackingCharts(ts,{metric:metricSelect.value,operatorRoot:$('tracking-operator-chart'),routeRoot:$('tracking-route-chart'),note:$('tracking-chart-note')});
+metricSelect.onchange=()=>charts(baseRows().map(r=>r.summary));
 function renderAnalysis(ts){
+ charts(ts);
  const root=$('analysis-rows');root.replaceChildren();exportRows=[];
  const groups=grouped(ts);$('dispatch-rows').replaceChildren();for(const op of [...new Set(ts.map(t=>t.operator))]){const list=ts.filter(t=>t.operator===op),b=stats(list.map(t=>t.xianBorderDays)),br=stats(list.map(t=>t.xianBrestDays)),m=stats(list.map(t=>t.xianMalaDays));row($('dispatch-rows'),[op,list.filter(t=>t.dispatchPrecision==='time').length+' / '+list.filter(t=>t.dispatchPrecision==='day').length,num(b.mean)+' / '+b.n,num(br.mean)+' / '+br.n,num(m.mean)+' / '+m.n]);}
  for(const [key,items] of [...groups].sort()){
@@ -43,6 +49,7 @@ function renderAnalysis(ts){
  }
  if(!groups.size)row(root,['所选范围暂无班次，请调整日期或运营商。']);
  const cmp=$('comparison');cmp.replaceChildren();const [start,end]=period(),length=(Date.parse(end)-Date.parse(start))/DAY+1;
+ if(!Number.isFinite(length)||length<1)return;
  const prevStart=new Date(Date.parse(start+'T00:00:00Z')-length*DAY).toISOString().slice(0,10),prevEnd=new Date(Date.parse(start+'T00:00:00Z')-DAY).toISOString().slice(0,10);
  const previous=baseRows(false).map(r=>r.summary).filter(t=>recent(t,prevStart,prevEnd)),prev=grouped(previous);
  $('border-comparison').replaceChildren();for(const op of [...new Set(ts.map(t=>t.operator))]){const a=stats(ts.filter(t=>t.operator===op).map(t=>t.borderDays)),b=stats(previous.filter(t=>t.operator===op).map(t=>t.borderDays));const change=a.n>=3&&b.n>=3?`，较前期${a.mean>b.mean?'延长':'缩短'} ${num(Math.abs(a.mean-b.mean))}`:'，样本不足，不判断趋势';$('border-comparison').append(el('div',`${op}：本期 ${num(a.mean)}（${a.n} 班），前期 ${num(b.mean)}（${b.n} 班）${change}。`,'tracking-comparison'));}
@@ -76,6 +83,7 @@ function renderSources(){const root=$('source-rows');root.replaceChildren();for(
 async function openDetail(r){$('detail-title').textContent=r.summary.name+' · '+r.operator;$('detail-body').textContent='正在读取逐箱运踪…';$('detail').showModal();try{
  const [result]=await cloudRequest('freight_tracking_reports?select=detail&id=eq.'+encodeURIComponent(r.id));if(!result)throw Error('未找到详情');const t=result.detail,root=$('detail-body');root.replaceChildren();
  root.append(el('p',`${t.filename} / ${t.name} · 报表截至 ${t.asOf}`),el('p',`西安发运：${t.departure?date(t.departure):departureInfo(t).value||'缺失'} · 依据：${departureInfo(t).basis} · 国内班次：${t.domesticTrain||'未关联'}`),el('p','顶部 Latest 节点仅作正常箱参考，不替代下方逐箱到达。','tracking-warning'));
+ if(t.dateWarnings?.length)root.append(el('p','晚于报表日期的原表节点（未计入统计）：'+t.dateWarnings.map(w=>w.label+(w.row?' · 来源行 '+w.row:'')+' · '+date(w.value)).join('；'),'tracking-warning'));
  const latest=el('p',Object.entries(t.latest).filter(([,v])=>v).map(([k,v])=>k+' '+date(v)).join('；'));root.append(latest);
  const wrap=el('div',null,'tracking-scroll'),table=el('table'),head=el('thead'),body=el('tbody');row(head,['箱号 / Part','目的站 / 场站','马拉实到','欧洲段实发','预计到达','实际到达','阶段 / 原文备注']);table.append(head,body);wrap.append(table);root.append(wrap);
  for(const c of t.containers)row(body,[withSmall(c.number,c.part+' · 来源行 '+c.row),withSmall(c.dest,c.terminal),date(c.mala),date(c.euDeparture),date(c.eta),date(c.arrival),withSmall(stage(c,t),c.remark)]);
