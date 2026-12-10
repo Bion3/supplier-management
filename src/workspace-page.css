@@ -138,7 +138,7 @@ body[data-density] table .table-order-button:hover,body[data-density] table .tab
 body[data-density] table th[aria-sort] .table-order-button{color:#2344bb;font-weight:700}
 
 /* Keep customer actions, identity and contact readable without wide filler. */
-body[data-density=crm] #workspace table:has(> #rows){table-layout:fixed;width:100%;min-width:935px}
+body[data-density=crm] #workspace table:has(> #rows){table-layout:fixed;width:min(100%,1040px);min-width:935px}
 body[data-density=crm] #workspace table:has(> #rows) :is(th,td){min-width:0;max-width:none;padding:5px 6px;line-height:1.35;overflow-wrap:anywhere}
 body[data-density=crm] #workspace table:has(> #rows) thead th{white-space:normal}
 body[data-density=crm] #workspace table:has(> #rows) th:first-child{width:35px}
