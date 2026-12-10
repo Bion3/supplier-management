@@ -1,4 +1,4 @@
-import {DAY,days,stats,TRACKING_ORIGIN} from './tracking-model.js';
+import {DAY,days,stats,TRACKING_ORIGIN,unfinishedProgress} from './tracking-model.js';
 const date = x => typeof x==='string'&&/^\d{4}-\d{2}-\d{2}/.test(x)?x.slice(0,10):'';
 const duration = x => Number.isFinite(x)&&x>=0;
 export const validPlanTarget=x=>Number.isInteger(x)&&x>=1&&x<=90;
@@ -33,6 +33,7 @@ export function planningGroups(reports,{end,lookback=90}){
    const unknown=t.dispatchPrecision==='unverified'||(!complete&&d.complete===true&&(!arrival||!duration(d.totalDays)))||!cutoff||cutoff<departDay||(!Number.isFinite(age)&&!complete);
    groups.get(key).points.push({id:report.id,name:t.name||t.key||report.train_key,departDay,cutoff,precise,age,complete,unknown,unverified:t.dispatchPrecision==='unverified',
     elapsed:complete?d.totalDays:null,arrival:complete?arrival:'',
+    progress:!complete?unfinishedProgress(t,d,cutoff):null,
     border:cutoff&&date(t.borderDeparture)&&date(t.borderDeparture)<=cutoff&&duration(t.borderDays)?t.borderDays:null,
     europe:complete&&duration(d.euDays)?d.euDays:null});
   }

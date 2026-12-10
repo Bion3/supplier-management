@@ -27,6 +27,19 @@ function distribution(root,summary,target){
  });
  root.append(svg,el('p','实心：按实发计时 · 空心：按发运日期估算；竖线：中位数 / P80 / 期限。','plan-legend'));
 }
+const pointText=p=>p? p.locations.join(' / ')+' · '+p.at.replace('T',' ').slice(0,16)+' · '+p.scope:'—';
+const progressTime=p=>p?.elapsed==null?'—':num(p.elapsed)+(p.precise?'':'（日期估算）');
+function renderUnfinished(root,outcomes){
+ root.replaceChildren();
+ const pending=outcomes.filter(p=>!p.complete).sort((a,b)=>(b.progress?.at||'').localeCompare(a.progress?.at||'')||b.departDay.localeCompare(a.departDay));
+ $('plan-progress-box').hidden=!pending.length;
+ for(const p of pending.slice(0,5)){
+  const row=el('tr');
+  for(const v of [p.name,pointText(p.progress),progressTime(p.progress)])row.append(el('td',v));
+  root.append(row);
+ }
+ $('plan-progress-notice').textContent='只算到原表最后一次位置记录，不算到今天，不计入全程时效。'+(pending.length>5?' 下方逐班明细可看全部 '+pending.length+' 班。':'');
+}
 function statusSummary(root,summary,target){
  root.replaceChildren();
  const {counts,eligible,rate}=summary;
@@ -45,7 +58,7 @@ export function mountTrackingPlan({readRows,readEnd,loadContainers}){
   const root=$('plan-detail-rows');root.replaceChildren();
   for(const p of [...summary.outcomes].sort((a,b)=>b.departDay.localeCompare(a.departDay))){
    const row=el('tr');
-   for(const value of [p.name,p.departDay,p.cutoff||'—',p.elapsed===null?'—':num(p.elapsed)+(p.precise?'':'（日期估算）'),labels[p.status]])row.append(el('td',value));
+   for(const value of [p.name,p.departDay,p.cutoff||'—',p.elapsed===null?'—':num(p.elapsed)+(p.precise?'':'（日期估算）'),pointText(p.progress),progressTime(p.progress),labels[p.status]])row.append(el('td',value));
    root.append(row);
   }
  }
@@ -65,6 +78,7 @@ export function mountTrackingPlan({readRows,readEnd,loadContainers}){
   distribution($('plan-distribution'),summary,target);
   $('plan-arrival-source').hidden=!(group.operator==='RTSB'&&group.dest==='Malaszewicze');
   statusSummary($('plan-counts'),summary,target);
+  renderUnfinished($('plan-progress-rows'),summary.outcomes);
   if(detail.open)renderDetail(summary);
   const peers=groups.filter(g=>g.origin===group.origin&&g.dest===group.dest&&g.service===group.service);
   $('plan-peer').hidden=peers.length<2;

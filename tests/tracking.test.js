@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+import {latestReportedPoint,unfinishedProgress} from "../src/tracking-model.js";
 import {parseHanouWorkbook} from '../src/tracking-hanou.js';
 import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
 import {trackingChartData} from '../src/tracking-charts.js';
@@ -93,4 +94,18 @@ test('Hanou joins workbook sheets, deduplicates box history and does not invent 
  const approved=summarize(parseHanouWorkbook(sheets,{filename:'test.xls',confirmLabel:true}).trains[0]);
  assert.equal(approved.dests[0].totalDays,39);
  assert.equal(approved.dispatchPrecision,'day');
+});
+
+test('unfinished progress uses observed points only and keeps it out of completed durations',()=>{
+ const recent={at:'2026-12-07T20:18:25',location:'Vyazma'};
+ const point=latestReportedPoint([{at:'2026-12-08T10:00:00',location:'ETA Prague'},{at:'2026-12-10T11:00:00',location:'Mala'},recent],'2026-12-09');
+ assert.deepEqual(point,{at:recent.at,locations:['Vyazma']});
+ const d={dest:'Malaszewicze',complete:false,unfinishedPoint:point};
+ const t={asOf:'2026-12-09',planned:'2026-10-20T00:00:00',dispatchPrecision:'day',operator:'汉欧',dests:[d]};
+ assert.equal(unfinishedProgress(t,d).elapsed,48);assert.equal(unfinishedProgress(t,d).scope,'未实到箱记录');
+ assert.equal(unfinishedProgress({...t,dispatchPrecision:'unverified'},d).elapsed,null);
+ assert.equal(unfinishedProgress(t,d,'2026-12-06'),null);
+ assert.equal(unfinishedProgress(t,{...d,complete:true}),null);
+ const [g]=planningGroups([{summary:t}],{end:'2026-12-09'});
+ assert.equal(g.points[0].progress.elapsed,48);assert.equal(summarizePlan(g.points,20).median,null);
 });

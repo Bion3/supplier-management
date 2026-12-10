@@ -117,12 +117,30 @@ export function stage(c,t){
  if(!t.borderDeparture&&locations.length&&locations.every(l=>!/Dostyk|Altynkol/i.test(l)))return '独联体段（ATD缺失）';
  if(t.brestArrival)return '布列斯特';if(t.borderDeparture)return '独联体段';if(t.borderArrival)return '口岸待转';if(t.departure)return '国内段';return '待确认';
 }
+export function latestReportedPoint(events,cutoff){
+ if(!cutoff)return null;
+ const actual=(events||[]).filter(e=>typeof e.at==='string'&&e.at.slice(0,10)<=cutoff&&typeof e.location==='string'&&e.location.trim()&&
+  !/^(?:ETA|ETD)\b|预计|预报|计划/i.test(e.location.trim()));
+ const at=actual.map(e=>e.at).sort().at(-1);
+ if(!at)return null;
+ return {at,locations:[...new Set(actual.filter(e=>e.at===at).map(e=>e.location.trim()))].sort().slice(0,3)};
+}
+export function unfinishedProgress(train,dest,cutoff=train.asOf){
+ if(dest?.complete===true||!cutoff)return null;
+ const destinationPoint=dest?.unfinishedPoint;
+ const point=destinationPoint||latestReportedPoint(train.locations,cutoff);
+ if(!point?.at||point.at.slice(0,10)>cutoff)return null;
+ // Existing summaries distinguish confirmed label days from unverified ones.
+ const ref={...train,asOf:cutoff,plannedConfirmed:train.dispatchPrecision!=='unverified'};
+ return {...point,elapsed:fromXianDays(ref,point.at),precise:!!train.departure,scope:destinationPoint?'未实到箱记录':'班次记录参考'};
+}
 export function summarize(t){
  const dests=[...new Set(t.containers.map(c=>c.dest))].map(dest=>{
   const cs=t.containers.filter(c=>c.dest===dest),arrived=cs.map(c=>destinationArrival(c,t)).filter(r=>r.at),last=arrived.map(r=>r.at).sort().at(-1)||null;
   const malas=cs.map(c=>c.mala).filter(Boolean).sort(),eus=cs.map(c=>c.euDeparture).filter(Boolean).sort();
   const stages={};for(const c of cs){const k=stage(c,t);stages[k]=(stages[k]||0)+1;}
-  return {dest,total:cs.length,arrived:arrived.length,arrival:last,...(arrived.some(r=>r.source==='ATA Mala')?{malaArrivalFallbacks:arrived.filter(r=>r.source==='ATA Mala').length}:{}),complete:arrived.length===cs.length,totalDays:arrived.length===cs.length?fromXianDays(t,last):null,dateBased:!t.departure&&!!t.planned&&t.plannedConfirmed!==false,malaDays:malas.length===cs.length?days(t.borderDeparture,malas.at(-1)):null,euDays:arrived.length===cs.length&&eus.length===cs.length?days(eus[0],last):null,stages};
+  const point=arrived.length<cs.length?latestReportedPoint(cs.filter(c=>!destinationArrival(c,t).at).flatMap(c=>c.trace||[]),t.asOf):null;
+  return {dest,total:cs.length,arrived:arrived.length,arrival:last,...(point?{unfinishedPoint:point}:{}),...(arrived.some(r=>r.source==='ATA Mala')?{malaArrivalFallbacks:arrived.filter(r=>r.source==='ATA Mala').length}:{}),complete:arrived.length===cs.length,totalDays:arrived.length===cs.length?fromXianDays(t,last):null,dateBased:!t.departure&&!!t.planned&&t.plannedConfirmed!==false,malaDays:malas.length===cs.length?days(t.borderDeparture,malas.at(-1)):null,euDays:arrived.length===cs.length&&eus.length===cs.length?days(eus[0],last):null,stages};
  });
  const stages={};for(const c of t.containers){const k=stage(c,t);stages[k]=(stages[k]||0)+1;}
  const last=t.events.map(e=>e.at).filter(Boolean).sort().at(-1)||null;

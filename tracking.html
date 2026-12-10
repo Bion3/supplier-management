@@ -23,6 +23,10 @@
     <div id="plan-counts" class="plan-counts"></div><p id="plan-rate" aria-live="polite"></p>
    </section>
   </div>
+  <section class="plan-box plan-stages" id="plan-progress-box" hidden aria-labelledby="plan-progress-title">
+   <h4 id="plan-progress-title">未到齐 · 最近位置与累计用时</h4>
+   <p id="plan-progress-notice"></p><div class="plan-scroll" role="region" aria-label="未到齐班次的最近记录" tabindex="0"><table><thead><tr><th scope="col">班次</th><th scope="col">最近位置 / 记录时间</th><th scope="col">发运到记录点</th></tr></thead><tbody id="plan-progress-rows"></tbody></table></div>
+  </section>
   <section class="plan-box plan-stages" aria-labelledby="plan-stages-title">
    <div class="plan-stage-head"><div><h4 id="plan-stages-title">核对慢在哪一段</h4><p>按发运日分组，对比近 30 天与前 30 天的中位数。任一期少于 3 班不判断变化。</p></div><button type="button" class="secondary" id="plan-load-mala">读取马拉待转</button></div>
    <div class="plan-scroll" role="region" aria-label="分段时效比较" tabindex="0"><table><thead><tr><th scope="col">节点</th><th scope="col">近 30 天</th><th scope="col">前 30 天</th><th scope="col">变化</th></tr></thead><tbody id="plan-stage-rows"></tbody></table></div>
@@ -33,7 +37,7 @@
    <p id="plan-peer-note"></p><div class="plan-scroll" role="region" aria-label="同路线运营商对照" tabindex="0"><table><thead><tr><th scope="col">运营商</th><th scope="col">已到齐 / 总样本</th><th scope="col">中位数</th><th scope="col">P80</th><th scope="col">期限内到齐 / 可判定</th></tr></thead><tbody id="plan-peer-rows"></tbody></table></div>
   </details>
   <details id="plan-detail"><summary>查看班次日期和到齐明细</summary>
-   <div class="plan-scroll" role="region" aria-label="逐班发运和到齐明细" tabindex="0"><table><thead><tr><th scope="col">班次</th><th scope="col">班次日期</th><th scope="col">统计截至</th><th scope="col">到齐时效</th><th scope="col">期限状态</th></tr></thead><tbody id="plan-detail-rows"></tbody></table></div>
+   <div class="plan-scroll" role="region" aria-label="逐班发运和到齐明细" tabindex="0"><table><thead><tr><th scope="col">班次</th><th scope="col">班次日期</th><th scope="col">统计截至</th><th scope="col">到齐时效</th><th scope="col">最近位置 / 记录时间</th><th scope="col">累计到记录点</th><th scope="col">期限状态</th></tr></thead><tbody id="plan-detail-rows"></tbody></table></div>
   </details>
  </div>
 </section>

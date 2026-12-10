@@ -4,7 +4,7 @@ import {shiftPlanDay} from './tracking-plan-model.js';
 import {drawTrackingCharts,trackingMetrics} from './tracking-charts.js';
 import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
-import {DAY,days,ms,stats,recent,stage,departureInfo,destinationArrival,TRACKING_ORIGIN} from './tracking-model.js';
+import {DAY,days,ms,stats,recent,stage,departureInfo,destinationArrival,TRACKING_ORIGIN,unfinishedProgress} from './tracking-model.js';
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const num=v=>v==null?'—':v.toFixed(1)+'天',date=v=>v?v.replace('T',' ').slice(0,16):'—';
 let reports=[],incidents=[],imports=[],page=1,tab='analysis',candidate=null,busy=false,asOf='',exportRows=[];
@@ -83,7 +83,8 @@ function renderTrains(rows){
  for(const r of rows.slice((page-1)*20,page*20)){
   const t=r.summary,button=el('button','详情','secondary');button.onclick=()=>openDetail(r);
   const phase=historical(t)?'历史待确认':Object.entries(t.stages).map(([k,n])=>k+' '+n+'箱').join(' / '),stale=days(t.lastUpdate,t.asOf+'T23:59:59');
-  const vals=[withSmall(t.name,(t.origin||TRACKING_ORIGIN)+' · '+t.operator),withSmall(t.departure?date(t.departure):(t.planned||'').slice(0,10),t.dispatchBasis||'班次标签（日级）'),t.dests.map(d=>d.dest).join(' / '),t.arrived+' / '+t.total,withSmall(phase,t.remarks?t.remarks+'箱有原文备注':''),withSmall(t.locations.map(e=>e.location+(e.remark?' · '+e.remark:'')).join('；')||'无有效位置更新',date(t.lastUpdate)+(t.arrived<t.total&&stale>3?' · 距报表 '+Math.floor(stale)+'天':'')),num(t.borderDays),button];row(root,vals);
+  const progress=t.dests.map(d=>unfinishedProgress(t,d)).filter(Boolean).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  const vals=[withSmall(t.name,(t.origin||TRACKING_ORIGIN)+' · '+t.operator),withSmall(t.departure?date(t.departure):(t.planned||'').slice(0,10),t.dispatchBasis||'班次标签（日级）'),t.dests.map(d=>d.dest).join(' / '),t.arrived+' / '+t.total,withSmall(phase,t.remarks?t.remarks+'箱有原文备注':''),withSmall(progress?.locations.join(' / ')||t.locations.map(e=>e.location+(e.remark?' · '+e.remark:'')).join('；')||'无有效位置更新',progress?date(progress.at)+' · '+progress.scope+(progress.elapsed==null?'':' · 累计 '+num(progress.elapsed)+(progress.precise?'':'（估算）')):date(t.lastUpdate)+(t.arrived<t.total&&stale>3?' · 距报表 '+Math.floor(stale)+'天':'')),num(t.borderDays),button];row(root,vals);
  }
  if(!rows.length)row(root,['没有匹配班列。']);$('page-info').textContent=`共 ${rows.length} 班 · 第 ${page} / ${pages} 页`;$('prev').disabled=page===1;$('next').disabled=page===pages;
  if(tab==='transit')exportRows=rows.map(({summary:t})=>[t.name,t.operator,t.departure||'',t.planned||'',t.arrived,t.total,t.lastUpdate||'',t.borderDays??'']);
