@@ -86,3 +86,9 @@
 .month-detail{margin-top:8px}#month-slow-list{font-size:12px;line-height:1.45;padding-left:18px;margin:7px 0 0}
 .month-method{padding:5px 0 0}.month-method summary{font-size:12px;color:#375d63;cursor:pointer}
 @media(max-width:460px){.month-card .plan-controls label:first-child{width:100%}.month-card .plan-controls label:last-child{width:auto}.month-rows{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.tracking-date-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px;margin-top:7px;font-size:12px;color:#456168}
+.tracking-date-tools>[role="group"]{display:flex;flex-wrap:wrap;gap:4px}
+.tracking-date-tools button{font-size:12px;padding:4px 7px;min-height:31px}
+.tracking-date-tools button[aria-pressed=true]{background:#1e665a;color:white}
+#tracking-applied-period{font-size:12px;font-variant-numeric:tabular-nums;color:#28575a}

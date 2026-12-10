@@ -7,8 +7,7 @@ export function shiftPlanDay(day,delta){
  const n=Date.parse(date(day)+'T00:00:00Z');
  return Number.isFinite(n)?new Date(n+delta*DAY).toISOString().slice(0,10):'';
 }
-export function planningGroups(reports,{end,lookback=90}){
- const start=shiftPlanDay(end,1-lookback);
+export function planningGroups(reports,{end,start=shiftPlanDay(end,-89)}){
  if(!start)return [];
  const groups=new Map(),seen=new Set();
  for(const report of reports){
@@ -63,12 +62,18 @@ export function malaPlanDays(containers,dest,cutoff){
  // Avoid estimating a whole train from a single transfer when most boxes have no paired milestones.
  return values.length>=Math.ceil(rows.length/2)?stats(values).median:null;
 }
-export function comparePlanStages(points,end,mala=new Map()){
- const mid=shiftPlanDay(end,-29),first=shiftPlanDay(end,-59);
+export function trackingDateWindows(start,end){
+ const span=(Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/DAY+1;
+ if(!Number.isInteger(span)||span<1)return null;
+ return {start,end,span,previousStart:shiftPlanDay(start,-span),previousEnd:shiftPlanDay(start,-1)};
+}
+export function comparePlanStages(points,end,mala=new Map(),start=shiftPlanDay(end,-29)){
+ const range=trackingDateWindows(start,end);
+ if(!range)return [];
  return planStages.map(stage=>{
   const value=p=>stage.key==='mala'?mala.get(p.id):p[stage.key];
   const aggregate=(lo,hi)=>stats(points.filter(p=>p.departDay>=lo&&p.departDay<=hi).map(value).filter(duration));
-  const now=aggregate(mid,end),previous=aggregate(first,shiftPlanDay(mid,-1));
+  const now=aggregate(range.start,range.end),previous=aggregate(range.previousStart,range.previousEnd);
   return {...stage,now,previous,delta:now.n>=3&&previous.n>=3?now.median-previous.median:null};
  });
 }

@@ -2,13 +2,13 @@
 <section class="tracking-head"><div><p class="eyebrow">EURASIAGO / RAIL OPERATIONS</p><h1>运踪与时效</h1><p>按起运站查看班列进度和铁路时效。</p></div><div class="tracking-actions"><button id="refresh">刷新</button><button id="show-import" class="secondary">导入运踪</button><button id="export" class="secondary">导出当前列表</button></div></section>
 <p id="sync" role="status">正在读取运踪…</p>
 <section id="import-panel" class="tracking-panel" hidden><h2>导入运营商原表</h2><p>支持附件中的 CIS/EU、异常记录及国内运踪 XLS/XLSX 模板。相同文件自动跳过；逐表解析，只保存新增或变化内容，保留历史版本。</p><div class="tracking-filters"><label>来源 / 运营商<select id="import-operator"><option>DB</option><option>RTSB</option><option value="汉欧">汉欧（武汉吴家山）</option><option>XIAN（运营商未注明）</option><option>CN</option></select></label><label>报表截至日期<input id="import-date" type="date" required></label><label>选择文件<input id="import-file" type="file" accept=".xls,.xlsx"></label><label id="hanou-date-label" hidden><input type="checkbox" id="hanou-date-confirmed"> 已核实班次编号日期是发运日（按日估算）</label><button id="preview-import">解析预览</button></div><p class="tracking-note">每天操作：选择运营商 → 填报表截至日期 → 选当天原表 → 解析预览 → 确认增量导入。可上传完整累计表，无需手动删除旧班次。DB / RTSB 异常表分别再导入一次；国内表选 CN。</p><p id="import-info" role="status"></p><button id="save-import" hidden>确认增量导入</button></section>
-<section class="tracking-panel tracking-controls"><div class="tracking-filters"><label>起运站<select id="origin"><option value="">全部起运站</option></select></label><label>运营商<select id="operator"><option value="">全部运营商</option></select></label><label>目的站<select id="dest"><option value="">全部目的站</option></select></label><label>班次日期从<input type="date" id="from"></label><label>至<input type="date" id="to"></label><label>搜索班次或完整箱号<input type="search" id="query" placeholder="WB1010 / XAGU…"></label><button id="reset" class="secondary">最近30天</button></div><details class="dense-help"><summary>筛选与取数口径</summary><p class="tracking-note">优先按实际发运日期筛选；缺实际时刻时采用工作表班次标签中的西安发运日期（日级），并注明来源。全部分析均以附件报表截至日为准。</p></details></section>
+<section class="tracking-panel tracking-controls"><div class="tracking-filters"><label>起运站<select id="origin"><option value="">全部起运站</option></select></label><label>运营商<select id="operator"><option value="">全部运营商</option></select></label><label>目的站<select id="dest"><option value="">全部目的站</option></select></label><label>班次日期从<input type="date" id="from"></label><label>至<input type="date" id="to"></label><label>搜索班次或完整箱号<input type="search" id="query" placeholder="WB1010 / XAGU…"></label></div><div class="tracking-date-tools" aria-label="统一统计日期"><span>统计范围</span><div role="group" aria-label="常用日期"><button type="button" class="secondary" data-period-days="30">近30天</button><button type="button" class="secondary" data-period-days="60">近60天</button><button type="button" class="secondary" data-period-days="90">近90天</button><button type="button" class="secondary" data-period-days="365">近一年</button></div><strong id="tracking-applied-period" role="status"></strong></div><details class="dense-help"><summary>筛选与取数口径</summary><p class="tracking-note">优先按实际发运日期筛选；缺实际时刻时采用工作表班次标签中的西安发运日期（日级），并注明来源。全部分析均以附件报表截至日为准。</p></details></section>
 <section id="kpis" class="tracking-kpis" aria-label="运踪概览"></section>
 <nav class="tracking-tabs" aria-label="运踪视图"><button data-tab="analysis" aria-pressed="true">时效分析</button><button data-tab="transit" aria-pressed="false">在途班列</button><button data-tab="incidents" aria-pressed="false">异常记录</button><button data-tab="sources" aria-pressed="false">导入记录</button></nav>
 <section id="analysis" class="tracking-panel" aria-labelledby="tracking-analysis-title"><h2 id="tracking-analysis-title">铁路时效分析 <span class="tracking-origin-label" id="tracking-origin-label">按起运站分组</span></h2>
 <section class="plan-card month-card" id="tracking-month" aria-labelledby="month-title">
  <div class="plan-head"><div><h3 id="month-title">月度时效趋势</h3><p id="month-signal" role="status" aria-live="polite"></p></div>
- <div class="plan-controls"><label>路线 / 运营商<select id="month-route" disabled></select></label><label>月份<select id="month-window"><option value="6">近 6 个月</option><option value="12">近 12 个月</option></select></label></div></div>
+ <div class="plan-controls"><label>路线 / 运营商<select id="month-route" disabled></select></label></div></div>
  <p id="month-status" role="status">正在读取…</p>
  <div id="month-body" hidden>
   <div id="month-plot"></div>
@@ -21,11 +21,11 @@
    <ul id="month-slow-list" aria-label="已到齐用时最长的班次"></ul>
   </div>
  </div>
- <details class="month-method"><summary>统计口径</summary><p>按发运月、同起运站／目的站／运营商及已知服务类型分组。月已结束、至少 8 班到齐且覆盖 80% 才可比较；未成熟月份只画已到齐样本的空心点，不连线。P80 至少需 10 个到齐样本。</p><p>用此前 3 个可比月的中位数作为基准，慢 3 天标橙，慢 5 天标红。这是排期提示，不是到货承诺。点月份看超期未见到齐班次和各段变化；各段至少各有 3 个样本才显示差值。</p></details>
+ <details class="month-method"><summary>统计口径</summary><p>按发运月、同起运站／目的站／运营商及已知服务类型分组。月已结束、至少 8 班到齐且覆盖 80% 才可比较；未成熟月份只画已到齐样本的空心点，不连线。P80 至少需 10 个到齐样本。</p><p>只显示选中日期，部分月份不预警。历史同线路数据只用于对照。用此前 3 个可比月的中位数作为基准，慢 3 天标橙，慢 5 天标红。这是排期提示，不是到货承诺。点月份看超期未见到齐班次和各段变化；各段至少各有 3 个样本才显示差值。</p></details>
 </section>
 <section id="tracking-plan" class="plan-card" aria-labelledby="plan-title">
  <div class="plan-head"><div><h3 id="plan-title">发运参考卡</h3></div>
- <div class="plan-controls"><label>参考窗口<select id="plan-window"><option value="90">近 90 天</option><option value="60">近 60 天</option></select></label>
+ <div class="plan-controls">
  <label>客户期限（天）<input id="plan-target" type="number" min="1" max="90" value="20" inputmode="numeric"></label>
  <label>路线 / 运营商<select id="plan-route" disabled></select></label></div></div>
  <p id="plan-empty" role="status">正在读取班次…</p>
@@ -45,8 +45,8 @@
    <p id="plan-progress-notice"></p><div class="plan-scroll" role="region" aria-label="未到齐班次的最近记录" tabindex="0"><table><thead><tr><th scope="col">班次</th><th scope="col">最近位置 / 记录时间</th><th scope="col">发运到记录点</th></tr></thead><tbody id="plan-progress-rows"></tbody></table></div>
   </section>
   <section class="plan-box plan-stages" aria-labelledby="plan-stages-title">
-   <div class="plan-stage-head"><div><h4 id="plan-stages-title">核对慢在哪一段</h4></div><button type="button" class="secondary" id="plan-load-mala">读取马拉待转</button></div>
-   <div class="plan-scroll" role="region" aria-label="分段时效比较" tabindex="0"><table><thead><tr><th scope="col">节点</th><th scope="col">近 30 天</th><th scope="col">前 30 天</th><th scope="col">变化</th></tr></thead><tbody id="plan-stage-rows"></tbody></table></div>
+   <div class="plan-stage-head"><div><h4 id="plan-stages-title">核对慢在哪一段</h4><p id="plan-previous-range"></p></div><button type="button" class="secondary" id="plan-load-mala">读取马拉待转</button></div>
+   <div class="plan-scroll" role="region" aria-label="分段时效比较" tabindex="0"><table><thead><tr><th scope="col">节点</th><th scope="col">所选期</th><th scope="col">前一期</th><th scope="col">变化</th></tr></thead><tbody id="plan-stage-rows"></tbody></table></div>
    <p id="plan-mala-error" role="status"></p>
 
   </section>
@@ -54,7 +54,7 @@
    <p>同起运站、目的站和运营商分组。原表未注明服务类型不猜测。P80 至少需 10 个到齐样本、覆盖 80%，不作为承诺。</p>
    <p id="plan-arrival-source" hidden>RTSB 马拉终到用逐箱 ATA Mala，不用顶部 Latest 或 ETA。</p>
    <p>期限比例不含尚未超期的未到齐班次和资料不足班次。无实到记录不代表确认仍在途。</p>
-   <p>近、前 30 天按发运日比较；任一期少于 3 班不判断变化。马拉待转看同箱马拉实到至欧洲段实发；成对记录不足一半不纳入。各段样本不同，不相加。</p>
+   <p>所选期与紧邻的上一等长时段按发运日比较；任一期少于 3 班不判断变化。马拉待转看同箱马拉实到至欧洲段实发；成对记录不足一半不纳入。各段样本不同，不相加。</p>
   </details>
   <details id="plan-peer" hidden><summary>对照同路线的其他运营商</summary>
    <p id="plan-peer-note"></p><div class="plan-scroll" role="region" aria-label="同路线运营商对照" tabindex="0"><table><thead><tr><th scope="col">运营商</th><th scope="col">已到齐 / 总样本</th><th scope="col">中位数</th><th scope="col">P80</th><th scope="col">期限内到齐 / 可判定</th></tr></thead><tbody id="plan-peer-rows"></tbody></table></div>

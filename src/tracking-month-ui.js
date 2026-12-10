@@ -29,9 +29,9 @@ function chart(root,rows){
  root.append(plot);
 }
 
-export function mountMonthlyTracking({readEnd,readScope,loadHistory,loadContainers,readTarget}){
- const route=$('month-route'),window=$('month-window'),drill=$('month-detail'),root=$('month-rows'),malaButton=$('month-load-mala');
- const cache=new Map();let groups=[],rows=[],source=[],scope={},routeKey='',monthKey='',end='',pending='',loaded='',loadVersion=0,malaVersion=0,malaBusy=false,malaError='',malaKey='';
+export function mountMonthlyTracking({readPeriod,readScope,loadHistory,loadContainers,readTarget}){
+ const route=$('month-route'),drill=$('month-detail'),root=$('month-rows'),malaButton=$('month-load-mala');
+ const cache=new Map();let groups=[],rows=[],source=[],scope={},routeKey='',monthKey='',start='',end='',pending='',loaded=null,loadVersion=0,malaVersion=0,malaBusy=false,malaError='',malaKey='';
  function target(){const value=Number(readTarget());return validPlanTarget(value)?value:DEFAULT_PLAN_TARGET;}
  function stageRows(row){
   const mala=new Map();
@@ -46,7 +46,7 @@ export function mountMonthlyTracking({readEnd,readScope,loadHistory,loadContaine
   malaButton.textContent=malaBusy?'读取中…':malaError?'重试马拉待转':malaKey===signature(row)?'马拉待转已读取':'读取马拉待转';
   $('month-mala-error').textContent=malaError;
  }
- const signature=row=>JSON.stringify([end,routeKey,row.month]);
+ const signature=row=>JSON.stringify([start,end,routeKey,row.month]);
  function drilldown(row){
   $('month-selected').textContent=row.month+' · '+row.status;
   const c=row.sample.counts;
@@ -61,8 +61,8 @@ export function mountMonthlyTracking({readEnd,readScope,loadHistory,loadContaine
  function render(){
   const position=groups.find(g=>g.key===routeKey);$('month-body').hidden=!position;
   if(!position)return;
-  rows=monthlyTracking(position.points,end,{target:target()});
-  const visible=rows.slice(-Number(window.value));
+  rows=monthlyTracking(position.points,end,{target:target(),displayFrom:start,historyFrom:historyFloor()});
+  const visible=rows;
   const highlighted=visible.filter(r=>r.tone==='slow'||r.tone==='very-slow');
   $('month-signal').textContent=highlighted.length?highlighted.map(r=>r.month+' '+signed(r.delta)).join('　'):'暂无可确认的变慢月份';
   chart($('month-plot'),visible);
@@ -80,31 +80,34 @@ export function mountMonthlyTracking({readEnd,readScope,loadHistory,loadContaine
   if(chosen)drilldown(chosen);
  }
  function resetDrill(){monthKey='';malaVersion++;malaBusy=false;malaError='';malaKey='';}
+ const historyFloor=()=>offsetMonth(start.slice(0,7),-11);
  function groupRows(){
-  const selected=source.filter(r=>(!scope.origin||(r.summary.origin||'西安')===scope.origin)&&(!scope.operator||r.operator===scope.operator));
+  const selected=source.filter(r=>(!scope.matchIds||scope.matchIds.has(r.id))&&(!scope.origin||(r.summary.origin||'西安')===scope.origin)&&(!scope.operator||r.operator===scope.operator));
   const filtered=scope.dest?selected.map(r=>({...r,summary:{...r.summary,dests:r.summary.dests.filter(d=>d.dest===scope.dest)}})):selected;
-  groups=planningGroups(filtered,{end,lookback:370});
+  groups=planningGroups(filtered,{end,start:historyFloor()+'-01'}).filter(g=>g.points.some(p=>p.departDay>=start));
   if(!groups.some(g=>g.key===routeKey)){routeKey=groups[0]?.key||'';resetDrill();}
   route.replaceChildren(...groups.map(g=>new Option(g.origin+' → '+g.dest+' · '+g.operator+(g.service?' · '+g.service:''),g.key)));
   route.disabled=!groups.length;route.value=routeKey;render();
   $('month-status').textContent=groups.length?'':'所选范围暂无月度样本。';
  }
  async function refresh({reload=false}={}){
-  end=readEnd();scope=readScope();if(!end)return;
-  if(reload)loaded='';
-  if(loaded===end){groupRows();return;}
-  if(pending===end)return;
-  const current=++loadVersion,until=end;pending=until;resetDrill();groups=[];source=[];route.disabled=true;route.replaceChildren();
+  const [from,until]=readPeriod();if(!from||!until||from>until)return;
+  if(start!==from||end!==until)resetDrill();
+  start=from;end=until;scope=readScope();
+  const floor=historyFloor()+'-01',key=floor+'|'+end;
+  if(reload)loaded=null;
+  if(loaded?.end===end&&loaded.floor<=floor){groupRows();return;}
+  if(pending===key)return;
+  const current=++loadVersion;pending=key;resetDrill();groups=[];route.disabled=true;route.replaceChildren();
   $('month-status').textContent='正在读取月度摘要…';render();
   try{
-   const data=await loadHistory(offsetMonth(until.slice(0,7),-11)+'-01',until);
+   const data=await loadHistory(floor,until);
    if(current!==loadVersion)return;
-   source=data;loaded=until;groupRows();
+   source=data;loaded={floor,end:until};groupRows();
   }catch(e){if(current===loadVersion)$('month-status').textContent='月度摘要读取失败，点「刷新」重试。';}
   finally{if(current===loadVersion)pending='';}
  }
  route.onchange=()=>{routeKey=route.value;resetDrill();render();};
- window.onchange=()=>{resetDrill();render();};
  root.onclick=e=>{
   const b=e.target.closest('button[data-month]');if(!b)return;
   resetDrill();monthKey=b.dataset.month;render();[...root.querySelectorAll('button')].find(x=>x.dataset.month===monthKey)?.focus({preventScroll:true});

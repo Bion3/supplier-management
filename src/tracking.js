@@ -1,31 +1,36 @@
 import {mountMonthlyTracking} from './tracking-month-ui.js';
 import {HANOU,WUHAN} from './tracking-hanou.js';
 import {mountTrackingPlan} from './tracking-plan-ui.js';
-import {shiftPlanDay} from './tracking-plan-model.js';
+import {shiftPlanDay,trackingDateWindows} from './tracking-plan-model.js';
 import {drawTrackingCharts,trackingMetrics} from './tracking-charts.js';
 import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
 import {DAY,days,ms,stats,recent,stage,departureInfo,destinationArrival,TRACKING_ORIGIN,unfinishedProgress} from './tracking-model.js';
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const num=v=>v==null?'—':v.toFixed(1)+'天',date=v=>v?v.replace('T',' ').slice(0,16):'—';
-let reports=[],incidents=[],imports=[],page=1,tab='analysis',candidate=null,busy=false,asOf='',exportRows=[];
+let reports=[],incidents=[],imports=[],page=1,tab='analysis',candidate=null,busy=false,asOf='',exportRows=[],applied=[],refreshQueued=false;
 function row(root,values){const r=el('tr');for(const v of values){const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=String(v??'—');r.append(td);}root.append(r);return r;}
 function withSmall(a,b){const d=el('div');d.append(el('strong',a),el('small',b));return d;}
 async function all(path){const rows=[];for(let offset=0;;offset+=500){const part=await cloudRequest(path+(path.includes('?')?'&':'?')+'limit=500&offset='+offset);rows.push(...part);if(part.length<500)return rows;}}
 let entryOrigin=new URLSearchParams(location.search).get('origin')||'';
 function selectedOp(){return $('operator').value;}
-function period(){return [$('from').value,$('to').value];}
+function selectedPeriod(){return [$('from').value,$('to').value];}
+function period(){return applied;}
+function sameRange(a,b){return a[0]===b[0]&&a[1]===b[1];}
 function baseRows(useRange=true){const [start,end]=period(),op=selectedOp(),origin=$('origin').value,dest=$('dest').value,q=$('query').value.trim().toUpperCase();return reports.filter(r=>(!op||r.operator===op)&&(!origin||(r.summary.origin||TRACKING_ORIGIN)===origin)).filter(r=>!useRange||recent(r.summary,start,end)).filter(r=>!dest||r.summary.dests.some(d=>d.dest===dest)).filter(r=>!q||r.summary.name.toUpperCase().includes(q)||r.summary.containerNos?.some(n=>n.includes(q))).map(r=>{if(!dest)return r;const d=r.summary.dests.find(d=>d.dest===dest);return {...r,summary:{...r.summary,dests:[d],total:d.total,arrived:d.arrived,stages:d.stages}};});}
 function historical(t){return t.dispatchPrecision!=='unverified'&&t.arrived<t.total&&(ms(t.asOf+'T23:59:59')-ms(t.departure||t.planned))/DAY>90;}
 function activeIncidents(){const [start,end]=period(),q=$('query').value.trim().toUpperCase(),op=selectedOp(),origin=$('origin').value,dest=$('dest').value,state=$('incident-state').value;return incidents.map(i=>i.detail).filter(i=>(!op||i.operator===op)&&(!origin||origin===(i.operator===HANOU?WUHAN:TRACKING_ORIGIN))&&(!dest||i.dest===dest)&&(!q||(i.train+' '+i.container).toUpperCase().includes(q))&&(!state||(state==='open'?i.open:!i.open))&&i.events.some(e=>e.at&&e.at.slice(0,10)>=start&&e.at.slice(0,10)<=end));}
-function setRange(){const end=asOf||new Date().toISOString().slice(0,10);$('to').value=end;$('from').value=new Date(Date.parse(end+'T00:00:00Z')-29*DAY).toISOString().slice(0,10);}
-async function refresh(){if(busy||!currentUser())return;busy=true;$('refresh').disabled=true;$('sync').textContent='正在读取运踪摘要…';try{
+function setRange(days=30){const end=asOf||new Date().toISOString().slice(0,10);$('to').value=end;$('from').value=shiftPlanDay(end,1-days);}
+async function refresh(){if(!currentUser())return;if(busy){refreshQueued=true;return;}busy=true;$('refresh').disabled=true;$('sync').textContent='正在读取运踪摘要…';try{
  imports=await cloudRequest('freight_tracking_imports?select=id,filename,operator,as_of,train_count,incident_count,status,created_at&order=as_of.desc,created_at.desc&limit=50');
  asOf=imports.filter(i=>i.status==='complete').map(i=>i.as_of).sort().at(-1)||'';
  if(!$('from').value)setRange();
- const [start,end]=period(),span=Math.max(1,(Date.parse(end)-Date.parse(start))/DAY+1),cutoff=new Date(Date.parse(start+'T00:00:00Z')-span*DAY).toISOString().slice(0,10);
- const planCutoff=shiftPlanDay(end,-89),reportCutoff=planCutoff<cutoff?planCutoff:cutoff;
- [reports,incidents]=await Promise.all([all('freight_tracking_latest?select=*&service_date=gte.'+reportCutoff+'&service_date=lte.'+end+'&order=operator,train_key'),all('freight_tracking_latest_incidents?select=*&last_update=gte.'+cutoff+'&order=id')]);
+ const chosen=selectedPeriod(),[start,end]=chosen,range=trackingDateWindows(start,end);
+ if(!range){$('sync').textContent='请选择有效的开始和结束日期。';return;}
+ const cutoff=range.previousStart;
+ const [nextReports,nextIncidents]=await Promise.all([all('freight_tracking_latest?select=*&service_date=gte.'+cutoff+'&service_date=lte.'+end+'&order=operator,train_key'),all('freight_tracking_latest_incidents?select=*&last_update=gte.'+cutoff+'&order=id')]);
+ if(!sameRange(chosen,selectedPeriod())){refreshQueued=!!trackingDateWindows(...selectedPeriod());return;}
+ reports=nextReports;incidents=nextIncidents;applied=chosen;
  const savedOp=$('operator').value,savedDest=$('dest').value,savedOrigin=$('origin').value||entryOrigin;entryOrigin='';
  $('origin').replaceChildren(new Option('全部起运站',''),...[...new Set(reports.map(r=>r.summary.origin||TRACKING_ORIGIN))].sort().map(v=>new Option(v,v)));
  $('origin').value=[...$('origin').options].some(o=>o.value===savedOrigin)?savedOrigin:'';
@@ -33,10 +38,13 @@ async function refresh(){if(busy||!currentUser())return;busy=true;$('refresh').d
  $('dest').replaceChildren(new Option('全部目的站',''),...[...new Set(reports.flatMap(r=>r.summary.dests.map(d=>d.dest)))].sort().map(v=>new Option(v,v)));
  $('operator').value=savedOp;$('dest').value=savedDest;
  if(!$('from').value)setRange();
- $('sync').textContent=`附件报表截至 ${asOf||'未导入'} · 加载所选日期、前一期及发运参考窗口摘要，共 ${reports.length} 班 · 最近 ${imports.length} 份导入记录。报表不是实时运踪。`;
+ $('sync').textContent=`报表截至 ${asOf||'未导入'} · 非实时运踪`;
+ $('tracking-applied-period').textContent=start+' 至 '+end;
+ for(const b of document.querySelectorAll('[data-period-days]'))b.setAttribute('aria-pressed',String(end===asOf&&start===shiftPlanDay(end,1-Number(b.dataset.periodDays))));
  render();
- }catch(e){$('sync').textContent='读取失败：'+e.message;$('sync').className='tracking-error';}finally{busy=false;$('refresh').disabled=false;}}
+ }catch(e){$('sync').textContent='读取失败：'+e.message;$('sync').className='tracking-error';}finally{busy=false;$('refresh').disabled=false;if(refreshQueued){refreshQueued=false;queueMicrotask(refresh);}}}
 function render(){
+ if(!applied.length)return;
  $('tracking-origin-label').textContent=$('origin').value?'起运站：'+$('origin').value:'按起运站分组';
  const rows=baseRows(),ts=rows.map(r=>r.summary),total=ts.reduce((s,t)=>s+t.total,0),arrived=ts.reduce((s,t)=>s+t.arrived,0),unknown=ts.filter(historical).reduce((s,t)=>s+t.total-t.arrived,0);
  const kpis=[['班列数',rows.length,'按班次统计'],['已到达箱',arrived,`共 ${total} 箱`],['未有实到记录',total-arrived,'含待转、在途及待确认'],['异常未关闭',activeIncidents().filter(i=>i.open).length,'按异常更新时间筛选'],['历史待确认箱',unknown,'超过90天且无实到记录']];
@@ -45,10 +53,10 @@ function render(){
  renderAnalysis(ts);renderTrains(rows);renderIncidents();renderSources();
 }
 const loadTrackingContainers=ids=>cloudRequest('freight_tracking_reports?select=id,containers:detail->containers&id=in.('+encodeURIComponent(ids.map(id=>'"'+id.replaceAll('\\','\\\\').replaceAll('"','\\"')+'"').join(','))+')');
-const renderPlan=mountTrackingPlan({readRows:()=>baseRows(false),readEnd:()=>period()[1],loadContainers:loadTrackingContainers});
+const renderPlan=mountTrackingPlan({readRows:()=>baseRows(false),readPeriod:period,loadContainers:loadTrackingContainers});
 const renderMonths=mountMonthlyTracking({
- readEnd:()=>period()[1],
- readScope:()=>({origin:$('origin').value,operator:selectedOp(),dest:$('dest').value}),
+ readPeriod:period,
+ readScope:()=>({origin:$('origin').value,operator:selectedOp(),dest:$('dest').value,matchIds:$('query').value.trim()?new Set(baseRows(false).map(r=>r.id)):null}),
  readTarget:()=>$('plan-target').value,
  loadContainers:loadTrackingContainers,
  loadHistory:async(start,end)=>{
@@ -142,8 +150,13 @@ async function saveImport(){if(!candidate)return;const c=candidate;$('save-impor
 function exportCsv(){const headers={analysis:['运营商/目的站','完整样本','平均全程','中位数','P90','口岸停留/样本','独联体/样本','欧洲/样本'],transit:['班次','运营商','实际发运','班次日期','实到箱','总箱数','位置更新','口岸天数'],incidents:['班次','运营商','箱号','目的站','问题','最新进展','更新时间','关闭状态'],sources:['文件','运营商','截至日期','班列','异常','状态']};const quote=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';const blob=new Blob(['\ufeff'+[headers[tab],...exportRows].map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=`运踪-${tab}-${asOf}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;for(const x of document.querySelectorAll('[data-tab]'))x.setAttribute('aria-pressed',String(x===b));for(const name of ['analysis','transit','incidents','sources'])$(name).hidden=name!==tab;render();};
 for(const id of ['origin','operator','dest','query','state','incident-state'])$(id).addEventListener(id==='query'?'input':'change',()=>{if($('from').value&&$('to').value&&$('from').value<=$('to').value){page=1;render();}});
-let rangeTimer;for(const id of ['from','to'])$(id).addEventListener('change',()=>{if($('from').value&&$('to').value&&$('from').value<=$('to').value){clearTimeout(rangeTimer);rangeTimer=setTimeout(()=>{page=1;refresh();},350);}});
+let rangeTimer;
+function applyDates(delay=0){clearTimeout(rangeTimer);if(!trackingDateWindows(...selectedPeriod())){$('sync').textContent='请选择有效日期；仍显示上次查询。';return;}
+ $('sync').textContent=applied.length?'正在切换日期；下方暂显示上次查询。':'正在读取运踪…';
+ rangeTimer=setTimeout(()=>{page=1;refresh();},delay);}
+for(const id of ['from','to'])$(id).addEventListener('change',()=>applyDates(250));
+for(const b of document.querySelectorAll('[data-period-days]'))b.onclick=()=>{setRange(Number(b.dataset.periodDays));applyDates();};
 for(const id of ['import-operator','import-date','import-file','hanou-date-confirmed'])$(id).addEventListener('change',()=>{candidate=null;$('save-import').hidden=true;$('hanou-date-label').hidden=$('import-operator').value!==HANOU;});
-$('refresh').onclick=()=>{if(tab==='analysis')void renderMonths({reload:true});void refresh();};$('reset').onclick=()=>{setRange();page=1;refresh();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('show-import').onclick=()=>{$('import-panel').hidden=!$('import-panel').hidden;};$('preview-import').onclick=previewImport;$('save-import').onclick=saveImport;$('close-detail').onclick=()=>$('detail').close();$('export').onclick=exportCsv;$('import-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'});if(currentUser())refresh();
+$('refresh').onclick=()=>{if(tab==='analysis'&&sameRange(period(),selectedPeriod()))void renderMonths({reload:true});void refresh();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('show-import').onclick=()=>{$('import-panel').hidden=!$('import-panel').hidden;};$('preview-import').onclick=previewImport;$('save-import').onclick=saveImport;$('close-detail').onclick=()=>$('detail').close();$('export').onclick=exportCsv;$('import-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'});if(currentUser())refresh();
 
 $('detail').addEventListener('close',()=>{$('detail-body').replaceChildren();});

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {offsetMonth,monthlyTracking,monthlyStageComparison} from "../src/tracking-month-model.js";
 import {latestReportedPoint,unfinishedProgress} from "../src/tracking-model.js";
 import {parseHanouWorkbook} from '../src/tracking-hanou.js';
-import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
+import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays,trackingDateWindows} from '../src/tracking-plan-model.js';
 import {trackingChartData} from '../src/tracking-charts.js';
 import {excludeFutureActuals,destinationArrival} from '../src/tracking-model.js';
 import {dateValue,parseSheets,stage,summarize,stats,days,attachDomestic,workbookSheets,trainKey,departureInfo,fromXianDays} from '../src/tracking-model.js';
@@ -131,4 +131,25 @@ test('monthly warning waits for three comparable months and never treats a small
  assert.equal(rows.find(r=>r.month==='2026-10').median,31);
  assert.equal(rows.find(r=>r.month==='2026-10').delta,null);
  assert.equal(offsetMonth('2026-01',-1),'2025-12');
+});
+
+test('date presets and custom windows give the plan the exact cohort and a separate equal prior period',()=>{
+ const range=trackingDateWindows('2026-11-20','2026-12-09');
+ assert.deepEqual(range,{start:'2026-11-20',end:'2026-12-09',span:20,previousStart:'2026-10-31',previousEnd:'2026-11-19'});
+ assert.equal(trackingDateWindows('2026-12-19','2026-12-09'),null);
+ const make=(date,n,border)=>Array.from({length:n},(_,i)=>({departDay:date,border,id:date+'-'+i}));
+ const stats=comparePlanStages([...make('2026-10-31',3,4),...make('2026-11-20',3,7),...make('2026-10-30',4,0)],range.end,new Map(),range.start);
+ assert.equal(stats[0].now.n,3);assert.equal(stats[0].previous.n,3);assert.equal(stats[0].delta,3);
+ const tr=date=>({id:date,summary:{name:date,operator:'DB',asOf:'2026-12-09',planned:date+'T00:00:00',dests:[{dest:'Hamburg',complete:false}]}});
+ const [group]=planningGroups([tr('2026-11-19'),tr('2026-11-20'),tr('2026-12-09'),tr('2026-12-10')],range);
+ assert.deepEqual(group.points.map(x=>x.departDay),['2026-11-20','2026-12-09']);
+});
+test('monthly trend honors the visible dates and preserves complete previous months as a separate baseline',()=>{
+ const point=(month,day,n)=>({departDay:month+'-'+day,cutoff:'2026-12-09',complete:true,elapsed:n});
+ const many=(m,day,n)=>Array.from({length:12},()=>point(m,day,n));
+ const rows=monthlyTracking([...many('2026-07','05',19),...many('2026-08','05',20),...many('2026-09','05',20),...many('2026-10','08',21),...many('2026-10','24',30),...many('2026-11','05',27)],
+  '2026-12-09',{displayFrom:'2026-10-22',historyFrom:'2026-01'});
+ assert.deepEqual(rows.map(x=>x.month),['2026-10','2026-11','2026-12']);
+ assert.equal(rows[0].median,30);assert.equal(rows[0].n,12);assert.equal(rows[0].status,'部分月份');assert.equal(rows[0].delta,null);
+ assert.equal(rows[1].delta,7);assert.deepEqual(rows[1].baselineMonths.map(r=>r.month),['2026-08','2026-09','2026-10']);
 });
