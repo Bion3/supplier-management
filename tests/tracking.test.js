@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
 import {trackingChartData} from '../src/tracking-charts.js';
-import {excludeFutureActuals} from '../src/tracking-model.js';
+import {excludeFutureActuals,destinationArrival} from '../src/tracking-model.js';
 import {dateValue,parseSheets,stage,summarize,stats,days,attachDomestic,workbookSheets,trainKey,departureInfo,fromXianDays} from '../src/tracking-model.js';
 test('reject incomplete and invalid dates; retain serial Excel clock values',()=>{assert.equal(dateValue('2026/10/'),null);assert.equal(dateValue('2026/02/30'),null);assert.equal(dateValue('2026/10/09 03:50'),'2026-10-09T03:50:00');assert.equal(dateValue(46300),'2026-10-05T00:00:00');assert.equal(days('2026-10-10T00:00:00','2026-10-09T00:00:00'),null);});
 const fixture=()=>[{name:'WB1009-605 FTS',rows:[[],[null,'Update time','Current Location','kms to Brest','Latest ATA KZH border','Latest ATD KZH border','Remark',null,null,null,null,null,null,'Latest ATA Duis'],[null,'2026/10/20','Orsk',2921,'2026/10/11 12:00','2026/10/18 12:00','ATD XIAN 2026/10/09 03:50',null,null,null,null,null,null,'2026/10/25 10:00'],[null,null,'Tobol',3500,null,null,'part 2-1 unit'],[null,null,null,null,'Latest ATA Brest'],[null,null,null,null,'2026/10/24 01:00'],[null,'No.','Container','Part','remark','Size','Destination','ATA Mala','ETD  Mala','ATD Mala','ETA DEST','ATA DEST','Pick-up notice /ATB/MRN','Destination terminal'],[null,1,'XAGU1234567','part 1',null,'40HQ','dui','2026/10/23',null,'2026/10/24','2026/10/25','2026/10/25',null,'DIT'],[null,2,'XAGU1234568','part 2','detached','40HQ','dui',null,null,null,'2026/10/27',null,null,'DIT']]}];
@@ -61,4 +61,19 @@ test('stage comparison uses two equal departure periods and matched Mala pairs',
  const box=(a,b)=>({dest:'Hamburg',mala:a,euDeparture:b});
  assert.equal(malaPlanDays([box('2026-12-01T00:00:00','2026-12-03T00:00:00'),box('2026-12-01T00:00:00','2026-12-05T00:00:00')],'Hamburg','2026-12-09'),3);
  assert.equal(malaPlanDays([box('2026-12-01T00:00:00','2026-12-03T00:00:00'),box(null,null),box(null,null)],'Hamburg','2026-12-09'),null);
+});
+
+test('RTSB final Mala uses individual actuals only, not through cargo or onward transfer',()=>{
+ const t={operator:'RTSB',asOf:'2026-12-09',departure:'2026-11-01T01:00:00',events:[],containers:[]};
+ const c={dest:'Malaszewicze',terminal:'AGROSTOP',mala:'2026-11-18T08:00:00',arrival:null,eta:'2026-11-12T00:00:00'};
+ assert.deepEqual(destinationArrival(c,t),{at:c.mala,source:'ATA Mala'});
+ for(const bad of [{dest:'Hamburg'},{terminal:''},{mala:'2027-10-27T00:00:00'},{mala:'2026-10-21T00:00:00'},{euDeparture:'2026-11-19T00:00:00'},{mala:null}]){
+  assert.equal(destinationArrival({...c,...bad},t).at,null);
+ }
+ assert.equal(destinationArrival(c,{...t,operator:'DB'}).at,null);
+ assert.equal(destinationArrival({...c,arrival:'2026-11-20T00:00:00'},t).source,'ATA DEST');
+ t.containers=[c,{...c,mala:'2026-11-19T00:00:00'},{...c,dest:'Hamburg'}];
+ const summary=summarize(t),m=summary.dests[0],h=summary.dests[1];
+ assert.equal(summary.arrived,2);assert.equal(m.complete,true);assert.equal(m.arrival,'2026-11-19T00:00:00');assert.equal(m.malaArrivalFallbacks,2);assert.ok(m.totalDays>17);assert.equal(h.complete,false);
+ assert.equal(summary.stages['已到达'],2);assert.equal(summary.stages['马拉待转'],1);
 });

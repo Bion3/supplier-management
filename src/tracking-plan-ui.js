@@ -62,6 +62,7 @@ export function mountTrackingPlan({readRows,readEnd,loadContainers}){
   $('plan-p80').textContent=summary.p80===null?'暂不显示':num(summary.p80);
   $('plan-coverage').textContent=`已到齐样本 ${summary.completed.length} / ${group.points.length} 班。中位数来自已到齐样本；P80 至少需 10 个已到齐样本且覆盖 80% 班次，不作为到货承诺。`;
   distribution($('plan-distribution'),summary,target);
+  $('plan-arrival-source').hidden=!(group.operator==='RTSB'&&group.dest==='Malaszewicze');
   statusSummary($('plan-counts'),summary,target);
   if(detail.open)renderDetail(summary);
   const peers=groups.filter(g=>g.origin===group.origin&&g.dest===group.dest&&g.service===group.service);

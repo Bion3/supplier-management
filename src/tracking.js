@@ -3,7 +3,7 @@ import {shiftPlanDay} from './tracking-plan-model.js';
 import {drawTrackingCharts,trackingMetrics} from './tracking-charts.js';
 import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
-import {DAY,days,ms,stats,recent,stage,departureInfo} from './tracking-model.js';
+import {DAY,days,ms,stats,recent,stage,departureInfo,destinationArrival} from './tracking-model.js';
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const num=v=>v==null?'—':v.toFixed(1)+'天',date=v=>v?v.replace('T',' ').slice(0,16):'—';
 let reports=[],incidents=[],imports=[],page=1,tab='analysis',candidate=null,busy=false,asOf='',exportRows=[];
@@ -94,7 +94,7 @@ async function openDetail(r){$('detail-title').textContent=r.summary.name+' · '
  if(t.dateWarnings?.length)root.append(el('p','晚于报表日期的原表节点（未计入统计）：'+t.dateWarnings.map(w=>w.label+(w.row?' · 来源行 '+w.row:'')+' · '+date(w.value)).join('；'),'tracking-warning'));
  const latest=el('p',Object.entries(t.latest).filter(([,v])=>v).map(([k,v])=>k+' '+date(v)).join('；'));root.append(latest);
  const wrap=el('div',null,'tracking-scroll'),table=el('table'),head=el('thead'),body=el('tbody');row(head,['箱号 / Part','目的站 / 场站','马拉实到','欧洲段实发','预计到达','实际到达','阶段 / 原文备注']);table.append(head,body);wrap.append(table);root.append(wrap);
- for(const c of t.containers)row(body,[withSmall(c.number,c.part+' · 来源行 '+c.row),withSmall(c.dest,c.terminal),date(c.mala),date(c.euDeparture),date(c.eta),date(c.arrival),withSmall(stage(c,t),c.remark)]);
+ for(const c of t.containers){const actual=destinationArrival(c,t);row(body,[withSmall(c.number,c.part+' · 来源行 '+c.row),withSmall(c.dest,c.terminal),date(c.mala),date(c.euDeparture),date(c.eta),actual.source==='ATA Mala'?withSmall(date(actual.at),'马拉终到 · ATA Mala'):date(actual.at),withSmall(stage(c,t),c.remark)]);}
  root.append(el('h3','独联体段位置与分批原文'));const list=el('ul',null,'tracking-events');for(const e of t.events)list.append(el('li',`${date(e.at)} · ${e.location} · ${e.km??'—'}km 至布列斯特 · ${e.remark}（行${e.row}）`));root.append(list);
  const issues=incidents.filter(i=>i.operator===t.operator&&i.train_key===t.key);if(issues.length){root.append(el('h3','关联异常'));for(const i of issues)root.append(el('p',i.detail.container+' · '+i.detail.problem+' · '+i.detail.events.at(-1)?.text));}
  }catch(e){$('detail-body').textContent='读取失败：'+e.message;}}

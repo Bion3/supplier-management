@@ -99,8 +99,18 @@ export function attachDomestic(trains,domestic,universe=trains){
  }
  return trains;
 }
+// RTSB's explicitly final Mala terminal reports its container actual in ATA Mala,
+ // not in ATA DEST. Never reuse a transfer date for an onward destination.
+export function destinationArrival(c,t){
+ if(c.arrival)return {at:c.arrival,source:'ATA DEST'};
+ const terminal=String(c.terminal||'').trim().toUpperCase();
+ if(t.operator==='RTSB'&&c.dest==='Malaszewicze'&&/^AGRO(?:STOP|STP|STO)$/.test(terminal)&&
+    !c.euDeparture&&typeof c.mala==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.asOf||'')&&
+    fromXianDays(t,c.mala)!==null)return {at:c.mala,source:'ATA Mala'};
+ return {at:null,source:null};
+}
 export function stage(c,t){
- if(c.arrival)return '已到达';if(c.euDeparture)return '欧洲段';if(c.mala)return '马拉待转';
+ if(destinationArrival(c,t).at)return '已到达';if(c.euDeparture)return '欧洲段';if(c.mala)return '马拉待转';
  const last=(t.events||[]).map(e=>e.at).sort().at(-1),locations=(t.events||[]).filter(e=>e.at===last).map(e=>e.location);
  if(locations.length&&locations.every(l=>/Brest/i.test(l)))return '布列斯特（位置记录）';
  if(locations.some(l=>/Dostyk|Altynkol/i.test(l))&&locations.some(l=>!/Dostyk|Altynkol/i.test(l)))return '分批在途';
@@ -109,15 +119,15 @@ export function stage(c,t){
 }
 export function summarize(t){
  const dests=[...new Set(t.containers.map(c=>c.dest))].map(dest=>{
-  const cs=t.containers.filter(c=>c.dest===dest),arrived=cs.filter(c=>c.arrival),last=arrived.map(c=>c.arrival).sort().at(-1)||null;
+  const cs=t.containers.filter(c=>c.dest===dest),arrived=cs.map(c=>destinationArrival(c,t)).filter(r=>r.at),last=arrived.map(r=>r.at).sort().at(-1)||null;
   const malas=cs.map(c=>c.mala).filter(Boolean).sort(),eus=cs.map(c=>c.euDeparture).filter(Boolean).sort();
   const stages={};for(const c of cs){const k=stage(c,t);stages[k]=(stages[k]||0)+1;}
-  return {dest,total:cs.length,arrived:arrived.length,arrival:last,complete:arrived.length===cs.length,totalDays:arrived.length===cs.length?fromXianDays(t,last):null,dateBased:!t.departure&&!!t.planned,malaDays:malas.length===cs.length?days(t.borderDeparture,malas.at(-1)):null,euDays:arrived.length===cs.length&&eus.length===cs.length?days(eus[0],last):null,stages};
+  return {dest,total:cs.length,arrived:arrived.length,arrival:last,...(arrived.some(r=>r.source==='ATA Mala')?{malaArrivalFallbacks:arrived.filter(r=>r.source==='ATA Mala').length}:{}),complete:arrived.length===cs.length,totalDays:arrived.length===cs.length?fromXianDays(t,last):null,dateBased:!t.departure&&!!t.planned,malaDays:malas.length===cs.length?days(t.borderDeparture,malas.at(-1)):null,euDays:arrived.length===cs.length&&eus.length===cs.length?days(eus[0],last):null,stages};
  });
  const stages={};for(const c of t.containers){const k=stage(c,t);stages[k]=(stages[k]||0)+1;}
  const last=t.events.map(e=>e.at).filter(Boolean).sort().at(-1)||null;
  const dispatch=departureInfo(t),mala=Object.entries(t.latest||{}).find(([k])=>/^Latest ATA Mala$/i.test(k))?.[1];
- return {key:t.key,name:t.name,operator:t.operator,filename:t.filename,asOf:t.asOf,origin:TRACKING_ORIGIN,dispatchDate:dispatch.value,dispatchPrecision:dispatch.precision,dispatchBasis:dispatch.basis,xianBorderDays:fromXianDays(t,t.borderArrival),xianBrestDays:fromXianDays(t,t.brestArrival),xianMalaDays:fromXianDays(t,mala),departure:t.departure,departureBasis:t.departureBasis,planned:t.planned,borderArrival:t.borderArrival,borderDeparture:t.borderDeparture,borderDays:days(t.borderArrival,t.borderDeparture),dests,stages,total:t.containers.length,arrived:t.containers.filter(c=>c.arrival).length,lastUpdate:last,locations:t.events.filter(e=>e.at===last),remarks:t.containers.filter(c=>c.remark).length,containerNos:t.containers.map(c=>c.number)};
+ return {key:t.key,name:t.name,operator:t.operator,filename:t.filename,asOf:t.asOf,origin:TRACKING_ORIGIN,dispatchDate:dispatch.value,dispatchPrecision:dispatch.precision,dispatchBasis:dispatch.basis,xianBorderDays:fromXianDays(t,t.borderArrival),xianBrestDays:fromXianDays(t,t.brestArrival),xianMalaDays:fromXianDays(t,mala),departure:t.departure,departureBasis:t.departureBasis,planned:t.planned,borderArrival:t.borderArrival,borderDeparture:t.borderDeparture,borderDays:days(t.borderArrival,t.borderDeparture),dests,stages,total:t.containers.length,arrived:dests.reduce((n,d)=>n+d.arrived,0),lastUpdate:last,locations:t.events.filter(e=>e.at===last),remarks:t.containers.filter(c=>c.remark).length,containerNos:t.containers.map(c=>c.number)};
 }
 export function stats(values){const a=values.filter(v=>v!==null&&Number.isFinite(v)).sort((a,b)=>a-b);return {n:a.length,mean:a.length?a.reduce((s,v)=>s+v,0)/a.length:null,median:a.length?(a[Math.floor((a.length-1)/2)]+a[Math.ceil((a.length-1)/2)])/2:null,p90:a.length?a[Math.ceil(a.length*.9)-1]:null};}
 export function recent(t,start,end){const d=t.departure||t.planned;return !!d&&d.slice(0,10)>=start&&d.slice(0,10)<=end;}
