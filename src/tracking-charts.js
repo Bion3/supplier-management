@@ -1,10 +1,10 @@
 import {stats,TRACKING_ORIGIN} from './tracking-model.js';
-const dispatchBasis='优先按西安实际发车起算；缺实发时刻时，按已确认的班次发运日估算。';
+const dispatchBasis='优先按起运站实际发车起算；缺实发时刻时，按已确认的班次发运日估算。';
 export const trackingMetrics=Object.freeze([
- {key:'xianBorderDays',label:'西安 → 哈方口岸',basis:'西安发运 → 哈方口岸实到。'+dispatchBasis,estimated:true},
- {key:'borderDays',label:'哈方口岸停留',basis:'哈方口岸实到 → 同一口岸实发。仅统计口岸停留，不含西安出发至口岸的时间。',estimated:false},
- {key:'xianBrestDays',label:'西安 → 布列斯特',basis:'西安发运 → 布列斯特实到（正常箱参考）。'+dispatchBasis,estimated:true},
- {key:'xianMalaDays',label:'西安 → 马拉',basis:'西安发运 → 马拉实到（正常箱参考）。'+dispatchBasis,estimated:true}
+ {key:'xianBorderDays',label:'起运站 → 哈方口岸',basis:'起运站发运 → 哈方口岸实到。'+dispatchBasis,estimated:true},
+ {key:'borderDays',label:'哈方口岸停留',basis:'哈方口岸实到 → 同一口岸实发。仅统计口岸停留，不含起运站出发至口岸的时间。',estimated:false},
+ {key:'xianBrestDays',label:'起运站 → 布列斯特',basis:'起运站发运 → 布列斯特实到（正常箱参考）。'+dispatchBasis,estimated:true},
+ {key:'xianMalaDays',label:'起运站 → 马拉',basis:'起运站发运 → 马拉实到（正常箱参考）。'+dispatchBasis,estimated:true}
 ]);
 const valid=n=>Number.isFinite(n)&&n>=0;
 const format=n=>n.toFixed(1)+' 天';
@@ -12,13 +12,13 @@ export function trackingChartData(trains,metricKey){
  const metric=trackingMetrics.find(x=>x.key===metricKey)||trackingMetrics[0];
  const operators=new Map(),routes=new Map();
  for(const t of trains){
-  const key=t.operator||'未注明运营商';
+  const origin=t.origin||TRACKING_ORIGIN,key=origin+' · '+(t.operator||'未注明运营商');
   if(!operators.has(key))operators.set(key,{values:[],estimated:0});
   const group=operators.get(key),value=t[metric.key];
   if(valid(value)){group.values.push(value);if(metric.estimated&&(t.dispatchPrecision==='day'||!t.departure&&t.planned))group.estimated++;}
   for(const d of t.dests||[]){
    if(d.complete===false||!valid(d.totalDays))continue;
-   const name=key+' · '+TRACKING_ORIGIN+' → '+d.dest;
+   const name=(t.operator||'未注明运营商')+' · '+origin+' → '+d.dest;
    if(!routes.has(name))routes.set(name,{values:[],estimated:0});
    const route=routes.get(name);route.values.push(d.totalDays);if(d.dateBased)route.estimated++;
   }
@@ -58,5 +58,5 @@ export function drawTrackingCharts(trains,{metric,operatorRoot,routeRoot,note,ba
   root.append(list);
  }
  render(operatorRoot,data.operators,false);render(routeRoot,data.routes.slice(0,8),true);
- note.textContent='西安发运 → 同班同站最后一箱实到。'+(data.routes.length>8?'先展示样本最多的 8 组（共 '+data.routes.length+' 组）。切换目的站可查看其他线路。':'只计已到齐的班次；P90 表示约九成样本不超过的时长。');
+ note.textContent='起运站发运 → 同班同站最后一箱实到。'+(data.routes.length>8?'先展示样本最多的 8 组（共 '+data.routes.length+' 组）。切换目的站可查看其他线路。':'只计已到齐的班次；P90 表示约九成样本不超过的时长。');
 }

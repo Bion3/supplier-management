@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+import {parseHanouWorkbook} from '../src/tracking-hanou.js';
 import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
 import {trackingChartData} from '../src/tracking-charts.js';
 import {excludeFutureActuals,destinationArrival} from '../src/tracking-model.js';
@@ -76,4 +77,20 @@ test('RTSB final Mala uses individual actuals only, not through cargo or onward 
  const summary=summarize(t),m=summary.dests[0],h=summary.dests[1];
  assert.equal(summary.arrived,2);assert.equal(m.complete,true);assert.equal(m.arrival,'2026-11-19T00:00:00');assert.equal(m.malaArrivalFallbacks,2);assert.ok(m.totalDays>17);assert.equal(h.complete,false);
  assert.equal(summary.stages['已到达'],2);assert.equal(summary.stages['马拉待转'],1);
+});
+
+test('Hanou joins workbook sheets, deduplicates box history and does not invent a Wuhan dispatch date',()=>{
+ const sheets=[
+  {name:'班列运踪',rows:[['班列编号','当前位置','追踪时间','始发站','终点站'],['WB-2026-1027-X8015','Duisburg','2026-12-07 20:18:16','吴家山','杜伊斯堡'],['WB-2026-1027-X8015','南阳西','2026-11-05 20:18:16','吴家山','杜伊斯堡']]},
+  {name:'班列详情',rows:[['箱号','箱型','上下货站','当前位置','追踪时间','实际抵达时间','状态','预计抵达时间'],['ABCD1234567','40HC','杜伊斯堡','Duisburg DIT','2026-12-07 20:18:16','2026-12-5','到达','2026-12-04'],['ABCD1234567','40HC','杜伊斯堡','南阳西','2026-11-05 20:18:16','--','在途','2026-12-04'],['ABCD1234568','40HC','马拉舍维奇','Mala','2026-12-07 20:18:16','--','在途','2026-12-04']]},
+  {name:'异常信息',rows:[['发生时间','箱号','异常内容'],['2026-12-01 10:00:00','ABCD1234568','等待检查'],['2026-12-02 11:00:00','ABCD1234568','检查进展']]},
+ ];
+ const parsed=parseHanouWorkbook(sheets,{filename:'test.xls'}),[detail]=parsed.trains,summary=summarize(detail);
+ assert.equal(parsed.sourceDay,'2026-12-07');assert.equal(summary.origin,'武汉吴家山');assert.equal(summary.dispatchPrecision,'unverified');assert.equal(summary.total,2);assert.equal(summary.arrived,1);assert.equal(summary.dests[0].totalDays,null);assert.equal(summary.dests[1].arrival,null);
+ assert.equal(parsed.incidents[0].events.length,2);assert.equal(parsed.incidents[0].closureKnown,false);
+ const group=planningGroups([{id:'fixture',summary}],{end:'2026-12-09'});
+ assert.ok(group.every(g=>summarizePlan(g.points,20).counts.unknown===1));
+ const approved=summarize(parseHanouWorkbook(sheets,{filename:'test.xls',confirmLabel:true}).trains[0]);
+ assert.equal(approved.dests[0].totalDays,39);
+ assert.equal(approved.dispatchPrecision,'day');
 });

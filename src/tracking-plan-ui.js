@@ -34,7 +34,7 @@ function statusSummary(root,summary,target){
   const chip=el('div',null,'plan-count plan-'+key);chip.append(el('strong',counts[key]+' 班'),el('span',label));root.append(chip);
  }
  const ratio=rate===null?'暂无可判定的期限样本。':`${target} 天内到齐：${counts.onTime} / ${eligible} 班（${Math.round(rate*100)}%）`;
- $('plan-rate').textContent=ratio+' 未超期未到齐或资料不足的班次不入分母；超期未见到齐不等于确认仍在途。';
+ $('plan-rate').textContent=ratio+' 班次日期未核实或尚未超期的未到齐班次不入分母；超期未见到齐不等于确认仍在途。';
 }
 export function mountTrackingPlan({readRows,readEnd,loadContainers}){
  const route=$('plan-route'),lookback=$('plan-window'),input=$('plan-target'),loader=$('plan-load-mala'),detail=$('plan-detail');
@@ -57,7 +57,8 @@ export function mountTrackingPlan({readRows,readEnd,loadContainers}){
   $('plan-empty').hidden=Boolean(group);
   if(!group){$('plan-empty').textContent='此范围暂无可比班次；可换运营商、目的站或截止日期。';return;}
   const summary=summarizePlan(group.points,target);
-  $('plan-summary').textContent=`${group.origin} → ${group.dest} · ${group.operator} · ${group.service||'服务类型未注明'} · ${shiftPlanDay(end,1-Number(lookback.value))} 至 ${end} 发运 · ${group.points.length} 班`;
+  const dateScope=group.points.some(p=>p.unverified)?'班次日期（有发运日未核实）':'发运';
+  $('plan-summary').textContent=`${group.origin} → ${group.dest} · ${group.operator} · ${group.service||'服务类型未注明'} · ${shiftPlanDay(end,1-Number(lookback.value))} 至 ${end} ${dateScope} · ${group.points.length} 班`;
   $('plan-median').textContent=num(summary.median);
   $('plan-p80').textContent=summary.p80===null?'暂不显示':num(summary.p80);
   $('plan-coverage').textContent=`已到齐样本 ${summary.completed.length} / ${group.points.length} 班。中位数来自已到齐样本；P80 至少需 10 个已到齐样本且覆盖 80% 班次，不作为到货承诺。`;

@@ -30,8 +30,8 @@ export function planningGroups(reports,{end,lookback=90}){
    const precise=Boolean(t.departure);
    const startClock=precise?Date.parse(t.departure.replace(' ','T').replace(/Z$/,'')+'Z'):Date.parse(departDay+'T00:00:00Z');
    const age=cutoff?(Date.parse(cutoff+'T00:00:00Z')-startClock)/DAY:null;
-   const unknown=(!complete&&d.complete===true&&(!arrival||!duration(d.totalDays)))||!cutoff||cutoff<departDay||(!Number.isFinite(age)&&!complete);
-   groups.get(key).points.push({id:report.id,name:t.name||t.key||report.train_key,departDay,cutoff,precise,age,complete,unknown,
+   const unknown=t.dispatchPrecision==='unverified'||(!complete&&d.complete===true&&(!arrival||!duration(d.totalDays)))||!cutoff||cutoff<departDay||(!Number.isFinite(age)&&!complete);
+   groups.get(key).points.push({id:report.id,name:t.name||t.key||report.train_key,departDay,cutoff,precise,age,complete,unknown,unverified:t.dispatchPrecision==='unverified',
     elapsed:complete?d.totalDays:null,arrival:complete?arrival:'',
     border:cutoff&&date(t.borderDeparture)&&date(t.borderDeparture)<=cutoff&&duration(t.borderDays)?t.borderDays:null,
     europe:complete&&duration(d.euDays)?d.euDays:null});
