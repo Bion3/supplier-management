@@ -326,3 +326,13 @@ html.workspace-embedded .cost-page-heading{display:none}
 .cost-combination-grid thead [aria-sort] button{color:#2344bb;font-weight:700}
 .cost-combination-grid thead button span{color:#63738e}
 .cost-combination-grid .cost-combo-num strong{white-space:nowrap}
+.cost-combination-grid{min-width:1080px}
+.cost-combination-grid .grid-index{width:28px}
+.cost-combination-grid .grid-place{width:60px}
+.cost-combination-grid .grid-service{width:91px}
+.cost-combination-grid .grid-supplier{width:100px}
+.cost-combination-grid .grid-fee{width:73px}
+.cost-combination-grid .grid-date{width:85px}
+.cost-combination-grid .grid-note{width:96px}
+.cost-combination-grid .grid-detail{width:38px}
+.cost-combination-grid>thead>tr>th,.cost-combination-grid .cost-combination-row>*{padding:4px 5px}
