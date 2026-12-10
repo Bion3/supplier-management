@@ -37,7 +37,7 @@ function render(){
 function grouped(ts){const groups=new Map();for(const t of ts)for(const d of t.dests){if($('dest').value&&d.dest!==$('dest').value)continue;const key=t.operator+' / '+d.dest;if(!groups.has(key))groups.set(key,[]);groups.get(key).push({t,d});}return groups;}
 const metricSelect=$('tracking-chart-metric');
 metricSelect.replaceChildren(...trackingMetrics.map(m=>new Option(m.label,m.key)));
-const charts=ts=>drawTrackingCharts(ts,{metric:metricSelect.value,operatorRoot:$('tracking-operator-chart'),routeRoot:$('tracking-route-chart'),note:$('tracking-chart-note')});
+const charts=ts=>drawTrackingCharts(ts,{metric:metricSelect.value,operatorRoot:$('tracking-operator-chart'),routeRoot:$('tracking-route-chart'),note:$('tracking-chart-note'),basis:$('tracking-node-basis')});
 metricSelect.onchange=()=>charts(baseRows().map(r=>r.summary));
 function renderAnalysis(ts){
  charts(ts);

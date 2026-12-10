@@ -1,5 +1,6 @@
 // Source timestamps are local clock values; time zones are not supplied by operators.
 export const DAY=86400000;
+export const TRACKING_ORIGIN='西安';
 export function workbookSheets(wb,XLSX){return wb.SheetNames.map(name=>{const ws=wb.Sheets[name],end=XLSX.utils.decode_range(ws['!ref']||'A1').e;return {name,rows:XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true,range:{s:{r:0,c:0},e:end}})};});}
 const str=v=>v==null?'':String(v).trim();
 export function dateValue(v){
@@ -116,7 +117,7 @@ export function summarize(t){
  const stages={};for(const c of t.containers){const k=stage(c,t);stages[k]=(stages[k]||0)+1;}
  const last=t.events.map(e=>e.at).filter(Boolean).sort().at(-1)||null;
  const dispatch=departureInfo(t),mala=Object.entries(t.latest||{}).find(([k])=>/^Latest ATA Mala$/i.test(k))?.[1];
- return {key:t.key,name:t.name,operator:t.operator,filename:t.filename,asOf:t.asOf,origin:'西安',dispatchDate:dispatch.value,dispatchPrecision:dispatch.precision,dispatchBasis:dispatch.basis,xianBorderDays:fromXianDays(t,t.borderArrival),xianBrestDays:fromXianDays(t,t.brestArrival),xianMalaDays:fromXianDays(t,mala),departure:t.departure,departureBasis:t.departureBasis,planned:t.planned,borderArrival:t.borderArrival,borderDeparture:t.borderDeparture,borderDays:days(t.borderArrival,t.borderDeparture),dests,stages,total:t.containers.length,arrived:t.containers.filter(c=>c.arrival).length,lastUpdate:last,locations:t.events.filter(e=>e.at===last),remarks:t.containers.filter(c=>c.remark).length,containerNos:t.containers.map(c=>c.number)};
+ return {key:t.key,name:t.name,operator:t.operator,filename:t.filename,asOf:t.asOf,origin:TRACKING_ORIGIN,dispatchDate:dispatch.value,dispatchPrecision:dispatch.precision,dispatchBasis:dispatch.basis,xianBorderDays:fromXianDays(t,t.borderArrival),xianBrestDays:fromXianDays(t,t.brestArrival),xianMalaDays:fromXianDays(t,mala),departure:t.departure,departureBasis:t.departureBasis,planned:t.planned,borderArrival:t.borderArrival,borderDeparture:t.borderDeparture,borderDays:days(t.borderArrival,t.borderDeparture),dests,stages,total:t.containers.length,arrived:t.containers.filter(c=>c.arrival).length,lastUpdate:last,locations:t.events.filter(e=>e.at===last),remarks:t.containers.filter(c=>c.remark).length,containerNos:t.containers.map(c=>c.number)};
 }
 export function stats(values){const a=values.filter(v=>v!==null&&Number.isFinite(v)).sort((a,b)=>a-b);return {n:a.length,mean:a.length?a.reduce((s,v)=>s+v,0)/a.length:null,median:a.length?(a[Math.floor((a.length-1)/2)]+a[Math.ceil((a.length-1)/2)])/2:null,p90:a.length?a[Math.ceil(a.length*.9)-1]:null};}
 export function recent(t,start,end){const d=t.departure||t.planned;return !!d&&d.slice(0,10)>=start&&d.slice(0,10)<=end;}

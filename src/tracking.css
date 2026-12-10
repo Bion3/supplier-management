@@ -17,3 +17,5 @@
 .tracking-chart-value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tracking-data-details{margin:10px 0}.tracking-data-details>summary{cursor:pointer;color:#254e5b;font-weight:650;font-size:13px}
 @media(max-width:840px){.tracking-charts{grid-template-columns:1fr}}
+
+.tracking-origin-label{display:inline-block;margin-inline-start:5px;padding:3px 7px;border-radius:5px;background:#e9f4f4;color:#24565b;font-size:12px;font-weight:650;vertical-align:middle;white-space:nowrap}

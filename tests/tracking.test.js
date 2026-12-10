@@ -24,7 +24,8 @@ test('charts count once per train or train and destination, retaining zero and e
  const a=(n)=>({operator:'DB',dispatchPrecision:'day',xianBorderDays:n,borderDays:0,dests:[{dest:'Hamburg',complete:true,totalDays:n+10,dateBased:true},{dest:'Warsaw',complete:false,totalDays:99}]});
  const {operators,routes}=trackingChartData([a(3),a(4),a(5),{operator:'RTSB',dests:[{dest:'Warsaw',totalDays:null}]}],'xianBorderDays');
  assert.equal(operators[0].mean,4);assert.equal(operators[0].estimated,3);assert.equal(operators[1].n,0);
- assert.deepEqual(routes.map(x=>[x.name,x.n,x.median,x.p90]),[['DB / Hamburg',3,14,15]]);
+ assert.deepEqual(routes.map(x=>[x.name,x.n,x.median,x.p90]),[['DB · 西安 → Hamburg',3,14,15]]);
  assert.equal(trackingChartData([a(3)],'borderDays').operators[0].mean,0);
+ assert.match(trackingChartData([a(3)],'borderDays').metric.basis,/哈方口岸实到 → 同一口岸实发/);
  assert.equal(trackingChartData([a(3)],'borderDays').operators[0].estimated,0);
 });

@@ -5,15 +5,15 @@
 <section class="tracking-panel tracking-controls"><div class="tracking-filters"><label>运营商<select id="operator"><option value="">全部运营商</option></select></label><label>目的站<select id="dest"><option value="">全部目的站</option></select></label><label>班次 / 发运日期从<input type="date" id="from"></label><label>至<input type="date" id="to"></label><label>搜索班次或完整箱号<input type="search" id="query" placeholder="WB1010 / XAGU…"></label><button id="reset" class="secondary">最近30天</button></div><details class="dense-help"><summary>筛选与取数口径</summary><p class="tracking-note">优先按实际发运日期筛选；缺实际时刻时采用工作表班次标签中的西安发运日期（日级），并注明来源。全部分析均以附件报表截至日为准。</p></details></section>
 <section id="kpis" class="tracking-kpis" aria-label="运踪概览"></section>
 <nav class="tracking-tabs" aria-label="运踪视图"><button data-tab="analysis" aria-pressed="true">时效分析</button><button data-tab="transit" aria-pressed="false">在途班列</button><button data-tab="incidents" aria-pressed="false">异常记录</button><button data-tab="sources" aria-pressed="false">导入记录</button></nav>
-<section id="analysis" class="tracking-panel" aria-labelledby="tracking-analysis-title"><h2 id="tracking-analysis-title">西安始发时效</h2>
+<section id="analysis" class="tracking-panel" aria-labelledby="tracking-analysis-title"><h2 id="tracking-analysis-title">铁路时效分析 <span class="tracking-origin-label">起运站：西安</span></h2>
 <div class="tracking-charts">
  <section class="tracking-chart-card" aria-labelledby="tracking-node-title">
   <div class="tracking-chart-title"><h3 id="tracking-node-title">关键节点 · 运营商对比</h3><label>时效节点<select id="tracking-chart-metric"></select></label></div>
-  <p>显示平均天数和样本量。各节点独立统计，不相加。</p>
+  <p id="tracking-node-basis" aria-live="polite">西安发运 → 哈方口岸实到。</p>
   <div id="tracking-operator-chart" aria-live="polite"></div>
  </section>
  <section class="tracking-chart-card" aria-labelledby="tracking-dest-title">
-  <div class="tracking-chart-title"><h3 id="tracking-dest-title">全程时效 · 按目的站</h3></div>
+  <div class="tracking-chart-title"><h3 id="tracking-dest-title">全程时效 · 西安 → 目的站</h3></div>
   <p id="tracking-chart-note">按已到齐班次显示中位数和 P90。</p>
   <div id="tracking-route-chart" aria-live="polite"></div>
  </section>
