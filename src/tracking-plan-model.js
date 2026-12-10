@@ -35,7 +35,8 @@ export function planningGroups(reports,{end,lookback=90}){
     elapsed:complete?d.totalDays:null,arrival:complete?arrival:'',
     progress:!complete?unfinishedProgress(t,d,cutoff):null,
     border:cutoff&&date(t.borderDeparture)&&date(t.borderDeparture)<=cutoff&&duration(t.borderDays)?t.borderDays:null,
-    europe:complete&&duration(d.euDays)?d.euDays:null});
+    europe:complete&&duration(d.euDays)?d.euDays:null,
+    cisMala:date(t.asOf)&&t.asOf<=cutoff&&duration(d.malaDays)?d.malaDays:null});
   }
  }
  return [...groups.values()].sort((a,b)=>b.points.length-a.points.length||a.dest.localeCompare(b.dest)||a.operator.localeCompare(b.operator));

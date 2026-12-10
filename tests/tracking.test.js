@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+import {offsetMonth,monthlyTracking,monthlyStageComparison} from "../src/tracking-month-model.js";
 import {latestReportedPoint,unfinishedProgress} from "../src/tracking-model.js";
 import {parseHanouWorkbook} from '../src/tracking-hanou.js';
 import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
@@ -108,4 +109,26 @@ test('unfinished progress uses observed points only and keeps it out of complete
  assert.equal(unfinishedProgress(t,{...d,complete:true}),null);
  const [g]=planningGroups([{summary:t}],{end:'2026-12-09'});
  assert.equal(g.points[0].progress.elapsed,48);assert.equal(summarizePlan(g.points,20).median,null);
+});
+
+test('monthly trend uses tenors from the same cohort and the prior three eligible months',()=>{
+ const sample=(month,n,days,cutoff='2026-12-07')=>Array.from({length:n},(_,i)=>({id:month+'-'+i,departDay:month+'-01',cutoff,complete:true,elapsed:days,border:days-18,europe:2}));
+ const points=[...sample('2026-06',10,20),...sample('2026-07',10,21),...sample('2026-08',10,22),...sample('2026-09',10,24),
+  ...sample('2026-10',10,27),...sample('2026-11',3,50),...sample('2026-12',10,50)];
+ points.push(...Array.from({length:4},(_,i)=>({id:'October-extra-'+i,departDay:'2026-11-05',cutoff:'2026-12-07',complete:false,age:31})));
+ const rows=monthlyTracking(points,'2026-12-08');const m=k=>rows.find(r=>r.month===k);
+ assert.equal(m('2026-09').baseline,21);assert.equal(m('2026-09').delta,3);assert.equal(m('2026-09').tone,'slow');
+ assert.equal(m('2026-10').tone,'very-slow');
+ assert.equal(m('2026-11').status,'样本未成熟');assert.equal(m('2026-11').sample.counts.overdue,4);
+ assert.equal(m('2026-12').tone,'neutral');assert.equal(m('2026-12').p80,null);
+ assert.equal(m('2026-05').status,'无样本');
+ assert.equal(monthlyStageComparison(m('2026-09'))[0].delta,3);
+});
+test('monthly warning waits for three comparable months and never treats a small single sample as a trend',()=>{
+ const points=[{departDay:'2026-10-20',cutoff:'2026-12-07',complete:true,elapsed:31}];
+ const rows=monthlyTracking(points,'2026-12-09');
+ assert.equal(rows.find(r=>r.month==='2026-10').status,'样本少');
+ assert.equal(rows.find(r=>r.month==='2026-10').median,31);
+ assert.equal(rows.find(r=>r.month==='2026-10').delta,null);
+ assert.equal(offsetMonth('2026-01',-1),'2025-12');
 });

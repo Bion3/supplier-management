@@ -38,7 +38,7 @@ function renderUnfinished(root,outcomes){
   for(const v of [p.name,pointText(p.progress),progressTime(p.progress)])row.append(el('td',v));
   root.append(row);
  }
- $('plan-progress-notice').textContent='只算到原表最后一次位置记录，不算到今天，不计入全程时效。'+(pending.length>5?' 下方逐班明细可看全部 '+pending.length+' 班。':'');
+ $('plan-progress-notice').textContent='截至最近记录，不计入全程。'+(pending.length>5?' 下方逐班明细可看全部 '+pending.length+' 班。':'');
 }
 function statusSummary(root,summary,target){
  root.replaceChildren();
@@ -47,7 +47,7 @@ function statusSummary(root,summary,target){
   const chip=el('div',null,'plan-count plan-'+key);chip.append(el('strong',counts[key]+' 班'),el('span',label));root.append(chip);
  }
  const ratio=rate===null?'暂无可判定的期限样本。':`${target} 天内到齐：${counts.onTime} / ${eligible} 班（${Math.round(rate*100)}%）`;
- $('plan-rate').textContent=ratio+' 班次日期未核实或尚未超期的未到齐班次不入分母；超期未见到齐不等于确认仍在途。';
+ $('plan-rate').textContent=ratio;
 }
 export function mountTrackingPlan({readRows,readEnd,loadContainers}){
  const route=$('plan-route'),lookback=$('plan-window'),input=$('plan-target'),loader=$('plan-load-mala'),detail=$('plan-detail');
@@ -74,7 +74,7 @@ export function mountTrackingPlan({readRows,readEnd,loadContainers}){
   $('plan-summary').textContent=`${group.origin} → ${group.dest} · ${group.operator} · ${group.service||'服务类型未注明'} · ${shiftPlanDay(end,1-Number(lookback.value))} 至 ${end} ${dateScope} · ${group.points.length} 班`;
   $('plan-median').textContent=num(summary.median);
   $('plan-p80').textContent=summary.p80===null?'暂不显示':num(summary.p80);
-  $('plan-coverage').textContent=`已到齐样本 ${summary.completed.length} / ${group.points.length} 班。中位数来自已到齐样本；P80 至少需 10 个已到齐样本且覆盖 80% 班次，不作为到货承诺。`;
+  $('plan-coverage').textContent=`已到齐样本 ${summary.completed.length} / ${group.points.length} 班。`;
   distribution($('plan-distribution'),summary,target);
   $('plan-arrival-source').hidden=!(group.operator==='RTSB'&&group.dest==='Malaszewicze');
   statusSummary($('plan-counts'),summary,target);
