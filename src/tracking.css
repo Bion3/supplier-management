@@ -92,3 +92,11 @@
 .tracking-date-tools button{font-size:12px;padding:4px 7px;min-height:31px}
 .tracking-date-tools button[aria-pressed=true]{background:#1e665a;color:white}
 #tracking-applied-period{font-size:12px;font-variant-numeric:tabular-nums;color:#28575a}
+
+.node-dwell .plan-scroll{max-height:none}
+.node-dwell .plan-scroll th[scope=row]{position:static;background:transparent;color:#244b50}
+#node-dwell-status:empty{display:none}
+.node-dwell-measure{display:flex;align-items:center;gap:8px;min-width:138px;max-width:290px;white-space:nowrap}
+.node-dwell-measure strong{min-width:45px;font-variant-numeric:tabular-nums}
+.node-dwell-track{display:block;height:6px;flex:1;border-radius:5px;background:#dcebe8;overflow:hidden}
+.node-dwell-fill{display:block;height:100%;border-radius:5px;background:#298374}

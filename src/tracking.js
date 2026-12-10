@@ -1,3 +1,4 @@
+import {mountNodeDwell} from './tracking-node-ui.js';
 import {mountMonthlyTracking} from './tracking-month-ui.js';
 import {HANOU,WUHAN} from './tracking-hanou.js';
 import {mountTrackingPlan} from './tracking-plan-ui.js';
@@ -49,10 +50,14 @@ function render(){
  const rows=baseRows(),ts=rows.map(r=>r.summary),total=ts.reduce((s,t)=>s+t.total,0),arrived=ts.reduce((s,t)=>s+t.arrived,0),unknown=ts.filter(historical).reduce((s,t)=>s+t.total-t.arrived,0);
  const kpis=[['班列数',rows.length,'按班次统计'],['已到达箱',arrived,`共 ${total} 箱`],['未有实到记录',total-arrived,'含待转、在途及待确认'],['异常未关闭',activeIncidents().filter(i=>i.open).length,'按异常更新时间筛选'],['历史待确认箱',unknown,'超过90天且无实到记录']];
  $('kpis').replaceChildren();for(const [label,n,note] of kpis){const a=el('article');a.append(el('small',label),el('strong',n.toLocaleString()),el('span',note));$('kpis').append(a);}
- if(tab==='analysis'){renderPlan();void renderMonths();}
+ if(tab==='analysis'){renderPlan();void renderMonths();renderNodes();}
  renderAnalysis(ts);renderTrains(rows);renderIncidents();renderSources();
 }
 const loadTrackingContainers=ids=>cloudRequest('freight_tracking_reports?select=id,containers:detail->containers&id=in.('+encodeURIComponent(ids.map(id=>'"'+id.replaceAll('\\','\\\\').replaceAll('"','\\"')+'"').join(','))+')');
+const renderNodes=mountNodeDwell({
+ readPeriod:period,readScope:()=>({origin:$('origin').value,operator:selectedOp(),destination:$('dest').value,query:$('query').value.trim()}),
+ request:args=>cloudRequest('rpc/freight_tracking_node_dwell',{method:'POST',body:JSON.stringify(args)})
+});
 const renderPlan=mountTrackingPlan({readRows:()=>baseRows(false),readPeriod:period,loadContainers:loadTrackingContainers});
 const renderMonths=mountMonthlyTracking({
  readPeriod:period,
@@ -157,6 +162,6 @@ function applyDates(delay=0){clearTimeout(rangeTimer);if(!trackingDateWindows(..
 for(const id of ['from','to'])$(id).addEventListener('change',()=>applyDates(250));
 for(const b of document.querySelectorAll('[data-period-days]'))b.onclick=()=>{setRange(Number(b.dataset.periodDays));applyDates();};
 for(const id of ['import-operator','import-date','import-file','hanou-date-confirmed'])$(id).addEventListener('change',()=>{candidate=null;$('save-import').hidden=true;$('hanou-date-label').hidden=$('import-operator').value!==HANOU;});
-$('refresh').onclick=()=>{if(tab==='analysis'&&sameRange(period(),selectedPeriod()))void renderMonths({reload:true});void refresh();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('show-import').onclick=()=>{$('import-panel').hidden=!$('import-panel').hidden;};$('preview-import').onclick=previewImport;$('save-import').onclick=saveImport;$('close-detail').onclick=()=>$('detail').close();$('export').onclick=exportCsv;$('import-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'});if(currentUser())refresh();
+$('refresh').onclick=()=>{if(tab==='analysis'&&sameRange(period(),selectedPeriod())){void renderMonths({reload:true});renderNodes({reload:true});}void refresh();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('show-import').onclick=()=>{$('import-panel').hidden=!$('import-panel').hidden;};$('preview-import').onclick=previewImport;$('save-import').onclick=saveImport;$('close-detail').onclick=()=>$('detail').close();$('export').onclick=exportCsv;$('import-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'});if(currentUser())refresh();
 
 $('detail').addEventListener('close',()=>{$('detail-body').replaceChildren();});

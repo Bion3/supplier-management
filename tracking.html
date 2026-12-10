@@ -23,6 +23,15 @@
  </div>
  <details class="month-method"><summary>统计口径</summary><p>按发运月、同起运站／目的站／运营商及已知服务类型分组。月已结束、至少 8 班到齐且覆盖 80% 才可比较；未成熟月份只画已到齐样本的空心点，不连线。P80 至少需 10 个到齐样本。</p><p>只显示选中日期，部分月份不预警。历史同线路数据只用于对照。用此前 3 个可比月的中位数作为基准，慢 3 天标橙，慢 5 天标红。这是排期提示，不是到货承诺。点月份看超期未见到齐班次和各段变化；各段至少各有 3 个样本才显示差值。</p></details>
 </section>
+<section class="plan-card node-dwell" aria-labelledby="node-dwell-title">
+ <div class="plan-head"><h3 id="node-dwell-title">重点节点停留</h3></div>
+ <p id="node-dwell-status" role="status"></p>
+ <div class="plan-scroll" role="region" aria-label="重点节点停留统计" tabindex="0"><table>
+  <thead><tr><th scope="col">节点</th><th scope="col">中位停留</th><th scope="col">P80</th><th scope="col">实到实发样本</th><th scope="col">实到未见实发</th></tr></thead>
+  <tbody id="node-dwell-rows"></tbody>
+ </table></div>
+ <details class="month-method"><summary>节点口径</summary><p>跟随顶部所选日期及线路筛选。哈方口岸与布列斯特用班列节点实到至实发；马拉取有后续目的站的箱，先算同箱实到到实发，再取该班中位数。批次缺实发不按零计，亦不等于确认仍在滞留。各节点样本不同，不能直接相加；P80 至少需要 10 班。</p></details>
+</section>
 <section id="tracking-plan" class="plan-card" aria-labelledby="plan-title">
  <div class="plan-head"><div><h3 id="plan-title">发运参考卡</h3></div>
  <div class="plan-controls">
