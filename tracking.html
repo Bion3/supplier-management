@@ -6,6 +6,37 @@
 <section id="kpis" class="tracking-kpis" aria-label="运踪概览"></section>
 <nav class="tracking-tabs" aria-label="运踪视图"><button data-tab="analysis" aria-pressed="true">时效分析</button><button data-tab="transit" aria-pressed="false">在途班列</button><button data-tab="incidents" aria-pressed="false">异常记录</button><button data-tab="sources" aria-pressed="false">导入记录</button></nav>
 <section id="analysis" class="tracking-panel" aria-labelledby="tracking-analysis-title"><h2 id="tracking-analysis-title">铁路时效分析 <span class="tracking-origin-label">起运站：西安</span></h2>
+<section id="tracking-plan" class="plan-card" aria-labelledby="plan-title">
+ <div class="plan-head"><div><h3 id="plan-title">发运参考卡</h3><p>按同一起运站、目的站和运营商看样本。原表未注明的服务类型不猜测。</p></div>
+ <div class="plan-controls"><label>参考窗口<select id="plan-window"><option value="90">近 90 天</option><option value="60">近 60 天</option></select></label>
+ <label>客户期限（天）<input id="plan-target" type="number" min="1" max="90" value="20" inputmode="numeric"></label>
+ <label>路线 / 运营商<select id="plan-route" disabled></select></label></div></div>
+ <p id="plan-empty" role="status">正在读取班次…</p>
+ <div id="plan-content" hidden>
+  <p id="plan-summary" class="plan-subhead" aria-live="polite"></p>
+  <div class="plan-grid">
+   <section class="plan-box" aria-labelledby="plan-distribution-title"><h4 id="plan-distribution-title">逐班到齐时效</h4>
+    <div class="plan-timings"><div><span>中位数 · 内部预估</span><strong id="plan-median">—</strong></div><div><span>P80 · 排期参考</span><strong id="plan-p80">—</strong></div></div>
+    <p id="plan-coverage"></p><div id="plan-distribution"></div>
+   </section>
+   <section class="plan-box" aria-labelledby="plan-deadline-title"><h4 id="plan-deadline-title">期限达成情况</h4>
+    <div id="plan-counts" class="plan-counts"></div><p id="plan-rate" aria-live="polite"></p>
+   </section>
+  </div>
+  <section class="plan-box plan-stages" aria-labelledby="plan-stages-title">
+   <div class="plan-stage-head"><div><h4 id="plan-stages-title">核对慢在哪一段</h4><p>按发运日分组，对比近 30 天与前 30 天的中位数。任一期少于 3 班不判断变化。</p></div><button type="button" class="secondary" id="plan-load-mala">读取马拉待转</button></div>
+   <div class="plan-scroll" role="region" aria-label="分段时效比较" tabindex="0"><table><thead><tr><th scope="col">节点</th><th scope="col">近 30 天</th><th scope="col">前 30 天</th><th scope="col">变化</th></tr></thead><tbody id="plan-stage-rows"></tbody></table></div>
+   <p id="plan-mala-error" role="status"></p>
+   <p>马拉按同箱实到至欧洲段实发计，成对记录不足该班目的站箱量一半不纳入。欧洲段按该班同站首发至最后一箱实到计。各段样本不同，不相加。</p>
+  </section>
+  <details id="plan-peer" hidden><summary>对照同路线的其他运营商</summary>
+   <p id="plan-peer-note"></p><div class="plan-scroll" role="region" aria-label="同路线运营商对照" tabindex="0"><table><thead><tr><th scope="col">运营商</th><th scope="col">已到齐 / 总样本</th><th scope="col">中位数</th><th scope="col">P80</th><th scope="col">期限内到齐 / 可判定</th></tr></thead><tbody id="plan-peer-rows"></tbody></table></div>
+  </details>
+  <details id="plan-detail"><summary>查看逐班发运和到齐明细</summary>
+   <div class="plan-scroll" role="region" aria-label="逐班发运和到齐明细" tabindex="0"><table><thead><tr><th scope="col">班次</th><th scope="col">发运日</th><th scope="col">统计截至</th><th scope="col">到齐时效</th><th scope="col">期限状态</th></tr></thead><tbody id="plan-detail-rows"></tbody></table></div>
+  </details>
+ </div>
+</section>
 <div class="tracking-charts">
  <section class="tracking-chart-card" aria-labelledby="tracking-node-title">
   <div class="tracking-chart-title"><h3 id="tracking-node-title">关键节点 · 运营商对比</h3><label>时效节点<select id="tracking-chart-metric"></select></label></div>

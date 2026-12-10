@@ -1,3 +1,5 @@
+import {mountTrackingPlan} from './tracking-plan-ui.js';
+import {shiftPlanDay} from './tracking-plan-model.js';
 import {drawTrackingCharts,trackingMetrics} from './tracking-charts.js';
 import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
@@ -19,21 +21,27 @@ async function refresh(){if(busy||!currentUser())return;busy=true;$('refresh').d
  asOf=imports.filter(i=>i.status==='complete').map(i=>i.as_of).sort().at(-1)||'';
  if(!$('from').value)setRange();
  const [start,end]=period(),span=Math.max(1,(Date.parse(end)-Date.parse(start))/DAY+1),cutoff=new Date(Date.parse(start+'T00:00:00Z')-span*DAY).toISOString().slice(0,10);
- [reports,incidents]=await Promise.all([all('freight_tracking_latest?select=*&service_date=gte.'+cutoff+'&service_date=lte.'+end+'&order=operator,train_key'),all('freight_tracking_latest_incidents?select=*&last_update=gte.'+cutoff+'&order=id')]);
+ const planCutoff=shiftPlanDay(end,-89),reportCutoff=planCutoff<cutoff?planCutoff:cutoff;
+ [reports,incidents]=await Promise.all([all('freight_tracking_latest?select=*&service_date=gte.'+reportCutoff+'&service_date=lte.'+end+'&order=operator,train_key'),all('freight_tracking_latest_incidents?select=*&last_update=gte.'+cutoff+'&order=id')]);
  const savedOp=$('operator').value,savedDest=$('dest').value;
  $('operator').replaceChildren(new Option('全部运营商',''),...[...new Set(reports.map(r=>r.operator))].sort().map(v=>new Option(v,v)));
  $('dest').replaceChildren(new Option('全部目的站',''),...[...new Set(reports.flatMap(r=>r.summary.dests.map(d=>d.dest)))].sort().map(v=>new Option(v,v)));
  $('operator').value=savedOp;$('dest').value=savedDest;
  if(!$('from').value)setRange();
- $('sync').textContent=`附件报表截至 ${asOf||'未导入'} · 仅加载所选日期及前一期摘要，共 ${reports.length} 班 · 最近 ${imports.length} 份导入记录。报表不是实时运踪。`;
+ $('sync').textContent=`附件报表截至 ${asOf||'未导入'} · 加载所选日期、前一期及发运参考窗口摘要，共 ${reports.length} 班 · 最近 ${imports.length} 份导入记录。报表不是实时运踪。`;
  render();
  }catch(e){$('sync').textContent='读取失败：'+e.message;$('sync').className='tracking-error';}finally{busy=false;$('refresh').disabled=false;}}
 function render(){
  const rows=baseRows(),ts=rows.map(r=>r.summary),total=ts.reduce((s,t)=>s+t.total,0),arrived=ts.reduce((s,t)=>s+t.arrived,0),unknown=ts.filter(historical).reduce((s,t)=>s+t.total-t.arrived,0);
  const kpis=[['班列数',rows.length,'按班次统计'],['已到达箱',arrived,`共 ${total} 箱`],['未有实到记录',total-arrived,'含待转、在途及待确认'],['异常未关闭',activeIncidents().filter(i=>i.open).length,'按异常更新时间筛选'],['历史待确认箱',unknown,'超过90天且无实到记录']];
  $('kpis').replaceChildren();for(const [label,n,note] of kpis){const a=el('article');a.append(el('small',label),el('strong',n.toLocaleString()),el('span',note));$('kpis').append(a);}
+ if(tab==='analysis')renderPlan();
  renderAnalysis(ts);renderTrains(rows);renderIncidents();renderSources();
 }
+const renderPlan=mountTrackingPlan({
+ readRows:()=>baseRows(false),readEnd:()=>period()[1],
+ loadContainers:ids=>cloudRequest('freight_tracking_reports?select=id,containers:detail->containers&id=in.('+encodeURIComponent(ids.map(id=>'"'+id.replaceAll('\\','\\\\').replaceAll('"','\\"')+'"').join(','))+')')
+});
 function grouped(ts){const groups=new Map();for(const t of ts)for(const d of t.dests){if($('dest').value&&d.dest!==$('dest').value)continue;const key=t.operator+' / '+d.dest;if(!groups.has(key))groups.set(key,[]);groups.get(key).push({t,d});}return groups;}
 const metricSelect=$('tracking-chart-metric');
 metricSelect.replaceChildren(...trackingMetrics.map(m=>new Option(m.label,m.key)));

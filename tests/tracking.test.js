@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+import {planningGroups,summarizePlan,comparePlanStages,malaPlanDays} from '../src/tracking-plan-model.js';
 import {trackingChartData} from '../src/tracking-charts.js';
 import {excludeFutureActuals} from '../src/tracking-model.js';
 import {dateValue,parseSheets,stage,summarize,stats,days,attachDomestic,workbookSheets,trainKey,departureInfo,fromXianDays} from '../src/tracking-model.js';
@@ -28,4 +29,36 @@ test('charts count once per train or train and destination, retaining zero and e
  assert.equal(trackingChartData([a(3)],'borderDays').operators[0].mean,0);
  assert.match(trackingChartData([a(3)],'borderDays').metric.basis,/哈方口岸实到 → 同一口岸实发/);
  assert.equal(trackingChartData([a(3)],'borderDays').operators[0].estimated,0);
+});
+
+test('planning keeps overdue no-arrival in denominator and excludes immature or missing records',()=>{
+ const mk=(id,day,asOf,details)=>({id,train_key:id,summary:{name:id,origin:'西安',operator:'DB',departure:day+'T00:00:00',asOf,dests:[{dest:'Hamburg',complete:false,...details}]}});
+ const loaded=[
+  mk('ontime','2026-11-01','2026-12-09',{complete:true,arrival:'2026-11-18T00:00:00',totalDays:17}),
+  mk('late','2026-11-01','2026-12-09',{complete:true,arrival:'2026-11-25T00:00:00',totalDays:24}),
+  mk('overdue','2026-11-01','2026-12-09',{}),mk('fresh','2026-12-01','2026-12-09',{}),
+  mk('stale','2026-11-01','2026-11-07',{}),
+  mk('unknown','2026-11-02','2026-12-09',{complete:true,totalDays:null}),
+  mk('later','2026-11-09','2026-12-11',{complete:true,arrival:'2026-12-11T08:00:00',totalDays:32})
+ ];
+ const [group]=planningGroups([...loaded,loaded[0]],{end:'2026-12-09'});
+ assert.equal(group.points.length,7);
+ const result=summarizePlan(group.points,20);
+ assert.deepEqual(result.counts,{onTime:1,late:1,overdue:2,running:2,unknown:1});
+ assert.equal(result.rate,.25);assert.equal(result.median,20.5);assert.equal(result.p80,null);
+ assert.equal(result.outcomes.find(x=>x.name==='stale').cutoff,'2026-11-07');
+});
+test('planning P80 is suppressed with low closure coverage or a small sample',()=>{
+ const complete=Array.from({length:10},(_,i)=>({complete:true,elapsed:10+i}));
+ assert.equal(summarizePlan(complete,20).p80,17);
+ assert.equal(summarizePlan(complete.slice(0,9),20).p80,null);
+ assert.equal(summarizePlan([...complete,...Array.from({length:3},()=>({complete:false,age:35}))],20).p80,null);
+});
+test('stage comparison uses two equal departure periods and matched Mala pairs',()=>{
+ const points=[...Array.from({length:3},()=>({departDay:'2026-12-05',border:7,europe:2})),...Array.from({length:3},()=>({departDay:'2026-10-30',border:4,europe:null}))];
+ const stages=comparePlanStages(points,'2026-12-09');
+ assert.equal(stages[0].delta,3);assert.equal(stages[2].delta,null);
+ const box=(a,b)=>({dest:'Hamburg',mala:a,euDeparture:b});
+ assert.equal(malaPlanDays([box('2026-12-01T00:00:00','2026-12-03T00:00:00'),box('2026-12-01T00:00:00','2026-12-05T00:00:00')],'Hamburg','2026-12-09'),3);
+ assert.equal(malaPlanDays([box('2026-12-01T00:00:00','2026-12-03T00:00:00'),box(null,null),box(null,null)],'Hamburg','2026-12-09'),null);
 });
