@@ -7,6 +7,13 @@
   <div id="segments" class="fields"></div>
   <div id="result" class="cost-selection-status" role="status"></div>
  </div>
+ <form id="cost-grid-filters" class="cost-grid-filters" aria-label="筛选价格组合" hidden>
+  <label>站点 / 供应商<input id="cost-grid-search" type="search" placeholder="输入名称" autocomplete="off"></label>
+  <label id="cost-grid-equipment-wrap">用箱<select id="cost-grid-equipment"><option value="">全部</option><option>SOC</option><option>COC</option></select></label>
+  <label>费用状态<select id="cost-grid-status"><option value="">全部</option><option value="complete">费用完整</option><option value="review">待核 / 缺价</option></select></label>
+  <button type="submit" class="secondary">筛选</button><button type="button" class="secondary" id="cost-grid-reset">重置</button>
+  <span id="cost-grid-progress" role="status"></span>
+ </form>
  <div id="cost-combinations-list"></div>
  <div id="cost-combinations-pages" class="cost-combination-pages" hidden>
   <button type="button" id="cost-combinations-prev" class="secondary">上一页</button>

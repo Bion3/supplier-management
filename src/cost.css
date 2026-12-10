@@ -302,3 +302,27 @@ html.workspace-embedded .cost-page-heading{display:none}
 #goods .cost-destination-option.is-picked{border-color:#4260d4;background:#eaf0ff}
 #goods .cost-destination-option:focus-visible{outline:2px solid #4260d4;outline-offset:-2px}
 @media(max-width:600px){#goods .cost-destination-option{min-height:40px}}
+
+/* Compare amounts first; long supplier names stay available in row details. */
+.cost-grid-filters{display:flex;align-items:end;flex-wrap:wrap;gap:6px 9px;margin:6px 0 8px}
+.cost-grid-filters label{font-size:11px;gap:3px;margin:0}
+.cost-grid-filters :is(input,select,button){font-size:12px;min-height:32px;padding:4px 7px;margin:0}
+.cost-grid-filters input{width:min(167px,100%)}
+#cost-grid-progress{color:#536175;font-size:12px}
+.cost-combination-grid{min-width:1120px;table-layout:fixed}
+.cost-combination-grid .grid-index{width:33px}
+.cost-combination-grid .grid-place{width:68px}
+.cost-combination-grid .grid-service{width:100px}
+.cost-combination-grid .grid-supplier{width:111px}
+.cost-combination-grid .grid-fee{width:77px}
+.cost-combination-grid .grid-total{width:84px}
+.cost-combination-grid .grid-date{width:88px}
+.cost-combination-grid .grid-note{width:104px}
+.cost-combination-grid .grid-detail{width:44px}
+.cost-combination-grid .cost-grid-service{white-space:normal}
+.cost-combination-grid .cost-grid-truncated{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cost-combination-grid thead button[data-combo-sort]{background:none;color:inherit;font:inherit;border:0;border-radius:3px;padding:2px 0;min-height:25px;margin:0;white-space:normal;text-align:left}
+.cost-combination-grid thead button[data-combo-sort]:hover,.cost-combination-grid thead button[data-combo-sort]:focus-visible{color:#2344bb;text-decoration:underline}
+.cost-combination-grid thead [aria-sort] button{color:#2344bb;font-weight:700}
+.cost-combination-grid thead button span{color:#63738e}
+.cost-combination-grid .cost-combo-num strong{white-space:nowrap}

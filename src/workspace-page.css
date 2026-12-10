@@ -123,3 +123,16 @@ body[data-density=daily] .dense-help>summary{padding:8px 10px}
  body[data-density=mail] .recipient-filter-card>.recipient-filters>*{min-width:0}
  body[data-density=pricing] .pricing-groups{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Secondary list fields stay compact; company, email, locations and prices
+   keep room. Select by table identity so dialogs are unaffected. */
+body[data-density=crm] #workspace table:has(> #rows){min-width:990px}
+body[data-density=crm] #workspace table:has(> #rows) tr>:is(:nth-child(5),:nth-child(7)){width:72px;min-width:60px;max-width:86px;overflow-wrap:anywhere}
+body[data-density=suppliers] .supplier-list-panel table:has(> #rows) tr>:is(:nth-child(2),:nth-child(3),:nth-child(8)){width:83px;min-width:65px;max-width:105px;overflow-wrap:anywhere}
+body[data-density=mail] table:has(> #recipients) tr>:is(:nth-child(4),:nth-child(5),:nth-child(9)){width:78px;min-width:65px;max-width:96px;overflow-wrap:anywhere}
+body[data-density=mail] #draft-panel table:has(> #history) tr>:is(:nth-child(5),:nth-child(8)){width:78px;min-width:65px;max-width:96px;overflow-wrap:anywhere}
+body[data-density=tracking] #transit table tr>:is(:nth-child(4),:nth-child(8),:nth-child(9)){width:72px;min-width:55px;white-space:nowrap}
+body[data-density=tracking] #transit table tr>:nth-child(7){width:100px;overflow-wrap:anywhere}
+body[data-density] table .table-order-button{color:inherit;background:none;border:0;border-radius:3px;padding:2px 0;margin:0;font:inherit;text-align:left;white-space:normal;cursor:pointer}
+body[data-density] table .table-order-button:hover,body[data-density] table .table-order-button:focus-visible{text-decoration:underline;color:#2344bb}
+body[data-density] table th[aria-sort] .table-order-button{color:#2344bb;font-weight:700}

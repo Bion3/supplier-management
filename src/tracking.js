@@ -1,3 +1,4 @@
+import {installTableOrder} from './table-order.js';
 import {cloudRequest,currentUser} from './cloud.js';
 import {DAY,days,ms,stats,recent,stage,departureInfo} from './tracking-model.js';
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(cls)e.className=cls;return e;};
@@ -53,9 +54,10 @@ function renderAnalysis(ts){
  const stages={};for(const t of ts){if(historical(t)){stages['历史待确认']=(stages['历史待确认']||0)+t.total-t.arrived;continue;}for(const [key,n] of Object.entries(t.stages))if(key!=='已到达')stages[key]=(stages[key]||0)+n;}
  $('stages').replaceChildren();for(const [key,n] of Object.entries(stages)){const d=el('div',null,'tracking-stage');d.append(el('span',key),el('b',n+'箱'));$('stages').append(d);}
 }
+const orderTrains=installTableOrder($('train-rows').closest('table'),{departure:r=>r.summary.departure||r.summary.planned,border:r=>r.summary.borderDays},()=>{page=1;render();},{defaultKey:'departure',defaultDirection:'descending'});
 function renderTrains(rows){
  const state=$('state').value;rows=rows.filter(({summary:t})=>!state||state==='open'&&t.arrived<t.total&&!historical(t)||state==='partial'&&t.arrived>0&&t.arrived<t.total||state==='done'&&t.arrived===t.total||state==='unknown'&&historical(t));
- rows.sort((a,b)=>(b.summary.departure||b.summary.planned||'').localeCompare(a.summary.departure||a.summary.planned||''));
+ rows=orderTrains(rows);
  const pages=Math.max(1,Math.ceil(rows.length/20));page=Math.min(Math.max(1,page),pages);const root=$('train-rows');root.replaceChildren();
  for(const r of rows.slice((page-1)*20,page*20)){
   const t=r.summary,button=el('button','详情','secondary');button.onclick=()=>openDetail(r);
