@@ -33,8 +33,11 @@ export function bulkReviewDecision(row,state){
  if(state==='failed'&&row.status==='failed'&&(row.send_stage==='preparing'||row.error==='正文图片无法读取，请核对图片后重新建立草稿。'))return 'prepare_failed';
  return null;
 }
+export function canTrashDraft(m){
+ return m.status==='draft'&&!m.scheduled_at&&!m.send_started_at&&!m.sent_at&&!m.attempt_id&&!m.message_id;
+}
 export function installDraftBulk(ctx){
- const $=id=>document.getElementById(id),chosen=new Set(),reviewChosen=new Set();let page=1,pageRows=[],visible=[],busy=false,previewIds=[],previewInputs=null,batchMode=false,batchKey='';
+ const $=id=>document.getElementById(id),chosen=new Set(),reviewChosen=new Set();let page=1,pageRows=[],visible=[],busy=false,previewIds=[],previewInputs=null,batchMode=false,batchKey='',trashMode=false,trashOffset=0,trashSerial=0,trashRows=[],trashChosen=new Set();
  const pager=addPagerAfter($('history').closest('.table-wrap'),'mail-history',value=>{page=value;render();});
  const extraFilters=createListFilters('history',[
  {id:'reply',label:'回复状态',type:'select',options:[['待回复','待回复'],['已回复','已回复'],['无需求','无需求'],['拒绝联系','拒绝联系']],get:r=>r.reply_status||'待回复'},
@@ -84,15 +87,84 @@ export function installDraftBulk(ctx){
    if(epoch===ctx.getEpoch()){$('notice').textContent=(applied?'已退回草稿；列表刷新失败。':'批量结果未确认：'+e.message)+' 请刷新发送任务后再操作。';reviewChosen.clear();}
   }finally{busy=false;if(epoch===ctx.getEpoch())render();}
  }
+ const trashPageSize=50,trashLimit=1000;
+ function updateTrashButtons(){
+  const count=trashChosen.size;
+  $('draft-trash-restore').disabled=busy||!count;
+  $('draft-trash-restore').textContent=count?'恢复所选 '+count+' 封到草稿':'恢复到草稿';
+  $('draft-trash-all').disabled=busy||!trashRows.length;
+  $('draft-trash-all').checked=trashRows.length>0&&count===trashRows.length;
+  $('draft-trash-all').indeterminate=count>0&&count<trashRows.length;
+ }
+ async function loadTrash(){
+  const serial=++trashSerial,epoch=ctx.getEpoch(),offset=trashOffset;
+  trashRows=[];trashChosen.clear();
+  $('draft-trash-body').replaceChildren();$('draft-trash-status').textContent='正在读取已删除草稿…';
+  $('draft-trash-next').disabled=true;$('draft-trash-prev').disabled=true;updateTrashButtons();
+  try{
+   const result=await cloudRequest('rpc/freight_mail_draft_trash_list',{method:'POST',body:JSON.stringify({p_offset:offset})});
+   if(!trashMode||serial!==trashSerial||epoch!==ctx.getEpoch())return;
+   if(!Array.isArray(result))throw Error('返回的草稿列表格式不正确。');
+   if(!result.length&&offset>0){trashOffset=Math.max(0,offset-trashPageSize);return loadTrash();}
+   trashRows=result.slice(0,trashPageSize);
+   for(const m of trashRows){
+    const tr=document.createElement('tr'),cell=td(''),check=document.createElement('input');
+    check.type='checkbox';check.setAttribute('aria-label','选择已删除草稿 '+m.recipient);check.checked=trashChosen.has(m.id);
+    check.onchange=()=>{if(check.checked)trashChosen.add(m.id);else trashChosen.delete(m.id);updateTrashButtons();};
+    cell.append(check);tr.append(cell,td(m.recipient),td(m.subject),td(chinaInput(m.deleted_at).replace('T',' ')));$('draft-trash-body').append(tr);
+   }
+   $('draft-trash-status').textContent=trashRows.length?'第 '+(offset+1)+'–'+(offset+trashRows.length)+' 封。恢复不会发送。':'没有已删除的草稿。';
+   $('draft-trash-prev').disabled=offset===0;$('draft-trash-next').disabled=result.length<=trashPageSize;updateTrashButtons();
+  }catch(e){if(trashMode&&serial===trashSerial&&epoch===ctx.getEpoch())$('draft-trash-status').textContent='读取失败：'+e.message;}
+ }
+ function openTrash(){
+  if(busy)return;
+  trashMode=true;batchMode=false;batchKey='';trashOffset=0;chosen.clear();reviewChosen.clear();
+  render();loadTrash();
+ }
+ async function moveDrafts(action){
+  if(busy)return;
+  const deleting=action==='delete';
+  if(deleting&&(!ctx.isHistoryReady()||ctx.isHistoryLoading?.()))return;
+  const ids=deleting?visible.filter(m=>chosen.has(m.id)&&canTrashDraft(m)).map(m=>m.id):[...trashChosen];
+  if(!ids.length||ids.length>trashLimit)return;
+  const actionLabel=deleting?'删除':'恢复';
+  if(!window.confirm(deleting?'删除当前选中的 '+ids.length+' 封草稿？删除后可从「已删除草稿」恢复。':'恢复当前选中的 '+ids.length+' 封到草稿？不会自动发送。'))return;
+  const epoch=ctx.getEpoch();busy=true;render();updateTrashButtons();
+  let applied=false;
+  try{
+   const count=await cloudRequest('rpc/freight_mail_draft_trash_move',{method:'POST',body:JSON.stringify({p_ids:ids,p_action:action})});
+   if(count!==ids.length)throw Error('系统返回的数量与选择不一致。');
+   applied=true;
+   if(epoch!==ctx.getEpoch())return;
+   for(const id of ids)chosen.delete(id);
+   await ctx.reloadMessages();
+   if(!deleting&&trashMode)await loadTrash();
+   $('notice').textContent='已'+actionLabel+' '+count+' 封草稿，没有发送邮件。';
+  }catch(e){if(epoch===ctx.getEpoch())$('notice').textContent=applied?'已'+actionLabel+'草稿，但列表刷新失败。请刷新确认。':actionLabel+'未确认：'+e.message+' 请刷新后再试。';}
+  finally{busy=false;if(epoch===ctx.getEpoch()){render();updateTrashButtons();}}
+ }
+ $('draft-trash-open').onclick=openTrash;
+ $('draft-trash-reload').onclick=()=>{if(!busy)loadTrash();};
+ $('draft-trash-prev').onclick=()=>{if(!busy){trashOffset=Math.max(0,trashOffset-trashPageSize);loadTrash();}};
+ $('draft-trash-next').onclick=()=>{if(!busy){trashOffset+=trashPageSize;loadTrash();}};
+ $('draft-trash-all').onchange=e=>{const on=e.target.checked;trashChosen=new Set(on?trashRows.map(m=>m.id):[]);for(const el of $('draft-trash-body').querySelectorAll('input'))el.checked=on;updateTrashButtons();};
+ $('draft-trash-restore').onclick=()=>moveDrafts('restore');
+ $('draft-trash-delete').onclick=()=>moveDrafts('delete');
  function setTaskMode(group,key=''){
+  if(busy)return;
+  trashMode=false;++trashSerial;trashChosen.clear();trashRows=[];
   batchMode=group;batchKey=key;page=1;chosen.clear();reviewChosen.clear();extraFilters.clear();
   $('draft-status').value='';$('draft-search').value='';$('draft-group').value='';
   render();
  }
  function renderBatches(messages,ready){
   $('task-batches').setAttribute('aria-pressed',String(batchMode));
-  $('task-individual').setAttribute('aria-pressed',String(!batchMode));
-  $('task-records').hidden=batchMode;
+  $('task-individual').setAttribute('aria-pressed',String(!batchMode&&!trashMode));
+  $('draft-trash-open').setAttribute('aria-pressed',String(trashMode));
+  $('draft-trash-list').hidden=!trashMode;
+  $('history-scope-state').hidden=trashMode;
+  $('task-records').hidden=batchMode||trashMode;
   $('task-batch-list').hidden=!batchMode;
   if(!batchMode)return;
   const list=$('task-batch-list');list.replaceChildren();
@@ -112,6 +184,7 @@ export function installDraftBulk(ctx){
  function render(){
   const ready=ctx.isHistoryReady(),locked=busy||!ready||ctx.isHistoryLoading?.(),allMessages=ctx.getMessages(),contacts=ctx.getContacts(),byId=new Map(contacts.map(c=>[c.id,c])),group=$('draft-group').value;
   renderBatches(allMessages,ready);
+  if(trashMode)return;
   const groupRows=batchKey?mailTaskBatches(allMessages).find(g=>g.key===batchKey)?.rows??[]:allMessages;
   const messages=groupRows;
   $('draft-group').replaceChildren(new Option('全部分组',''));
@@ -163,6 +236,9 @@ export function installDraftBulk(ctx){
   $('draft-select-page').checked=selectable.length>0&&count===selectable.length;$('draft-select-page').indeterminate=count>0&&count<selectable.length;$('draft-select-page').disabled=locked||!selectable.length||(reviewActions&&count!==selectable.length&&reviewChosen.size+selectable.length-count>BULK_REVIEW_LIMIT);
   $('draft-count').textContent=!ready?'':`筛选 ${visible.length} 封`+(reviewActions?` · 已选 ${reviewChosen.size} 封`:draftActions?` · 已选 ${chosen.size} 封`:'');
   $('draft-bulk-send').disabled=locked||!chosen.size||!draftActions;
+  const trashCount=visible.filter(m=>chosen.has(m.id)&&canTrashDraft(m)).length;
+  $('draft-trash-delete').disabled=locked||!trashCount||trashCount>trashLimit;
+  $('draft-trash-delete').textContent=trashCount?'删除所选 '+trashCount+' 封草稿':'删除所选草稿';
   for(const id of ['draft-select-filtered','draft-clear','draft-group','draft-status','draft-search'])$(id).disabled=locked;
  }
  const dialog=document.createElement('dialog');dialog.id='draft-send-dialog';dialog.innerHTML='<div class="dialog-heading"><h2>批量发送草稿</h2><button id="draft-send-close" class="secondary" type="button">关闭</button></div><p id="draft-send-summary"></p><p id="draft-send-skipped"></p><div class="fields"><label>开始发送<select id="draft-send-mode"><option value="now">尽快开始（后台发送）</option><option value="scheduled">指定日期时间</option></select></label><label id="draft-send-date-label" hidden>发送时间（北京时间）<input id="draft-send-date" type="datetime-local"></label></div><p id="draft-send-rules"></p><div id="draft-send-previews"></div><p id="draft-send-error" role="alert"></p><footer><button id="draft-send-confirm">确认批量提交</button></footer><p class="footnote">提交完成后可关闭页面；已安排的邮件由后台发送，超过每日上限自动顺延。</p>';document.body.append(dialog);
@@ -218,6 +294,6 @@ export function installDraftBulk(ctx){
  $('bulk-review-clear').onclick=()=>{reviewChosen.clear();render();};
  $('bulk-review-submit').onclick=()=>bulkReview().catch(e=>{$('notice').textContent=e.message;});
  $('draft-select-filtered').onclick=()=>{for(const m of visible.filter(m=>m.status==='draft'))chosen.add(m.id);render();};$('draft-clear').onclick=()=>{chosen.clear();render();};
- $('logout').addEventListener('click',()=>{chosen.clear();reviewChosen.clear();previewIds=[];previewInputs=null;dialog.close();$('draft-send-previews').replaceChildren();for(const id of ['draft-send-summary','draft-send-skipped','draft-send-error'])$(id).textContent='';$('draft-send-date').value='';});
+ $('logout').addEventListener('click',()=>{chosen.clear();reviewChosen.clear();trashMode=false;++trashSerial;trashRows=[];trashChosen.clear();$('draft-trash-body').replaceChildren();previewIds=[];previewInputs=null;dialog.close();$('draft-send-previews').replaceChildren();for(const id of ['draft-send-summary','draft-send-skipped','draft-send-error'])$(id).textContent='';$('draft-send-date').value='';});
  return {render,resetPage(){page=1;},getSelectedContactIds(){return ctx.getMessages().filter(m=>chosen.has(m.id)).map(m=>m.contact_id);},getVisibleContactIds(){return visible.map(m=>m.contact_id);},clear(){chosen.clear();reviewChosen.clear();render();}};
 }
