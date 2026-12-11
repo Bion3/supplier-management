@@ -6,6 +6,7 @@ import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} fro
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
 import {companyGroupOptions} from './crm-model.js';
 import {installDraftBulk} from './mail-drafts.js';
+import {createDraftSavePlan,persistDraftBatches} from './mail-draft-save.js';
 import {mailHistoryPath} from './mail-history-scope.js';
 import {readInlineSelection,loadScopedCompanyMail} from './mail-selected-scope.js';
 import {installMailVerification} from './mail-verification.js';
@@ -28,7 +29,7 @@ let draftBulk=null,mailView="recipients";
 try{const saved=inlineMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts"].includes(saved))mailView=saved;}catch{}
 let companies=[],contacts=[],templates=[],messages=[],mailSafety=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
 let progressTimer=null,progressGeneration=0;
-let previewAdjustment=null,filterTimer=null;
+let previewAdjustment=null,filterTimer=null,draftSavePlan=null;
 let recipientLoadState='idle',recipientLoadError='',importingNewCustomers=false,fullMode=false;
 let quickMetadata=null;
 const pager=createPager('prev','next',(value,newSize)=>{page=value-0;render();},30);
@@ -320,6 +321,7 @@ function showPreview(rows,drafts=[],adjustment=null){
  $('preview-skips').hidden=true;
  previewRows=rows;
  savedDrafts=drafts;
+ draftSavePlan=null;
  previewAdjustment=adjustment;
  $('preview-recipient-search').value='';
  $('preview-recipients').open=false;
@@ -411,7 +413,32 @@ async function openSaved(m){
  if(!rows.length)throw Error('邮件记录已变化，请刷新后重试。');
  showPreview(rows,rows);
 }
-async function ensureDrafts(){if(savedDrafts.length===previewRows.length)return savedDrafts;showProgress(`正在保存草稿 ${savedDrafts.length} / ${previewRows.length} 封`,savedDrafts.length,previewRows.length,'草稿尚未提交后台发送。');for(const row of previewRows.slice(savedDrafts.length)){const result=await cloudRequest('freight_mail_messages',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...row,owner_id:currentUser().id})});if(result.length!==1)throw Error('草稿保存失败');savedDrafts.push(result[0]);messages.unshift(result[0]);showProgress(`正在保存草稿 ${savedDrafts.length} / ${previewRows.length} 封`,savedDrafts.length,previewRows.length,'草稿尚未提交后台发送。');}inlineDirty=false;render();$('save-drafts').disabled=true;$('send-progress-text').textContent=`草稿已保存 ${savedDrafts.length} 封，可继续确认发送`;return savedDrafts;}
+async function ensureDrafts(){
+ if(savedDrafts.length===previewRows.length)return savedDrafts;
+ const owner=currentUser()?.id,accountEpoch=epoch,total=previewRows.length;
+ draftSavePlan??=createDraftSavePlan(previewRows,owner);
+ const report=count=>showProgress(`正在保存草稿 ${count} / ${total} 封`,count,total,'草稿尚未提交后台发送。');
+ $('preview-error').textContent='';
+ report(savedDrafts.length);
+ try{
+  await persistDraftBatches({
+   plan:draftSavePlan,saved:savedDrafts,request:cloudRequest,
+   active:()=>accountEpoch===epoch&&currentUser()?.id===owner,
+   onBatch:(rows,count)=>{messages.unshift(...rows.slice().reverse());report(count);}
+  });
+ }catch(error){
+  if(accountEpoch===epoch){
+   showProgress(`已确认保存 ${savedDrafts.length} / ${total} 封`,savedDrafts.length,total,'未提交发送。请在当前窗口点「保存草稿」继续。');
+  }
+  throw error;
+ }
+ if(accountEpoch!==epoch||currentUser()?.id!==owner)throw Error('页面或账号已变化，请到草稿列表核对。');
+ inlineDirty=false;
+ render();
+ $('save-drafts').disabled=true;
+ $('send-progress-text').textContent=`草稿已保存 ${savedDrafts.length} 封，可继续确认发送`;
+ return savedDrafts;
+}
 async function sendBatch(){
  const mode=$('preview-send-mode').value,date=mode==='scheduled'?scheduleISO($('preview-send-date').value):null;
  await ensureDrafts();let submitted=0;const e=epoch;
