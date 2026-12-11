@@ -9,9 +9,9 @@ export function matchesListFilters(row,values,fields) {
   return text.includes(value);
  });
 }
-export function createListFilters(bodyId,fields,onChange) {
- const body=document.getElementById(bodyId),box=document.createElement('details'),title=document.createElement('summary'),controls=document.createElement('div'),inputs=new Map();
- box.className='list-extra-filters';title.textContent='更多筛选';controls.className='list-filter-controls';box.append(title,controls);
+export function createListFilters(bodyId,fields,onChange,{existing}={}) {
+ const body=document.getElementById(bodyId),box=existing||document.createElement('details'),title=existing?.querySelector('summary')||document.createElement('summary'),controls=document.createElement('div'),inputs=new Map();
+ box.className='list-extra-filters';title.textContent='更多筛选';controls.className='list-filter-controls';if(!existing)box.append(title);box.append(controls);
  for(const field of fields) {
   const label=document.createElement('label');label.textContent=field.label;
   const input=document.createElement(field.type==='select'?'select':'input');input.id=bodyId+'-extra-'+field.id;
@@ -21,7 +21,7 @@ export function createListFilters(bodyId,fields,onChange) {
   label.append(input);controls.append(label);inputs.set(field.id,input);
  }
  const clear=document.createElement('button');clear.type='button';clear.className='secondary';clear.textContent='清除补充筛选';clear.onclick=()=>{for(const input of inputs.values())input.value='';updateTitle();onChange();};controls.append(clear);
- body.closest('.table-wrap').before(box);
+ if(!existing)body.closest('.table-wrap').before(box);
  function values(){return Object.fromEntries([...inputs].map(([key,input])=>[key,input.value]));}
  function updateTitle(){const n=[...inputs.values()].filter(input=>input.value.trim()).length;title.textContent='更多筛选'+(n?'（已用 '+n+' 项）':'');}
  return {apply:rows=>rows.filter(row=>matchesListFilters(row,values(),fields)),reset:key=>{const input=inputs.get(key);if(input){input.value='';updateTitle();}},clear:()=>{for(const input of inputs.values())input.value='';updateTitle();}};

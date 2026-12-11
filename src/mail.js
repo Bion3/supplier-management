@@ -1,3 +1,4 @@
+import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
 import {appendSignature} from './mail-signature.js';
@@ -46,7 +47,7 @@ function directory(){
 }
 const names=()=>directory().companyMap;
 const directoryProgress={companies:0,contacts:0};
-const historyColumns='attempt_id,send_stage,sender_address,id,company_id,contact_id,recipient,purpose,subject,status,message_id,error,reply_status,owner_id,created_at,send_started_at,sent_at,scheduled_at,delivery_status';
+const historyColumns='draft_batch_id,attempt_id,send_stage,sender_address,id,company_id,contact_id,recipient,purpose,subject,status,message_id,error,reply_status,owner_id,created_at,send_started_at,sent_at,scheduled_at,delivery_status';
 function reportDirectoryProgress(kind,count){
  if(recipientLoadState!=='loading')return;
  directoryProgress[kind]=count;
@@ -61,40 +62,52 @@ function mailAuditRows(){
  for(const m of messages)merged.set(m.id,m);
  return [...merged.values()];
 }
-async function loadMailHistory(scope,signal){
- const [headers,drafts]=await Promise.all([
-  all(mailHistoryPath(scope),'created_at.desc,id.desc',signal,historyColumns),
-  all('freight_mail_messages?status=eq.draft','created_at.desc,id.desc',signal,'id,body')
- ]);
- const byId=new Map(drafts.map(m=>[m.id,m.body]));
- return headers.map(m=>byId.has(m.id)?{...m,body:byId.get(m.id)}:m);
-}
-
-let historyController,lastHistoryScope='';
+let historyController,lastHistoryScope='',historyReady=false;
 async function refreshVisibleHistory(){
- const scope=$('history-scope').value,e=epoch;
+ const scope=$('history-scope').value,user=currentUser()?.id;
+ if(!user)return;
  historyController?.abort();const controller=new AbortController();historyController=controller;
+ const active=()=>currentUser()?.id===user&&historyController===controller;
+ const hadHistory=!!lastHistoryScope,previous=messages;
+ historyReady=false;
+ $('history-retry').hidden=true;
  $('history-scope-state').textContent='正在读取发送记录…';
- $('draft-panel').querySelector('.table-wrap').inert=true;
  draftBulk?.render();
- $('draft-bulk-send').disabled=true;
  try{
-  const [next,quota]=await Promise.all([loadMailHistory(scope,controller.signal),readQueueQuota().catch(()=>null)]);
-  if(e!==epoch||historyController!==controller)return;
-  messages=next;lastHistoryScope=scope;
+  const quotaRequest=readQueueQuota().catch(()=>null);
+  const next=await readTaskHeaders(mailHistoryPath(scope),historyColumns,cloudRequest,{signal:controller.signal,onFirst:rows=>{
+   if(active()&&!hadHistory){messages=rows;draftBulk?.render();}
+  }});
+  if(!active())return;
+  messages=next;lastHistoryScope=scope;historyReady=true;
   const today=next.filter(m=>m.send_started_at&&Date.parse(m.send_started_at)>=Date.parse(chinaDayStart()));
   const total=status=>today.filter(m=>m.status===status).length;
-  $('history-scope-state').textContent='当前记录中今日已确认 '+total('sent')+' 封 · 待核对 '+total('unknown')+' 封 · 发送中 '+total('sending')+' 封'+(quota?' · 今日剩余额度 '+Math.max(0,quota.cap-quota.used)+' / '+quota.cap:' · 额度暂不可用');
+  $('history-scope-state').textContent='今日记录：服务器已接收 '+total('sent')+' 封 · 待核实 '+total('unknown')+' 封';
+  void quotaRequest.then(quota=>{if(quota&&historyReady&&messages===next&&currentUser()?.id===user)$('history-scope-state').textContent+=' · 剩余额度 '+Math.max(0,quota.cap-quota.used)+' / '+quota.cap;});
  }catch(error){
-  if(e!==epoch||historyController!==controller||error.name==='AbortError')return;
+  if(!active()||error.name==='AbortError')return;
+  historyReady=hadHistory;
+  if(hadHistory)messages=previous;
   if(lastHistoryScope)$('history-scope').value=lastHistoryScope;
-  $('history-scope-state').textContent='读取失败'+(lastHistoryScope?'，仍显示上次范围':'')+'：'+error.message;
- }finally{
-  if(e===epoch&&historyController===controller){
-   $('draft-panel').querySelector('.table-wrap').inert=false;
-   historyController=null;draftBulk?.resetPage();render();
-  }
+  $('history-scope-state').textContent='发送记录读取失败'+(hadHistory?'，仍显示上次结果':'')+'：'+error.message;
+  $('history-retry').hidden=false;
+ }finally{if(active()){historyController=null;draftBulk?.resetPage();render();}}
+}
+async function loadDraftInputs(rows){
+ const ids=[...new Set(rows.map(row=>row.company_id).filter(Boolean))],bodies=new Map(),companies=[],contacts=[],blocked=new Set();
+ for(let i=0;i<ids.length;i+=1000){
+  const scope=await loadScopedCompanyMail(ids.slice(i,i+1000),cloudRequest);
+  companies.push(...scope.companies);contacts.push(...scope.contacts);
+  for(const email of scope.blocked)blocked.add(email);
  }
+ for(let i=0;i<rows.length;i+=50){
+  const part=rows.slice(i,i+50).map(row=>row.id);
+  const rich=await cloudRequest('freight_mail_messages?status=eq.draft&id=in.'+encodeURIComponent('('+part.join(',')+')')+'&select=id,body');
+  for(const row of rich)bodies.set(row.id,row.body);
+ }
+ await loadQuickMetadata();
+ for(const email of blocked)contacts.push({id:'blocked:'+email,channel:'邮箱',value:email,email_allowed:false});
+ return {rows:rows.map(row=>({...row,body:bodies.get(row.id)})),contacts,companies};
 }
 
 const mailColumns={
@@ -143,7 +156,7 @@ async function load(){
  if(!fullMode&&$('view-mode').value==='selected'&&!selected.size)clearRecipientFilters();
  fullMode=true;quickMetadata=null;
  clearTimeout(filterTimer);filterTimer=null;
- loadController?.abort();historyController?.abort();historyController=null;loadController=new AbortController();const {signal}=loadController,e=++epoch;
+ loadController?.abort();loadController=new AbortController();const {signal}=loadController,e=++epoch;
  const batch=readHandoff(),handoffValid=handoffContacts(batch,currentUser()?.id,[])!==null;
  if(handoffValid&&!earlyCompose){mailView='recipients';applyMailView();}
  $('handoff-fast').hidden=true;$('handoff-fast-compose').hidden=true;setPreviewReady(false);$('prepare-send').disabled=true;
@@ -178,7 +191,7 @@ async function load(){
   updateSettings(settings);
   const contactIds=new Set(contacts.map(c=>c.id));selected=new Set([...selected].filter(id=>contactIds.has(id)));applyHandoff();
   $('handoff-fast').hidden=true;
-  recipientLoadState='ready';setPreviewReady(true);if(!earlyCompose&&!keepComposer){loadSignature();renderTemplates();}earlyCompose=false;renderFilterOptions();render();$('notice').textContent='邮件数据已同步。';if(mailView==='drafts')void refreshVisibleHistory();
+  recipientLoadState='ready';setPreviewReady(true);if(!earlyCompose&&!keepComposer){loadSignature();renderTemplates();}earlyCompose=false;renderFilterOptions();render();$('notice').textContent='邮件数据已同步。';if(mailView==='drafts'&&!historyController&&!historyReady)void refreshVisibleHistory();
  }catch(err){if(e===epoch){
   loadController.abort();recipientLoadState='error';recipientLoadError=err.message;$('recipient-count').textContent='读取失败';
   if(!$('handoff-fast').hidden)$('handoff-fast-summary').textContent='已选客户已载入，但发信状态尚未核对，请重试读取。';
@@ -192,7 +205,8 @@ function updateSettings(settings){
 }
 function startMail(){
  if(inlineMode)return loadInlineMail();
- if(readHandoff()||mailView==='drafts')return load();
+ if(mailView==='drafts'){void refreshVisibleHistory();return;}
+ if(readHandoff())return load();
  fullMode=false;recipientLoadState='ready';setPreviewReady(true);clearRecipientFilters('selected');render();
 }
 function loadQuickMetadata(){
@@ -263,7 +277,7 @@ function setMailView(view){
  if(!['recipients','compose','drafts'].includes(view)||inlineMode&&view==='drafts')return;
  if(view==='compose'&&!selected.size&&mailView!=='compose'){$('notice').textContent='请先选择客户邮箱。';return;}
  mailView=view;try{if(!inlineMode)sessionStorage.setItem('mail-active-panel',view);}catch{}applyMailView();
- if(view==='drafts'){if(!fullMode)void load();else if(recipientLoadState==='ready')void refreshVisibleHistory();}
+ if(view==='drafts'&&!historyController)void refreshVisibleHistory();
 }
 for(const button of document.querySelectorAll('[data-mail-view]'))button.addEventListener('click',()=>setMailView(button.dataset.mailView));
 let lastRecipientRender=null;
@@ -548,8 +562,8 @@ function preparePreview(){
 async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['send-batch','save-drafts'].includes(id);if(previewOperation&&(previewBusy||!previewRows.length))return;if(previewOperation){previewBusy=true;if(previewAdjustment)previewAdjustment.locked=true;syncPreviewAdjustment();$('send-batch').disabled=true;$('save-drafts').disabled=true;$('close-preview').disabled=true;$('preview-send-mode').disabled=true;$('preview-send-date').disabled=true;}b.disabled=true;try{await fn();}catch(e){$(error).textContent=e.message;}finally{if(previewOperation){previewBusy=false;$('close-preview').disabled=false;$('preview-send-mode').disabled=false;$('preview-send-date').disabled=false;$('save-drafts').disabled=savedDrafts.length===previewRows.length;$('send-batch').disabled=id==='send-batch'||!configured||savedDrafts.some(m=>m.status!=='draft');}else b.disabled=false;}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
-$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();editor.clear();$('subject').value='';setMailView('recipients');authUI();render();});
-$('refresh').addEventListener('click',()=>{if(inlineMode||fullMode)load();else $('import-new-customers').click();});
+$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();editor.clear();$('subject').value='';setMailView('recipients');authUI();render();});
+$('refresh').addEventListener('click',()=>{if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','crm-mail-search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
  const typing=['search','region','crm-mail-search'].includes(id);
@@ -628,8 +642,8 @@ $('send-rules-form').addEventListener('submit',async e=>{e.preventDefault();awai
 function openComposer(){if(!selected.size){$('notice').textContent='请先批量选择客户邮箱。';return;}if(!currentPlan().rows.length){$('notice').textContent='所选邮箱均被跳过，请检查联系许可、状态或近期发送记录。';return;}setMailView('compose');$('composer-summary').textContent=$('selection-summary').textContent;($('template-mode').value==='random'?$('template-library'): $('subject')).focus();}
 $('prepare-send').addEventListener('click',openComposer);
 $('back-recipients').addEventListener('click',()=>setMailView('recipients'));
-draftBulk=installDraftBulk({getMessages:()=>messages,getContacts:()=>contacts,getCompanies:()=>companies,getRules:()=>rules,getEpoch:()=>epoch,isConfigured:()=>configured,isHistoryLoading:()=>!!historyController,openSaved,
- async setReply(m,value){if(value==='拒绝联系'){const contact=contacts.find(c=>c.id===m.contact_id);if(contact)await setAllowed(contact,false);}await cloudRequest('freight_mail_messages?id=eq.'+encodeURIComponent(m.id),{method:'PATCH',body:JSON.stringify({reply_status:value})});m.reply_status=value;},
+draftBulk=installDraftBulk({getMessages:()=>messages,getContacts:()=>contacts,getCompanies:()=>companies,getRules:()=>rules,getEpoch:()=>epoch,isConfigured:()=>configured,isHistoryLoading:()=>!!historyController,isHistoryReady:()=>historyReady,loadDraftInputs,openSaved,
+ async setReply(m,value){if(value==='拒绝联系'){if(recipientLoadState!=='ready'||!fullMode){await load();if(recipientLoadState!=='ready')throw Error('无法完整核对邮箱停发范围。');}const contact=contacts.find(c=>c.id===m.contact_id);if(!contact)throw Error('未找到相关客户邮箱，无法同步停发。');await setAllowed(contact,false);}await cloudRequest('freight_mail_messages?id=eq.'+encodeURIComponent(m.id),{method:'PATCH',body:JSON.stringify({reply_status:value})});m.reply_status=value;},
  async cancel(m){await appRequest('/api/mail',{method:'POST',body:JSON.stringify({id:m.id,action:'cancel'})});m.status='draft';m.scheduled_at=null;render();},
  async reloadMessages(){await refreshVisibleHistory();}
 });
@@ -640,8 +654,10 @@ installMailVerification({buttonId:'verify-selected',getContacts:()=>contacts,get
  const visibleIds=draftView?new Set(draftBulk.getVisibleContactIds()):null;scopes.push({value:'filtered',label:'全部筛选结果',rows:draftView?contacts.filter(c=>visibleIds.has(c.id)):filtered()});return scopes;
 },applyRows:rows=>{const map=new Map(rows.map(c=>[c.id,c]));contacts=contacts.map(c=>map.get(c.id)||c);},render});
 $('history-scope').addEventListener('change',refreshVisibleHistory);
+$('history-retry').onclick=refreshVisibleHistory;
+$('load-draft-groups').onclick=()=>guarded('load-draft-groups',load);
 const entry=new URLSearchParams(location.search);
-if(!inlineMode&&entry.get('view')==='drafts'){mailView='drafts';const state=entry.get('state');if(['draft','queue','sent','issues'].includes(state))$('draft-status').value=state;}
+if(!inlineMode&&entry.get('view')==='drafts'){mailView='drafts';const state=entry.get('state');if(['draft','queue','sent','issues','failed','unknown','bounce'].includes(state))$('draft-status').value=state==='issues'?'unknown':state;}
 if(inlineMode||mailView==='compose')mailView='recipients';
 if(inlineMode)for(const event of ['input','change'])$('compose-panel').addEventListener(event,()=>{inlineDirty=true;});
 applyMailView();authUI();if(currentUser())startMail();

@@ -6,9 +6,10 @@ const saveError='部分草稿未确认保存，请在当前窗口重试；已保
 
 export function createDraftSavePlan(rows,ownerId,newId=()=>crypto.randomUUID()){
  if(!ownerId)throw Error('请先登录。');
+ const batchId=rows.length>1?crypto.randomUUID():null;
  return rows.map(({company_id,contact_id,recipient,purpose,subject,body})=>({
   id:newId(),company_id:company_id??null,contact_id:contact_id??null,recipient,purpose,subject,body,
-  status:'draft',owner_id:ownerId
+  status:'draft',owner_id:ownerId,draft_batch_id:batchId
  }));
 }
 

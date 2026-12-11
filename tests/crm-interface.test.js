@@ -32,7 +32,7 @@ test('mail has one preview action, one state switch, and distinct inbox navigati
  const html=read('mail.html'),inbox=read('inbox.html');
  assert.match(html,/id="compose-preview"/);
  assert.doesNotMatch(html,/id="(?:preview|quick-test)"|<select id="draft-status"/);
- assert.equal((html.match(/data-mail-state=/g)||[]).length,5);
+ assert.equal((html.match(/data-mail-state=/g)||[]).length,7);
  assert.match(html,/href="\/mail\.html" aria-current="page"/);
  assert.match(inbox,/href="\/inbox\.html" aria-current="page"/);
  assert(mailStateMatches('scheduled','queue'));
