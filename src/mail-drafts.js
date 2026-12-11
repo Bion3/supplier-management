@@ -1,5 +1,5 @@
 import {createListFilters} from './list-filters.js';
-import {appRequest} from './cloud.js';
+import {appRequest,cloudRequest} from './cloud.js';
 import {addPagerAfter} from './pagination.js';
 import {validEmail,validateMail} from './mail-model.js';
 import {mailContent} from './mail-content.js';
@@ -37,6 +37,17 @@ export function installDraftBulk(ctx){
  const statusLabels={draft:'草稿',scheduled:'已安排后台发送',sending:'发送处理中',sent:'服务器已接受',failed:'失败',unknown:'结果不确定，请核查'};
  const td=text=>{const cell=document.createElement('td');cell.textContent=text??'';return cell;};
  const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',async()=>{b.disabled=true;try{await fn();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}});return b;};
+ async function review(message,decision){
+  const labels={confirmed_sent:'确认已发',confirmed_unsent:'确认未发并退回草稿',prepare_failed:'退回草稿'};
+  const reason=window.prompt(labels[decision]+' · '+message.recipient+'\n请填写核对依据（2–500字）');
+  if(reason===null)return;
+  if(reason.trim().length<2||reason.trim().length>500)throw Error('请填写2–500字的核对依据。');
+  await cloudRequest('rpc/freight_mail_review',{method:'POST',body:JSON.stringify({
+   p_id:message.id,p_attempt:message.attempt_id||null,p_started:message.send_started_at||null,
+   p_decision:decision,p_reason:reason.trim()
+  })});
+  await ctx.reloadMessages();
+ }
  function render(){
   const locked=busy||ctx.isHistoryLoading?.(),messages=ctx.getMessages(),contacts=ctx.getContacts(),byId=new Map(contacts.map(c=>[c.id,c])),group=$('draft-group').value;
   $('draft-group').replaceChildren(new Option('全部分组',''));
@@ -55,8 +66,15 @@ export function installDraftBulk(ctx){
    const tr=document.createElement('tr'),selectCell=td(''),check=document.createElement('input');check.type='checkbox';check.checked=chosen.has(m.id);check.disabled=locked||m.status!=='draft';check.setAttribute('aria-label','选择草稿 '+m.recipient);check.addEventListener('change',()=>{check.checked?chosen.add(m.id):chosen.delete(m.id);render();});selectCell.append(check);
    const reply=td(''),select=document.createElement('select');for(const text of ['待回复','已回复','无需求','拒绝联系'])select.append(new Option(text,text));select.value=m.reply_status||'待回复';select.disabled=locked;select.addEventListener('change',async()=>{const old=m.reply_status;select.disabled=true;try{await ctx.setReply(m,select.value);}catch(e){select.value=old;$('notice').textContent=e.message;}finally{select.disabled=false;}});reply.append(select);
    const action=td('');action.append(button(m.status==='draft'&&ctx.isConfigured()?'查看并发送':'查看',()=>ctx.openSaved(m)));if(m.status==='scheduled')action.append(button('取消安排',()=>ctx.cancel(m)));
+   if(m.status==='unknown'){
+    action.append(button('确认已发',()=>review(m,'confirmed_sent')),button('确认未发并退回草稿',()=>review(m,'confirmed_unsent')));
+   }else if(m.status==='failed'&&(m.send_stage==='preparing'||m.error==='正文图片无法读取，请核对图片后重新建立草稿。')){
+    action.append(button('退回草稿',()=>review(m,'prepare_failed')));
+   }
+   const stages={preparing:'准备正文，尚未提交',submitting:'已进入 SMTP 提交阶段',accepted:'SMTP 已接受',reviewed_sent:'人工核实已发'};
+   const details=[stages[m.send_stage],m.sender_address,m.error].filter(Boolean).join(' · ');
    const time=td(new Date(m.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}));if(m.sent_at){const sent=document.createElement('small');sent.style.display='block';sent.textContent='发送 · '+chinaInput(m.sent_at).replace('T',' ');time.append(sent);}
-   tr.append(selectCell,time,td(m.recipient),td(m.subject),td(m.delivery_status?.startsWith('bounce_')?'已退信 · 地址已暂停':statusLabels[m.status]||m.status),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(m.error||'—'),reply,action);$('history').append(tr);
+   tr.append(selectCell,time,td(m.recipient),td(m.subject),td(m.delivery_status?.startsWith('bounce_')?'已退信 · 地址已暂停':statusLabels[m.status]||m.status),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(details||'—'),reply,action);$('history').append(tr);
   }
   const selectable=pageRows.filter(m=>m.status==='draft'),count=selectable.filter(m=>chosen.has(m.id)).length;
   $('draft-select-page').checked=selectable.length>0&&count===selectable.length;$('draft-select-page').indeterminate=count>0&&count<selectable.length;$('draft-select-page').disabled=locked||!selectable.length;

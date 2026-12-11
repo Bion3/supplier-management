@@ -46,7 +46,7 @@ function directory(){
 }
 const names=()=>directory().companyMap;
 const directoryProgress={companies:0,contacts:0};
-const historyColumns='id,company_id,contact_id,recipient,purpose,subject,status,message_id,error,reply_status,owner_id,created_at,send_started_at,sent_at,scheduled_at,delivery_status';
+const historyColumns='attempt_id,send_stage,sender_address,id,company_id,contact_id,recipient,purpose,subject,status,message_id,error,reply_status,owner_id,created_at,send_started_at,sent_at,scheduled_at,delivery_status';
 function reportDirectoryProgress(kind,count){
  if(recipientLoadState!=='loading')return;
  directoryProgress[kind]=count;
@@ -79,10 +79,12 @@ async function refreshVisibleHistory(){
  draftBulk?.render();
  $('draft-bulk-send').disabled=true;
  try{
-  const next=await loadMailHistory(scope,controller.signal);
+  const [next,quota]=await Promise.all([loadMailHistory(scope,controller.signal),readQueueQuota().catch(()=>null)]);
   if(e!==epoch||historyController!==controller)return;
   messages=next;lastHistoryScope=scope;
-  $('history-scope-state').textContent='草稿、排队和异常记录不受时间范围限制。';
+  const today=next.filter(m=>m.send_started_at&&Date.parse(m.send_started_at)>=Date.parse(chinaDayStart()));
+  const total=status=>today.filter(m=>m.status===status).length;
+  $('history-scope-state').textContent='当前记录中今日已确认 '+total('sent')+' 封 · 待核对 '+total('unknown')+' 封 · 发送中 '+total('sending')+' 封'+(quota?' · 今日剩余额度 '+Math.max(0,quota.cap-quota.used)+' / '+quota.cap:' · 额度暂不可用');
  }catch(error){
   if(e!==epoch||historyController!==controller||error.name==='AbortError')return;
   if(lastHistoryScope)$('history-scope').value=lastHistoryScope;

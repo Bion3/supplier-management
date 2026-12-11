@@ -1,5 +1,6 @@
 import {deliveryContent} from './mail-delivery-content.js';
-import {mailAssetQuery} from '../src/mail-asset-model.js';
+import {mailAssetIds} from '../src/mail-content.js';
+import {mailAssetQuery,isMailAsset} from '../src/mail-asset-model.js';
 import {queueOptions} from '../src/mail-rules.js';
 import {validEmail,validateMail} from '../src/mail-model.js';
 import {mailExclusionReason} from '../src/crm-model.js';
@@ -16,7 +17,7 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   if(!authorized.has(token)){const promise=(async()=>{const user=await request('/auth/v1/user',token);const access=await request('/rest/v1/freight_mail_access?user_id=eq.'+encodeURIComponent(user.id)+'&select=user_id',token);if(access.length!==1)throw Error('账号未获邮件系统权限。');return user;})();authorized.set(token,promise);promise.catch(()=>{if(authorized.get(token)===promise)authorized.delete(token);});}
   return authorized.get(token);
  }
- async function patch(id,data,token){return request('/rest/v1/freight_mail_messages?id=eq.'+encodeURIComponent(id),token,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});}
+ async function patch(id,data,token,attempt){const rows=await request('/rest/v1/freight_mail_messages?id=eq.'+encodeURIComponent(id)+'&status=eq.sending&attempt_id=eq.'+encodeURIComponent(attempt),token,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});if(rows.length!==1)throw Error('发送尝试已变化，请核对记录。');}
  async function checkCompany(companyId,token){
   const rows=await request('/rest/v1/freight_companies?id=eq.'+encodeURIComponent(companyId||'')+'&select=id,development_stage,source_refs',token);
   if(rows.length!==1)throw Error('客户公司资料不存在。');
@@ -41,7 +42,19 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   return {status:'scheduled',scheduled_at};
  }
  async function prepareBatch(ids,date,token){await authorize(token);if(!password||!workerSecret)throw Error('定时发信配置尚未完成');
-  const companies=new Set();for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&select=id,company_id,purpose',token);for(const d of drafts)if(d.purpose!=='测试')companies.add(d.company_id);}
+  const companies=new Set(), checkedAssets=new Set();for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&status=eq.draft&select=id,company_id,purpose,body',token);
+   for(const draft of drafts){
+    if(draft.purpose!=='测试')companies.add(draft.company_id);
+    const missing=mailAssetIds(draft.body).filter(id=>!checkedAssets.has(id));
+    if(!missing.length)continue;
+    const assets=await request('/rest/v1/'+mailAssetQuery(missing),token);
+    for(const id of missing){
+     const asset=assets.find(item=>item.id===id);
+     if(!isMailAsset(asset))throw Error('批量预检失败：正文图片缺失或格式无效，请重新插入后提交。');
+     checkedAssets.add(id);
+    }
+   }
+  }
   const companyIds=[...companies];for(let i=0;i<companyIds.length;i+=100){const batch=companyIds.slice(i,i+100),rows=await request('/rest/v1/freight_companies?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,development_stage,source_refs',token);if(rows.length!==batch.length)throw Error('部分客户公司资料不存在。');for(const row of rows){const reason=mailExclusionReason(row);if(reason)throw Error(reason);}}
   return request('/rest/v1/rpc/freight_mail_prepare_batch',token,{method:'POST',body:JSON.stringify({p_ids:ids,p_scheduled_at:date})});}
  async function restoreBatch(ids,date,token){await authorize(token);return request('/rest/v1/rpc/freight_mail_restore_batch',token,{method:'POST',body:JSON.stringify({p_ids:ids,p_scheduled_at:date})});}
@@ -52,12 +65,12 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   const d=drafts[0];await check(d,token);
   const content=await deliveryContent(d.body,ids=>request('/rest/v1/'+mailAssetQuery(ids),token));
   const claimed=await request('/rest/v1/rpc/freight_mail_claim',token,{method:'POST',body:JSON.stringify({p_id:id})});if(claimed.length!==1)throw Error('邮件已由其他请求处理，请刷新记录。');
-  const row=claimed[0];if(row.subject!==d.subject||row.body!==d.body||row.recipient!==d.recipient||row.contact_id!==d.contact_id||row.purpose!==d.purpose||row.company_id!==d.company_id){await patch(id,{status:'failed',error:'草稿在发送前已修改，请重新预览并新建草稿。'},token);throw Error('草稿已修改，请重新预览。');}
+  const row=claimed[0];if(row.subject!==d.subject||row.body!==d.body||row.recipient!==d.recipient||row.contact_id!==d.contact_id||row.purpose!==d.purpose||row.company_id!==d.company_id){await patch(id,{status:'failed',error:'草稿在发送前已修改，请重新预览并新建草稿。'},token,row.attempt_id);throw Error('草稿已修改，请重新预览。');}
   let info;const transport=createTransport(smtpOptions(password));
   try{info=await transport.sendMail({from:{name:'Benjamin · Eurasiago',address:sender},replyTo:sender,to:row.recipient,subject:row.subject,...content,messageId:`<${id}@eurasiago.com>`});if(!info.accepted?.length)throw Object.assign(Error('收件人被服务器拒绝'),{code:'EENVELOPE'});}
-  catch(e){const failed=['EAUTH','EENVELOPE','EDNS'].includes(e.code)||(e.responseCode>=400&&e.responseCode<600);const message=failed?'发信服务器拒绝或连接失败，请检查邮箱配置。':'发送结果不确定，请先检查飞书已发送邮件，避免重复发送。';await patch(id,{status:failed?'failed':'unknown',error:message},token).catch(()=>{});throw Error(message);}
+  catch(e){const failed=['EAUTH','EENVELOPE','EDNS'].includes(e.code)||(e.responseCode>=400&&e.responseCode<600);const message=failed?'发信服务器拒绝或连接失败，请检查邮箱配置。':'发送结果不确定，请先检查飞书已发送邮件，避免重复发送。';await patch(id,{status:failed?'failed':'unknown',error:message},token,row.attempt_id).catch(()=>{});throw Error(message);}
   finally{transport.close?.();}
-  try{await patch(id,{status:'sent',sent_at:new Date().toISOString(),message_id:info.messageId,error:null},token);}catch{throw Error('服务器已接受邮件，但发送记录更新失败。请检查飞书邮件，勿重复发送。');}
+  try{await patch(id,{status:'sent',sent_at:new Date().toISOString(),message_id:info.messageId,error:null},token,row.attempt_id);}catch{throw Error('服务器已接受邮件，但发送记录更新失败。请检查飞书邮件，勿重复发送。');}
   return {status:'sent',message_id:info.messageId};
  }
  return {authorize,send,schedule,prepareBatch,restoreBatch,cancel,rules,configured:!!password};
