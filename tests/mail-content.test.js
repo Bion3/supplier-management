@@ -59,3 +59,25 @@ test('a missing image stops SMTP and cannot silently send a stripped body',async
  assert.equal(actions.at(-1).p_action,'finish');
  assert.equal(actions.at(-1).p_result.status,'failed');
 });
+
+test('keeps an animated GIF byte-for-byte in CID MIME and rejects corrupt animation',async()=>{
+ const { inspectMailGif }=await import('../src/mail-gif.js');
+ const { deliveryContent }=await import('../server/mail-delivery-content.js');
+ const { default:nodemailer }=await import('nodemailer');
+ const gif=Buffer.from('R0lGODlhAgACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBEgABACwAAAAAAgACAIEAAP8AAAAAAAAAAAAIBgABCAQQEAA7','base64');
+ assert.deepEqual(inspectMailGif(gif),{width:2,height:2,frames:2});
+ assert.throws(()=>inspectMailGif(gif.subarray(0,-1)),/GIF 文件/);
+ const row={id:'b'.repeat(64),mime:'image/gif',data:gif.toString('base64')};
+ const body=packRich([{tag:'img',asset:row.id}]);
+ const m=await deliveryContent(body,async()=>[row]);
+ assert.match(m.html,/cid:/);
+ assert.equal(m.attachments[0].contentType,'image/gif');
+ assert.match(m.attachments[0].filename,/\.gif$/);
+ assert.deepEqual(m.attachments[0].content,gif);
+ const transport=nodemailer.createTransport({streamTransport:true,buffer:true});
+ const mime=(await transport.sendMail({...m,from:'x@example.test',to:'y@example.test',subject:'test'})).message.toString();
+ assert.match(mime,/Content-Type: image\/gif/);
+ assert(mime.replace(/\s+/g,'').includes(row.data));
+ const second={...row,id:'c'.repeat(64)};
+ await assert.rejects(deliveryContent(packRich([{tag:'img',asset:row.id},{tag:'img',asset:second.id}]),async()=>[row,second]),/一张 GIF/);
+});

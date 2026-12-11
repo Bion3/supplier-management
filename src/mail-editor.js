@@ -9,14 +9,15 @@ export function createMailEditor(root,toolbar,onError){
   if(!file)return;
   if(busy){onError('请等待当前图片处理完成。');return;}
   if(root.querySelectorAll('img[data-mail-asset]').length>=MAX_LOCAL_IMAGES){onError('每封最多插入 4 张本地图片。');return;}
+  if(file.type==='image/gif'&&root.querySelector('img[data-mail-asset][src^="data:image/gif;"]')){onError('每封最多插入一张 GIF。');return;}
   const pending=revision,displayWidth=width();
-  busy=true;local.disabled=true;onError('');imageStatus.textContent='正在压缩并插入图片…';
+  busy=true;local.disabled=true;onError('');imageStatus.textContent=file.type==='image/gif'?'正在检查并插入 GIF…':'正在压缩并插入图片…';
   try{
    const {id,dataURL}=await saveLocalMailImage(file);
    if(pending!==revision)return;
    if(at&&root.contains(at.commonAncestorContainer))range=at;
    command('insertHTML',`<img data-mail-asset="${id}" src="${escapeHTML(dataURL)}" alt="图片" width="${displayWidth}" style="max-width:100%;height:auto"><br>`);
-   imageStatus.textContent='图片已插入';
+   imageStatus.textContent=file.type==='image/gif'?'GIF 已插入':'图片已插入';
   }catch(error){if(pending===revision){onError(error.message||'图片插入失败，请重试。');imageStatus.textContent='';}}
   finally{busy=false;local.disabled=false;}
  }

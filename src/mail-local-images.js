@@ -1,9 +1,10 @@
 import {cloudRequest,currentUser} from './cloud.js';
-import {isMailAsset,isMailAssetId,mailAssetQuery,MAX_IMAGE_BYTES} from './mail-asset-model.js';
+import {isMailAsset,isMailAssetId,mailAssetQuery,MAX_IMAGE_BYTES,MAX_GIF_BYTES} from './mail-asset-model.js';
+import {inspectMailGif} from './mail-gif.js';
 
 const active=new Map();
 const inputLimit=12*1024*1024;
-const allowed=new Set(['image/png','image/jpeg','image/webp']);
+const allowed=new Set(['image/png','image/jpeg','image/webp','image/gif']);
 const asDataURL=blob=>new Promise((resolve,reject)=>{
  const reader=new FileReader();
  reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;
@@ -12,7 +13,12 @@ const asDataURL=blob=>new Promise((resolve,reject)=>{
 const encode=(canvas,type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
 
 async function compactImage(file){
- if(!file||!allowed.has(file.type)||!file.size)throw Error('请选择 JPG、PNG 或 WebP 图片。');
+ if(!file||!allowed.has(file.type)||!file.size)throw Error('请选择 JPG、PNG、WebP 或 GIF 图片。');
+ if(file.type==='image/gif'){
+  if(file.size>MAX_GIF_BYTES)throw Error('GIF 不能超过 1.25 MiB，请先优化动图。');
+  inspectMailGif(new Uint8Array(await file.arrayBuffer()));
+  return file; // Preserve original frames, delays and loop count without Canvas.
+ }
  if(file.size>inputLimit)throw Error('原图不能超过 12 MB。');
  // Accept only supported raster signatures even if the file was renamed.
  const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());
