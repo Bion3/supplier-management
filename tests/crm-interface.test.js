@@ -19,6 +19,15 @@ test('CRM keeps four primary filters and one batch-stage editor',()=>{
  assert.match(detail,/<details id="portal-account-panel"/);
 });
 
+test('CRM offers unsent history in the existing send-record filter',async()=>{
+ const select=read('crm.html').match(/<select id="mail-sent-filter">([\s\S]*?)<\/select>/)?.[1];
+ assert.deepEqual([...select.matchAll(/<option value="([^"]*)">/g)].map(m=>m[1]),['','sent','unsent','1m','3m','6m','12m']);
+ assert.match(select,/<option value="unsent">无成功发送记录<\/option>/);
+ const {crmFilterFields,compactCrmFilters}=await import('../src/crm-page-model.js');
+ assert.equal(crmFilterFields.mail_sent,'mail-sent-filter');
+ assert.deepEqual(compactCrmFilters({mail_sent:'unsent',region:'波兰'}),{mail_sent:'unsent',region:'波兰'});
+});
+
 test('mail has one preview action, one state switch, and distinct inbox navigation',()=>{
  const html=read('mail.html'),inbox=read('inbox.html');
  assert.match(html,/id="compose-preview"/);

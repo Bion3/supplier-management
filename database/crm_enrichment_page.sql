@@ -147,7 +147,39 @@ declare
  sent_months integer:=case mail_sent when '1m' then 1 when '3m' then 3 when '6m' then 6 when '12m' then 12 end;
  sent_since timestamptz:=((now() at time zone 'Asia/Shanghai')-make_interval(months=>sent_months)) at time zone 'Asia/Shanghai';
 begin
- if p_mode in ('page','ids') and mail_sent<>'' then
+ if p_mode in ('page','ids') and mail_sent='unsent' then
+  -- Hidden mail history must not turn into a false "unsent" result.
+  if not exists(select 1 from public.freight_mail_access a where a.user_id=(select auth.uid())) then
+   raise exception '当前账号无权查看邮件发送记录' using errcode='42501';
+  end if;
+  if mail_permission not in ('','yes','no') then raise exception '无效邮件联系筛选'; end if;
+  with sent as materialized (
+   select m.company_id,lower(btrim(m.recipient)) email
+   from public.freight_mail_messages m
+   where m.status='sent' and m.purpose<>'测试'
+  ), sent_companies as (
+   -- Company-level history survives removal of the original contact. Only
+   -- history without a company ID is attributed by normalized address.
+   select company_id from sent where company_id is not null
+   union
+   select c.company_id from sent s
+   join public.freight_contacts c
+     on c.channel='邮箱' and btrim(c.value)<>'' and lower(btrim(c.value))=s.email
+   where s.company_id is null
+  )
+  select coalesce(array_agg(c.id),'{}'::text[]) into p_ids
+  from public.freight_companies c
+  where (p_ids is null or c.id=any(p_ids))
+    and not exists(select 1 from sent_companies s where s.company_id=c.id)
+    and ((mail_permission='' and mail_group='') or exists (
+      select 1 from public.freight_contacts x
+      where x.company_id=c.id and x.channel='邮箱' and btrim(x.value)<>''
+        and (mail_permission='' or x.email_allowed=(mail_permission='yes'))
+        and (mail_group='' or
+          (mail_group='__ungrouped' and cardinality(x.mail_groups)=0) or
+          (mail_group<>'__ungrouped' and mail_group=any(x.mail_groups)))
+    ));
+ elsif p_mode in ('page','ids') and mail_sent<>'' then
   if mail_sent not in ('sent','1m','3m','6m','12m') then raise exception '无效的邮件发送时间范围'; end if;
   with sent as materialized (
    select m.company_id,lower(btrim(m.recipient)) email
