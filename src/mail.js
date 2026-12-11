@@ -7,6 +7,7 @@ import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirect
 import {companyGroupOptions} from './crm-model.js';
 import {installDraftBulk} from './mail-drafts.js';
 import {createDraftSavePlan,persistDraftBatches} from './mail-draft-save.js';
+import {chinaDayStart,isActiveDelivery,mailQueueTiming} from './mail-queue-display.js';
 import {mailHistoryPath} from './mail-history-scope.js';
 import {readInlineSelection,loadScopedCompanyMail} from './mail-selected-scope.js';
 import {installMailVerification} from './mail-verification.js';
@@ -15,7 +16,7 @@ import {mailContent,personaliseBody} from './mail-content.js';
 import {createMailEditor} from './mail-editor.js';
 import {clearLocalImageCache,hydrateLocalMailImages} from './mail-local-images.js';
 import {defaultRules,chinaInput,scheduleISO,validateRules} from './mail-rules.js';
-import {login,logout,currentUser,cloudRequest,appRequest,syncAuthShell} from './cloud.js';
+import {login,logout,currentUser,cloudRequest,cloudCount,appRequest,syncAuthShell} from './cloud.js';
 import {personalise,validateMail,validEmail,prepareRecipientDirectory,regionInfo,groupNames,selectRows,selectionState,emailContactScope,sentRecipientEmails} from './mail-model.js';
 const $=id=>document.getElementById(id);
 const selectedTemplates=new Set();
@@ -28,7 +29,7 @@ if(inlineMode){
 let draftBulk=null,mailView="recipients";
 try{const saved=inlineMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts"].includes(saved))mailView=saved;}catch{}
 let companies=[],contacts=[],templates=[],messages=[],mailSafety=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
-let progressTimer=null,progressGeneration=0;
+let progressTimer=null,progressGeneration=0,queueQuota=null;
 let previewAdjustment=null,filterTimer=null,draftSavePlan=null;
 let recipientLoadState='idle',recipientLoadError='',importingNewCustomers=false,fullMode=false;
 let quickMetadata=null;
@@ -302,16 +303,57 @@ async function setAllowed(contact,value){
  render();
 }
 function stopProgressPolling(){progressGeneration++;if(progressTimer)clearTimeout(progressTimer);progressTimer=null;}
-function showProgress(label,value,total,counts=''){$('send-progress-panel').hidden=false;$('send-progress-text').textContent=label;$('send-progress').max=Math.max(1,total);$('send-progress').value=Math.min(value,total);$('send-status-counts').textContent=counts;}
+function showProgress(label,value,total,counts=''){
+ $('queue-timing').hidden=true;$('send-progress-panel').hidden=false;$('send-progress-text').textContent=label;$('send-progress').max=Math.max(1,total);$('send-progress').value=Math.min(value,total);$('send-status-counts').textContent=counts;}
 function countDelivery(rows){const counts={scheduled:0,sending:0,sent:0,failed:0,unknown:0,draft:0};for(const row of rows)counts[row.status]===undefined?counts.draft++:counts[row.status]++;return counts;}
-function deliveryProgress(rows){const c=countDelivery(rows),done=c.sent+c.failed+c.unknown,rest=c.scheduled+c.sending;showProgress(`后台发送进度：已处理 ${done} / ${rows.length} 封`,done,rows.length,`服务器已接受 ${c.sent} · 排队 ${c.scheduled} · 发送中 ${c.sending} · 失败 ${c.failed} · 结果不确定 ${c.unknown}${c.draft?' · 未提交 '+c.draft:''}。服务器接受不代表客户已收到。`);$('view-send-tasks').hidden=false;return rest;}
-function startProgressPolling(){stopProgressPolling();const generation=progressGeneration,accountEpoch=epoch,ids=savedDrafts.filter(m=>m.status!=='draft').map(m=>m.id);if(!ids.length)return;
- const poll=async()=>{if(generation!==progressGeneration||accountEpoch!==epoch||!$('preview-dialog').open)return;
-  try{for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100),rows=await cloudRequest('freight_mail_messages?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,status,error,scheduled_at,sent_at,delivery_status');if(generation!==progressGeneration||accountEpoch!==epoch)return;const byId=new Map(rows.map(m=>[m.id,m]));for(const m of savedDrafts)if(byId.has(m.id))Object.assign(m,byId.get(m.id));for(const m of [...mailSafety,...messages])if(byId.has(m.id))Object.assign(m,byId.get(m.id));}
-   render();if(!deliveryProgress(savedDrafts.filter(m=>ids.includes(m.id))))return;
-  }catch(e){$('send-status-counts').textContent='状态刷新暂时失败：'+e.message+'。可到发送任务页刷新查看。';}
-  if(generation===progressGeneration&&$('preview-dialog').open)progressTimer=setTimeout(poll,5000);
- };progressTimer=setTimeout(poll,1500);
+function deliveryProgress(rows){
+ const c=countDelivery(rows),done=c.sent+c.failed+c.unknown,rest=c.scheduled+c.sending;
+ showProgress(`后台发送进度：已处理 ${done} / ${rows.length} 封`,done,rows.length,`服务器已接受 ${c.sent} · 排队 ${c.scheduled} · 发送中 ${c.sending} · 失败 ${c.failed} · 结果不确定 ${c.unknown}${c.draft?' · 未提交 '+c.draft:''}。服务器接受不代表客户已收到。`);
+ const timing=mailQueueTiming(rows,queueQuota);
+ $('queue-timing').textContent=timing;
+ $('queue-timing').hidden=!timing;
+ $('view-send-tasks').hidden=false;
+ return rest;
+}
+async function readQueueQuota(){
+ const day=chinaDayStart();
+ const [rule,used]=await Promise.all([
+  cloudRequest('freight_mail_rules?id=eq.1&select=daily_limit'),
+  cloudCount('freight_mail_messages?select=id&status=in.(sending,sent,unknown)&send_started_at=gte.'+encodeURIComponent(day))
+ ]);
+ return {day,cap:rule?.[0]?.daily_limit,used,checkedAt:Date.now()};
+}
+function startProgressPolling(){
+ stopProgressPolling();
+ const generation=progressGeneration,accountEpoch=epoch;
+ const active=()=>generation===progressGeneration&&accountEpoch===epoch&&$('preview-dialog').open;
+ const poll=async()=>{
+  if(!active())return;
+  const ids=savedDrafts.filter(isActiveDelivery).map(m=>m.id);
+  if(!ids.length)return;
+  const quotaRequest=(!queueQuota||queueQuota.day!==chinaDayStart()||Date.now()-queueQuota.checkedAt>=20000)
+   ?readQueueQuota().catch(()=>null):Promise.resolve(queueQuota);
+  try{
+   const byId=new Map();
+   for(let i=0;i<ids.length;i+=100){
+    const batch=ids.slice(i,i+100),rows=await cloudRequest('freight_mail_messages?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,status,error,scheduled_at,sent_at,delivery_status');
+    if(!active())return;
+    for(const row of rows)byId.set(row.id,row);
+   }
+   const quota=await quotaRequest;
+   if(!active())return;
+   queueQuota=quota;
+   let changed=false;
+   for(const m of [...savedDrafts,...mailSafety,...messages]){
+    const row=byId.get(m.id);
+    if(row&&Object.keys(row).some(key=>m[key]!==row[key])){Object.assign(m,row);changed=true;}
+   }
+   if(changed)render();
+   if(!deliveryProgress(savedDrafts))return;
+  }catch(e){if(active())$('send-status-counts').textContent='状态刷新暂时失败：'+e.message+'。可到发送任务页刷新查看。';}
+  if(active())progressTimer=setTimeout(poll,5000);
+ };
+ progressTimer=setTimeout(poll,1500);
 }
 function showPreview(rows,drafts=[],adjustment=null){
  if(previewBusy)throw Error('正在保存或发送，请稍候。');
@@ -321,6 +363,7 @@ function showPreview(rows,drafts=[],adjustment=null){
  $('preview-skips').hidden=true;
  previewRows=rows;
  savedDrafts=drafts;
+ queueQuota=null;
  draftSavePlan=null;
  previewAdjustment=adjustment;
  $('preview-recipient-search').value='';
