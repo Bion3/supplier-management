@@ -1,3 +1,4 @@
+import {MAP_LEAD_FIELDS,mapJobLeadQuery,inMapJobArea,mapJobMatches,jobResultSnapshot,jobProgressText} from './lead-map-collection.js';
 import {contactOutcomeLabels} from './lead-enrich-outcomes.js';
 import {openAcquisitionMail} from './mail-acquisition.js';
 import {installContactProgress} from './contact-progress.js';
@@ -13,6 +14,47 @@ const CITIES={hamburg:{name:'Hamburg',country:'Germany',center:[53.5511,9.9937]}
 let center=CITIES.hamburg.center.slice(),radius=50,dbRows=[],fileRows=[],rows=[],page=1,activeId=null,taskCountry='Germany',taskCity='Hamburg';
 const chosen=new Set(),selectedVerify=new Set(),PAGE_SIZE=20;
 let knownTasks=[],customPointSelected=false;
+let activeCollectionId=null,activeJob=null,jobRows=[],showJobResults=false,collectionSnapshot='',readingMapJobs=false,jobResultRequest=0;
+const collectionScope=()=>({
+ city:CITIES[$('map-city').value]?.name||$('map-custom-city').value.trim(),
+ center_lat:center[0],center_lng:center[1],radius_km:Number($('map-radius').value),
+ keyword:$('map-keyword').value,customer_type:$('map-type').value||'all'
+});
+const resultJob=()=>inMapJobArea(activeJob,collectionScope())?activeJob:null;
+const launching=new Set(),lastLaunch=new Map();
+const retryButton=$('map-retry-collection');
+async function requestCollectionStart(job){
+ if(launching.has(job.id))return;
+ if(Date.now()-(lastLaunch.get(job.id)||0)<60000){
+  $('map-search-status').textContent='刚请求过启动，请等待一分钟再重试。';return;
+ }
+ launching.add(job.id);lastLaunch.set(job.id,Date.now());retryButton.disabled=true;
+ const status=$('map-search-status');
+ status.textContent='采集任务已保存，正在请求即时启动…';
+ try{
+  const result=await appRequest('/api/lead-enrich',{method:'POST',
+    body:JSON.stringify({action:'start-map-job',job_id:job.id})});
+  status.textContent=result.notice||'采集任务已保存，等待后台领取。';
+ }catch(error){
+  status.textContent='即时启动异常：'+error.message+'。任务仍在排队，定时补跑时间不固定。';
+ }finally{launching.delete(job.id);retryButton.disabled=false;}
+}
+retryButton.onclick=async()=>{
+ const job=resultJob();
+ if(job?.status==='queued'){await requestCollectionStart(job);await loadMapJobs();}
+};
+const normaliseLead=x=>normalize({...x,id:x.provider_place_id||x.id,dbId:x.id},'database');
+function trackCollection(job,{show=false}={}){
+ if(activeCollectionId!==job.id){jobRows=[];collectionSnapshot='';}
+ activeCollectionId=job.id;activeJob=job;
+ if(show){showJobResults=true;page=1;}
+}
+$('map-job-view').onclick=async()=>{
+ if(!resultJob())return;
+ showJobResults=!showJobResults;page=1;render();
+ if(!showJobResults){await searchCompanies(true);return;}
+ void loadMapJobs();
+};
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 function ensureMap(){
@@ -60,19 +102,23 @@ function validWebsite(u){try{const a=new URL(u);return ['https:','http:'].includ
 function render(){
  radius=Number($('map-radius').value);
  const query=$('map-keyword').value.toLowerCase().trim(),type=$('map-type').value;
- const combined=new Map([...dbRows,...fileRows].map(r=>[r.id,r]));
+ const job=resultJob(),jobView=!!job&&showJobResults;
+ const toggle=$('map-job-view');
+ toggle.hidden=!job;toggle.textContent=jobView?'查看区域企业':'查看本次新增';toggle.setAttribute('aria-pressed',String(jobView));
+ $('map-results-heading').textContent=jobView?'本次新增 · '+job.city+' · '+job.keyword:'区域企业结果';
+ const combined=new Map((jobView?jobRows:[...dbRows,...fileRows]).map(r=>[r.id,r]));
  const inRadius=[...combined.values()].map(r=>({...r,km:distance(center[0],center[1],r.lat,r.lng)}))
-  .filter(r=>r.km<=radius&&(!type||r.type===type)&&matchesIndustryKeyword(r,query));
+  .filter(r=>jobView||(r.km<=radius&&(!type||r.type===type)&&matchesIndustryKeyword(r,query)));
  const channel=$('map-contact-filter').value,hideEmpty=$('map-hide-no-contact').checked,sort=$('map-sort').value;
  const counts={total:inRadius.length,email:0,phone:0,both:0,contactable:0};
  for(const r of inRadius){const c=contactChannels(r);if(c.email)counts.email++;if(c.phone)counts.phone++;if(c.email&&c.phone)counts.both++;if(c.email||c.phone)counts.contactable++;}
- $('map-contact-summary').textContent='区域内 '+counts.total+' 家 · 有邮箱 '+counts.email+' 家 · 有电话 '+counts.phone+' 家 · 两者都有 '+counts.both+' 家 · 暂无联系方式 '+(counts.total-counts.contactable)+' 家。无联系方式企业可隐藏，但不会删除。';
+ $('map-contact-summary').textContent=(jobView?'本次新增 ':'区域内 ')+counts.total+' 家 · 有邮箱 '+counts.email+' 家 · 有电话 '+counts.phone+' 家 · 两者都有 '+counts.both+' 家 · 暂无联系方式 '+(counts.total-counts.contactable)+' 家。无联系方式企业可隐藏，但不会删除。';
  rows=inRadius.filter(r=>(channel==='missing_email'?!contactChannels(r).email:channel==='missing_phone'?!contactChannels(r).phone:contactFilterMatches(r,channel))&&(!hideEmpty||contactPriority(r)>0))
   .sort((a,b)=>sort==='distance'?a.km-b.km:sort==='email'?
     (Number(contactChannels(b).email)-Number(contactChannels(a).email)||contactPriority(b)-contactPriority(a)||a.km-b.km):
     (contactPriority(b)-contactPriority(a)||a.km-b.km));
  const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));page=Math.min(page,pages);
- $('map-count').textContent=rows.length+' 家区域内企业 · 已有坐标 '+combined.size+' 家 · 新文件预览 '+fileRows.length+' 家。数据不等于已核实客户。';
+ $('map-count').textContent=jobView?(rows.length+' 家本次新增候选 · 未核实'+(!jobRows.length&&['queued','running'].includes(job.status)?' · 首批入库后自动显示':'')+(jobRows.length>rows.length?' · 当前联系方式筛选隐藏 '+(jobRows.length-rows.length)+' 家':'')):rows.length+' 家区域内企业 · 已有坐标 '+combined.size+' 家 · 新文件预览 '+fileRows.length+' 家。数据不等于已核实客户。';
  $('map-page').textContent=page+' / '+pages;
  $('map-prev').disabled=page<=1;$('map-next').disabled=page>=pages;
  const body=$('map-results');body.replaceChildren();
@@ -164,7 +210,8 @@ async function searchCompanies(force=false){
    : '当前条件下暂无结果。可调整筛选，或点击「采集外部企业」查找新线索。';
  }catch(error){status.textContent='读取区域企业失败：'+error.message+'。请重试。';}
 }
-$('map-search-button').onclick=searchCompanies;
+function searchRegion(force=false){showJobResults=false;return searchCompanies(force===true);}
+$('map-search-button').onclick=searchRegion;
 // Automatically hand completed regional searches to the existing durable website queue.
 // The browser only submits the initial bounded batch; Vercel processes it in the background.
 const AUTO_ENRICH_MAX=25;
@@ -175,9 +222,9 @@ async function autoEnrichCompletedJob(job){
  if(autoEnrichSeen.has(job.id)||localStorage.getItem(storageKey))return;
  autoEnrichSeen.add(job.id);
  try{
-  const leadRows=await cloudRequest('lead_discovery_leads?select=id,contacts,website,review_status,crm_company_id,enrichment_checked_at,enrichment_result_category&city=eq.'+
-   encodeURIComponent(job.city)+'&review_status=eq.pending&website=ilike.https%3A%2F%2F%25&order=created_at.desc&limit=500');
-  const lacking=leadRows.filter(x=>!x.enrichment_checked_at&&!x.enrichment_result_category&&x.website?.startsWith('https://')&&
+  const leadRows=await cloudRequest(mapJobLeadQuery(job,'id,contacts,website,review_status,crm_company_id,enrichment_checked_at,enrichment_result_category')
+   +'&website=ilike.https%3A%2F%2F%25');
+  const lacking=leadRows.filter(x=>x.review_status==='pending'&&!x.enrichment_checked_at&&!x.enrichment_result_category&&x.website?.startsWith('https://')&&
     (!contactChannels(x).email||!contactChannels(x).phone))
     .sort((a,b)=>contactPriority(a)-contactPriority(b)).slice(0,AUTO_ENRICH_MAX);
   if(!lacking.length){localStorage.setItem(storageKey,'nothing-to-fill');return;}
@@ -193,56 +240,73 @@ async function autoEnrichCompletedJob(job){
   if(note)note.textContent='自动补全派发未成功：'+e.message+'。可使用「一键补全联系方式」重试。';
  }
 }
-let activeCollectionId=null, collectionSnapshot='', readingMapJobs=false;
 function collectionStatus(message){
  const node=$('map-collection-progress');
  node.hidden=!message;
  if(node.textContent!==message)node.textContent=message;
+ retryButton.hidden=!message||resultJob()?.status!=='queued';
 }
 async function updateCollectionProgress(job){
- const labels={queued:'等待后台执行',running:'正在采集',completed:'采集完成',failed:'采集失败'};
- collectionStatus(job.city+' · '+job.keyword+' · '+labels[job.status]+
-  ' · 已处理 '+job.processed+' 条 · 新增 '+job.inserted+' 家 · 跳过 '+job.skipped+' 条'+
-  (job.error_message?' · '+job.error_message:''));
- const snapshot=[job.id,job.status,job.processed,job.inserted,job.located_existing].join(':');
- if(snapshot===collectionSnapshot||job.status==='queued'||(!job.processed&&job.status==='running'))return;
+ const changed=activeJob?.id!==job.id||activeJob?.status!==job.status;
+ trackCollection(job);collectionStatus(jobProgressText(job));
+ const snapshot=jobResultSnapshot(job);
+ if(!job.inserted||snapshot===collectionSnapshot){if(changed)render();return;}
+ const request=++jobResultRequest;
  try{
-  if(await loadRegion(true,true)){render();collectionSnapshot=snapshot;}
- }catch(error){collectionStatus($('map-collection-progress').textContent+' · 企业列表更新失败，将自动重试');}
+  const added=await cloudRequest(mapJobLeadQuery(job));
+  if(resultJob()?.id!==job.id||request!==jobResultRequest)return;
+  jobRows=added.map(normaliseLead).filter(Boolean);
+  collectionSnapshot=snapshot;
+  render();
+ }catch{if(resultJob()?.id===job.id)collectionStatus(jobProgressText(job)+' · 本次结果读取失败，自动重试');}
 }
 async function loadMapJobs(){
  const list=$('map-job-list');if(!list||readingMapJobs)return;
  readingMapJobs=true;
  try{
   const activeCity=CITIES[$('map-city').value];
-  const cityName=activeCity?.name||$('map-custom-city').value.trim();
+  const cityName=activeCity?.name||$('map-custom-city').value.trim(),scope=collectionScope();
   const cityQuery=cityName?'&city=eq.'+encodeURIComponent(cityName):'';
-  const jobs=await cloudRequest('lead_map_search_jobs?select=id,city,center_lat,center_lng,radius_km,keyword,customer_type,status,processed,inserted,located_existing,skipped,error_message,created_at&order=created_at.desc&limit=12'+cityQuery);
-  const tracked=jobs.find(j=>j.id===activeCollectionId);
-  const nearby=jobs.find(j=>j.center_lat===center[0]&&j.center_lng===center[1]&&j.radius_km===Number($('map-radius').value));
+  const jobs=await cloudRequest('lead_map_search_jobs?select=id,task_id,city,center_lat,center_lng,radius_km,keyword,customer_type,status,processed,inserted,located_existing,skipped,error_message,created_at&order=created_at.desc&limit=12'+cityQuery);
+  if(!cityName){collectionStatus('');return;}
+  if(!inMapJobArea(scope,collectionScope()))return;
+  let tracked=jobs.find(j=>j.id===activeCollectionId&&inMapJobArea(j,scope));
+  if(!tracked&&resultJob()&&activeCollectionId){
+   const exact=await cloudRequest('lead_map_search_jobs?select=id,task_id,city,center_lat,center_lng,radius_km,keyword,customer_type,status,processed,inserted,located_existing,skipped,error_message,created_at&id=eq.'+activeCollectionId+'&limit=1');
+   tracked=exact.find(j=>inMapJobArea(j,collectionScope()));
+  }
+  const nearby=jobs.find(j=>mapJobMatches(j,collectionScope()))||jobs.find(j=>inMapJobArea(j,collectionScope()));
+
   list.replaceChildren();
-  if(!jobs.length){list.textContent='尚无后台采集任务。选择城市、半径和关键词后，可点击「采集外部企业」。';return;}
+  if(!jobs.length){list.textContent='尚无后台采集任务。选择城市、半径和关键词后，可点击「采集外部企业」。';collectionStatus('');return;}
   const statuses={queued:'等待后台执行',running:'正在采集',completed:'采集完成',failed:'失败'};
   for(const j of jobs){
    const row=document.createElement('div');row.className='map-job-row';
    const details=document.createElement('span');details.textContent=j.city+' · '+j.radius_km+'km · '+j.keyword+' · '+(statuses[j.status]||j.status);
    const stats=document.createElement('small');
    stats.textContent='扫描入库处理 '+j.processed+' 条 · 新增 '+j.inserted+' · 补坐标 '+j.located_existing+(j.error_message?' · 原因：'+j.error_message:'');
-   row.append(details,stats);list.append(row);
-   if(j.status==='completed')void autoEnrichCompletedJob(j);
+   row.append(details,stats);
+   if(inMapJobArea(j,collectionScope())){
+    const resultButton=document.createElement('button');resultButton.type='button';resultButton.className='secondary';resultButton.textContent='查看本次新增';
+    resultButton.onclick=()=>{trackCollection(j,{show:true});render();void updateCollectionProgress(j);};
+    row.append(resultButton);
+   }
+   list.append(row);
+   if(j.status==='completed'&&j.id===(tracked||nearby)?.id)void autoEnrichCompletedJob(j);
   }
   const current=tracked||nearby;
-  if(current)await updateCollectionProgress(current);
+  if(current)await updateCollectionProgress(current);else collectionStatus('');
  }catch(e){list.textContent='读取采集任务失败：'+e.message;}
  finally{readingMapJobs=false;}
 }
 $('map-refresh-jobs').onclick=async()=>{await loadMapJobs();await loadDb();};
 const normalizeSearchTerm=term=>term.trim().toLowerCase();
 async function submitRegionCollection(){
+ if($('map-collect').disabled)return false;
  const status=$('map-search-status'),button=$('map-collect');
  const cityKey=$('map-city').value,km=Number($('map-radius').value),term=normalizeSearchTerm($('map-keyword').value);
  const city=CITIES[cityKey]||{name:$('map-custom-city').value.trim(),country:$('map-custom-country').value.trim()};
- const [lat,lng]=center;
+ const [lat,lng]=center,type=$('map-type').value||'all';
  if(!city.name||!city.country||(cityKey==='custom'&&!customPointSelected)){
   status.textContent='请在地图上选择采集中心，并填写国家或地区与城市名称。';return false;
  }
@@ -260,53 +324,47 @@ async function submitRegionCollection(){
    if(!task?.id)throw Error('城市任务创建失败');
    knownTasks.push(task);
   }
-  const recent=await cloudRequest('lead_map_search_jobs?select=id,status,city,center_lat,center_lng,radius_km,keyword,customer_type,created_at&city=eq.'+encodeURIComponent(city.name)+'&order=created_at.desc&limit=10');
-  const type=$('map-type').value||'all';
-  const duplicate=recent.find(j=>j.center_lat===lat&&j.center_lng===lng&&j.radius_km===km&&j.keyword.toLowerCase()===term&&j.customer_type===type&&['queued','running'].includes(j.status));
-  let jobId=duplicate?.id;
+  const recent=await cloudRequest('lead_map_search_jobs?select=id,task_id,status,city,center_lat,center_lng,radius_km,keyword,customer_type,created_at,processed,inserted,located_existing,skipped&city=eq.'+encodeURIComponent(city.name)+'&status=in.(queued,running)&radius_km=eq.'+km+'&keyword=eq.'+encodeURIComponent(term)+'&customer_type=eq.'+encodeURIComponent(type)+'&order=created_at.asc&limit=50');
+  const duplicate=recent.find(j=>mapJobMatches(j,{city:city.name,center_lat:lat,center_lng:lng,radius_km:km,keyword:term,customer_type:type}));
+  let job=duplicate;
   if(!duplicate){
    const created=await cloudRequest('lead_map_search_jobs',{method:'POST',
      headers:{Prefer:'return=representation'},body:JSON.stringify({
      task_id:task.id,city:city.name,center_lat:lat,center_lng:lng,
      radius_km:km,keyword:term,customer_type:type,status:'queued'})});
-   jobId=(Array.isArray(created)?created[0]:created)?.id;
-   if(!jobId)throw Error('任务保存成功状态未知，请刷新采集任务后重试');
+   job=Array.isArray(created)?created[0]:created;
+   if(!job?.id)throw Error('任务保存成功状态未知，请刷新采集任务后重试');
   }
-  activeCollectionId=jobId;
-  collectionStatus(city.name+' · '+term+' · '+(duplicate?.status==='running'?'正在采集':'等待后台执行'));
+  trackCollection(job,{show:true});
+  collectionStatus(jobProgressText(job));render();
   void loadMapJobs();
   if(duplicate?.status==='running'){
-   status.textContent='同条件采集已经运行中。请刷新查看进度。';
+   status.textContent='同条件采集已经运行中，下方会自动显示本次新增。';
   }else{
-   status.textContent='采集任务已保存，正在请求即时启动…';
-   try{
-    const result=await appRequest('/api/lead-enrich',{method:'POST',
-      body:JSON.stringify({action:'start-map-job',job_id:jobId})});
-    status.textContent=result.notice||'采集任务已保存，等待执行器。';
-   }catch(error){
-    status.textContent='即时启动异常：'+error.message+'。任务仍已保存，将由定时任务处理。';
-   }
+   await requestCollectionStart(job);
   }
   await loadMapJobs();return true;
  }catch(e){status.textContent='提交采集失败：'+e.message;return false;}
  finally{button.disabled=false;}
 }
-$('map-collect').onclick=()=>submitRegionCollection();
+$('map-collect').onclick=()=>navigator.locks?.request
+ ? navigator.locks.request('map-lead-submit',{ifAvailable:true},lock=>lock?submitRegionCollection():false)
+ : submitRegionCollection();
 
 $('map-contact-filter').onchange=search;
 $('map-hide-no-contact').onchange=search;
 $('map-sort').onchange=search;
-$('map-radius').onchange=searchCompanies;
-$('map-type').onchange=search;
-$('map-keyword').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){clearTimeout(keywordTimer);void searchCompanies();}});
+$('map-radius').onchange=searchRegion;
+$('map-type').onchange=()=>{showJobResults=false;search();};
+$('map-keyword').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){clearTimeout(keywordTimer);void searchRegion();}});
 let keywordTimer;
-$('map-keyword').addEventListener('input',()=>{clearTimeout(keywordTimer);keywordTimer=setTimeout(searchCompanies,250);});
+$('map-keyword').addEventListener('input',()=>{clearTimeout(keywordTimer);keywordTimer=setTimeout(searchRegion,250);});
 function showCustomLocation(){
  const custom=$('map-city').value==='custom';
  for(const id of ['map-custom-country-label','map-custom-city-label'])$(id).hidden=!custom;
 }
 $('map-city').onchange=()=>{showCustomLocation();const val=$('map-city').value;if(CITIES[val]){customPointSelected=false;center=CITIES[val].center.slice();void searchCompanies();}else $('map-search-status').textContent='请在地图上点击设置搜索中心。';};
-$('map-reset').onclick=()=>{$('map-city').value='hamburg';showCustomLocation();customPointSelected=false;center=CITIES.hamburg.center.slice();$('map-radius').value='50';$('map-type').value='';$('map-keyword').value='';$('map-contact-filter').value='any';$('map-hide-no-contact').checked=false;$('map-sort').value='contact';void searchCompanies();};
+$('map-reset').onclick=()=>{showJobResults=false;activeCollectionId=null;activeJob=null;jobRows=[];collectionSnapshot='';++jobResultRequest;collectionStatus('');$('map-city').value='hamburg';showCustomLocation();customPointSelected=false;center=CITIES.hamburg.center.slice();$('map-radius').value='50';$('map-type').value='';$('map-keyword').value='';$('map-contact-filter').value='any';$('map-hide-no-contact').checked=false;$('map-sort').value='contact';void searchCompanies();};
 $('map-prev').onclick=()=>{page=Math.max(1,page-1);render();};
 $('map-next').onclick=()=>{page++;render();};
 $('map-select-all').onclick=()=>{for(const r of rows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE))if(r.source==='file')chosen.add(r.id);else if(r.dbId)selectedVerify.add(r.dbId);render();};
@@ -389,7 +447,7 @@ async function loadRegion(force=false,quiet=false){
   const longitude=lngSpan>=180||Math.abs(lat)+latSpan>=90?'':west<-180?'&or=(map_lng.gte.'+(west+360)+',map_lng.lte.'+east+')':
    east>180?'&or=(map_lng.gte.'+west+',map_lng.lte.'+(east-360)+')':
    '&map_lng=gte.'+west+'&map_lng=lte.'+east;
-  const query='lead_discovery_leads?select=id,provider_place_id,company_name,website,address,map_lat,map_lng,map_category,review_status,contacts,verification_status,enrichment_result_category,enrichment_result_note,enrichment_checked_at'
+  const query='lead_discovery_leads?select='+MAP_LEAD_FIELDS
    +'&map_lat=gte.'+(lat-latSpan)+'&map_lat=lte.'+(lat+latSpan)+longitude+'&review_status=neq.rejected&order=id.asc&limit=500';
   const leads=[];
   try{
@@ -399,7 +457,7 @@ async function loadRegion(force=false,quiet=false){
     leads.push(...batch);
     if(batch.length<500)break;
    }
-   dbRows=leads.map(x=>normalize({...x,id:x.provider_place_id||x.id,dbId:x.id},'database')).filter(Boolean);
+   dbRows=leads.map(normaliseLead).filter(Boolean);
    regionKey=key;
    return true;
   }catch(error){if(regionRequest!==request)return false;throw error;}

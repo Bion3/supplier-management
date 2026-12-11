@@ -2,7 +2,7 @@ import math
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
-from scripts.run_map_search_queue import tiles, keyword_matches, current_release, process
+from scripts.run_map_search_queue import tiles, keyword_matches, current_release, process, prepare_region, overture_cli
 class MapQueueTests(unittest.TestCase):
  def test_hamburg_50km_full_coverage_bounded_boxes(self):
   result=tiles(53.5511,9.9937,50)
@@ -34,4 +34,26 @@ class MapQueueTests(unittest.TestCase):
   source=Path('scripts/run_map_search_queue.py').read_text()
   self.assertLess(source.index('lead_map_worker_quality_audit',source.index('def process(')),
                   source.index('lead_map_worker_finish',source.index('def process(')))
+ def test_exact_region_and_release_reuses_tiles_only_within_runner(self):
+  import json
+  boxes=["0,0,.2,.2",".2,0,.4,.2"];cache={}
+  def download(item):
+   bbox,ix,parent=item
+   path=parent/f"candidates-{ix}.ndjson"
+   path.write_text(json.dumps({"name":bbox})+"\n")
+   return path,{"scanned":5}
+  with patch("scripts.run_map_search_queue.download_tile",side_effect=download) as dl:
+   first=prepare_region(boxes,"2026-10-21.0",cache)
+   second=prepare_region(boxes,"2026-10-21.0",cache)
+   third=prepare_region(boxes,"2026-11-21.0",cache)
+   self.assertEqual(dl.call_count,4)
+   self.assertEqual(first[:2],second[:2])
+   self.assertFalse(first[2])
+   self.assertTrue(second[2])
+   self.assertFalse(third[2])
+ def test_cli_failure_keeps_upstream_reason(self):
+  import subprocess
+  with patch("scripts.run_map_search_queue.subprocess.run",side_effect=subprocess.CalledProcessError(1,[],stderr="permission denied")):
+   with self.assertRaisesRegex(RuntimeError,"permission denied"):
+    overture_cli(["download"],180)
 if __name__=='__main__':unittest.main()

@@ -60,11 +60,21 @@ def tiles(lat,lon,radius):
             result.append(f"{a:.6f},{b:.6f},{c:.6f},{d:.6f}")
     return result
 
+def overture_cli(args, timeout):
+    # Emit the useful upstream reason instead of a bare exit code or temp path.
+    try:
+        return subprocess.run(["overturemaps",*args],check=True,capture_output=True,text=True,timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"Overture {args[0]} timed out after {timeout}s") from exc
+    except subprocess.CalledProcessError as exc:
+        detail=" ".join((exc.stderr or "").splitlines()[-3:]).strip()[:220]
+        raise RuntimeError(f"Overture {args[0]} failed (exit {exc.returncode})"+(f": {detail}" if detail else "")) from exc
+
 def download_tile(item):
     bbox,index,output=item
     raw=output/f"region-{index}.geojsonseq"
-    subprocess.run(["overturemaps","download",f"--bbox={bbox}","-f","geojsonseq",
-        "--type=place","-o",str(raw)],check=True,timeout=900)
+    overture_cli(["download",f"--bbox={bbox}","-f","geojsonseq",
+        "--type=place","-o",str(raw)],timeout=180)
     candidates=output/f"candidates-{index}.ndjson"
     metrics=convert(raw,candidates,2500)
     raw.unlink(missing_ok=True)
@@ -90,14 +100,35 @@ def keyword_matches(row,keyword):
 
 def current_release():
     # The Overture CLI uses latest STAC. Resolve release for truthful provenance.
-    result=subprocess.run(["overturemaps","releases","latest"],check=True,
-        capture_output=True,text=True,timeout=40)
+    result=overture_cli(["releases","latest"],timeout=40)
     versions=re.findall(r'20\d{2}-\d{2}-\d{2}\.\d+',result.stdout)
     if not versions:
         raise RuntimeError("Unable to determine Overture release used by STAC")
     return versions[-1]
 
-def process(job):
+def prepare_region(boxes,release,cache):
+    key=(release,*boxes)
+    if key in cache:
+        return (*cache[key],True)
+    candidates=[];scanned=0
+    with tempfile.TemporaryDirectory() as tmp:
+        base=Path(tmp)
+        # Keep upstream concurrency bounded. Don't wait on a slow earlier tile
+        # before consuming other completed downloads.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
+            futures=[executor.submit(download_tile,(bbox,i,base)) for i,bbox in enumerate(boxes)]
+            # Keep source order deterministic for equal candidate scores.
+            parts={}
+            for done in concurrent.futures.as_completed(futures):
+                path,metric=done.result()
+                scanned+=metric["scanned"]
+                parts[int(path.stem.split("-")[-1])]=[json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line.strip()]
+            for i in sorted(parts):candidates.extend(parts[i])
+    if len(cache)>=2:cache.pop(next(iter(cache)))
+    cache[key]=(candidates,scanned)
+    return candidates,scanned,False
+
+def process(job,region_cache=None):
     jobid=job["id"]
     try:
         release=current_release()
@@ -105,62 +136,53 @@ def process(job):
         job['release']=release
         r=int(job["radius_km"])
         if r>50:raise ValueError("自动采集目前支持10/25/50公里，100公里可筛选已保存的企业")
-        with tempfile.TemporaryDirectory() as tmp:
-            base=Path(tmp)
-            boxes=tiles(float(job["center_lat"]),float(job["center_lng"]),r)
-            # Sequential to avoid placing high concurrent load on Overture public cloud.
-            candidates=[];scanned=0
-            # Two downloads maximum, to balance latency and public S3 load.
-            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
-                for path,metric in executor.map(download_tile,[(bbox,ix,base) for ix,bbox in enumerate(boxes)]):
-                    scanned+=metric["scanned"]
-                    for line in path.read_text(encoding="utf8").splitlines():
-                        if line.strip():candidates.append(json.loads(line))
-            dedup={}
-            type_keywords={
-                "freight":("freight","forward","spedition","logisti","transport","shipping","cargo","container","zoll"),
-                "trade":("import","export","trading","handel"),
-                "wholesale":("wholesal","distribut","großhandel","grosshandel")
-            }
-            irrelevant_categories={
-                'travel_service','garbage_collection_service','auto_parts_store',
-                'party_and_event_planning','clothing_store','art_gallery',
-                'adult_education_center','food_and_drink','labor_union',
-                'electrician','recycling_center','employment_agency',
-                'civic_organization','social_or_community_service',
-                'home_improvement_store','automotive_service'
-            }
-            strong_freight=('freight_forwarding','import_export','motor_freight','freight_and_cargo')
-            customer_type=job["customer_type"]
-            excluded_mismatch=0
-            for row in candidates:
-                if (row.get('category') or '').casefold() in irrelevant_categories:
-                    excluded_mismatch+=1
-                    continue
-                text=(row.get("name","")+" "+row.get("category","")).casefold()
-                if customer_type!="all" and not any(w in text for w in type_keywords.get(customer_type,())):
-                    continue
-                # Exact terms stay exact; common logistics terms also match local language labels.
-                if not keyword_matches(row,job["keyword"]):continue
-                if not isinstance(row.get("lat"),(int,float)) or not isinstance(row.get("lng"),(int,float)):continue
-                key=row.get("id")
-                if key and (key not in dedup or row.get("quality_score",0)>dedup[key].get("quality_score",0)):
-                    dedup[key]=row
-            # Prefer actual source-published channels over merely matching a business category.
-            # This sorts the entire extracted region rather than selecting early geographic records.
-            def rank(row):
-                category=(row.get('category') or '').casefold()
-                relevance=0 if any(word in category for word in strong_freight) else 1
-                return (relevance,0 if row.get("emails") else 1,
-                        0 if row.get("phones") else 1,-row.get("quality_score",0),row["name"])
-            selected=sorted(dedup.values(),key=rank)[:500]
-            print(json.dumps({"tiles":len(boxes),"scanned":scanned,"filtered":len(selected),"with_email":sum(bool(x.get("emails")) for x in selected),
-                              "with_phone":sum(bool(x.get("phones")) for x in selected),
-                              "excluded_unrelated_category":excluded_mismatch,
-                              "job_id":jobid}),flush=True)
-            for i in range(0,len(selected),50):
-                result=rpc("lead_map_worker_ingest",{"p_job_id":jobid,"p_rows":selected[i:i+50]})
-                print(json.dumps({"chunk":i//50,**result}),flush=True)
+        boxes=tiles(float(job["center_lat"]),float(job["center_lng"]),r)
+        candidates,scanned,reused=prepare_region(boxes,release,region_cache if region_cache is not None else {})
+        dedup={}
+        type_keywords={
+            "freight":("freight","forward","spedition","logisti","transport","shipping","cargo","container","zoll"),
+            "trade":("import","export","trading","handel"),
+            "wholesale":("wholesal","distribut","großhandel","grosshandel")
+        }
+        irrelevant_categories={
+            'travel_service','garbage_collection_service','auto_parts_store',
+            'party_and_event_planning','clothing_store','art_gallery',
+            'adult_education_center','food_and_drink','labor_union',
+            'electrician','recycling_center','employment_agency',
+            'civic_organization','social_or_community_service',
+            'home_improvement_store','automotive_service'
+        }
+        strong_freight=('freight_forwarding','import_export','motor_freight','freight_and_cargo')
+        customer_type=job["customer_type"]
+        excluded_mismatch=0
+        for row in candidates:
+            if (row.get('category') or '').casefold() in irrelevant_categories:
+                excluded_mismatch+=1
+                continue
+            text=(row.get("name","")+" "+row.get("category","")).casefold()
+            if customer_type!="all" and not any(w in text for w in type_keywords.get(customer_type,())):
+                continue
+            # Exact terms stay exact; common logistics terms also match local language labels.
+            if not keyword_matches(row,job["keyword"]):continue
+            if not isinstance(row.get("lat"),(int,float)) or not isinstance(row.get("lng"),(int,float)):continue
+            key=row.get("id")
+            if key and (key not in dedup or row.get("quality_score",0)>dedup[key].get("quality_score",0)):
+                dedup[key]=row
+        # Prefer actual source-published channels over merely matching a business category.
+        # This sorts the entire extracted region rather than selecting early geographic records.
+        def rank(row):
+            category=(row.get('category') or '').casefold()
+            relevance=0 if any(word in category for word in strong_freight) else 1
+            return (relevance,0 if row.get("emails") else 1,
+                    0 if row.get("phones") else 1,-row.get("quality_score",0),row["name"])
+        selected=sorted(dedup.values(),key=rank)[:500]
+        print(json.dumps({"tiles":len(boxes),"reused_region":reused,"scanned":scanned,"filtered":len(selected),"with_email":sum(bool(x.get("emails")) for x in selected),
+                          "with_phone":sum(bool(x.get("phones")) for x in selected),
+                          "excluded_unrelated_category":excluded_mismatch,
+                          "job_id":jobid}),flush=True)
+        for i in range(0,len(selected),50):
+            result=rpc("lead_map_worker_ingest",{"p_job_id":jobid,"p_rows":selected[i:i+50]})
+            print(json.dumps({"chunk":i//50,**result}),flush=True)
         quality=rpc("lead_map_worker_quality_audit",{"p_job_id":jobid})
         print("QUALITY_AUDIT "+json.dumps(quality,ensure_ascii=False),flush=True)
         outcome=rpc("lead_map_worker_finish",{"p_job_id":jobid})
@@ -177,6 +199,7 @@ def main():
     deadline=time.monotonic()+45*60
     completed=0
     failed=0
+    region_cache={}
     for _ in range(3):
         if time.monotonic()>=deadline:
             break
@@ -185,7 +208,7 @@ def main():
             if not completed and not failed:print("No queued map searches.",flush=True)
             break
         try:
-            process(job)
+            process(job,region_cache)
             completed+=1
         except Exception as error:
             failed+=1

@@ -57,7 +57,7 @@ test('map HTML includes contact channels and explicit website verification',asyn
  assert.match(html,/<th>邮箱<\/th><th>电话<\/th><th>核实状态<\/th>/);
  assert.match(html,/id="map-verify"/);
  assert.match(js,/\/api\/lead-batch/);
- assert.match(js,/contacts,verification_status/);
+ assert.match((await import('../src/lead-map-collection.js')).MAP_LEAD_FIELDS,/contacts,verification_status/);
 });
 
 test('contact-first sorting and absence filter reflect actual stored channels',()=>{
@@ -119,8 +119,23 @@ test('mapped acquisition can create regional tasks outside Hamburg',async()=>{
 test('keyword search loads the current region without enqueueing collection',async()=>{
  const {readFile}=await import('node:fs/promises');
  const js=await readFile(new URL('../src/lead-map.js',import.meta.url),'utf8');
- const search=js.slice(js.indexOf('async function searchCompanies'),js.indexOf("onclick=searchCompanies"));
+ const search=js.slice(js.indexOf('async function searchCompanies'),js.indexOf("$('map-search-button').onclick"));
  assert.match(search,/await loadRegion/);
  assert.doesNotMatch(search,/submitRegionCollection/);
  assert.match(js,/query\+'&offset='\+offset/);
+});
+
+test('map collection reads only the selected task and exact job evidence',async()=>{
+ const {mapJobLeadQuery,mapJobMatches,jobProgressText,jobResultSnapshot}=await import('../src/lead-map-collection.js');
+ const job={id:'10000000-0000-0000-0000-000000000001',task_id:'10000000-0000-0000-0000-000000000002',city:'gdansk',center_lat:54.1080805623092,center_lng:18.6358846946773,radius_km:50,keyword:'freight',customer_type:'all',status:'queued',processed:0,inserted:0,skipped:0,created_at:'2026-12-11T02:46:00Z'};
+ const q=decodeURIComponent(mapJobLeadQuery(job));
+ assert(q.includes('task_id=eq.'+job.task_id));
+ assert(q.includes('source_evidence=cs.[{"job_id":"'+job.id+'"}]'));
+ assert(q.includes('limit=500'));
+ assert.equal(mapJobMatches(job,{...job,center_lat:54.1080805623,keyword:'FREIGHT'}),true);
+ assert.equal(mapJobMatches(job,{...job,keyword:'import'}),false);
+ assert.match(jobProgressText(job,Date.parse('2026-12-11T03:05:00Z')),/19 分钟.*尚未领取/);
+ assert.match(jobProgressText({...job,status:'running'}),/尚未入库/);
+ assert.notEqual(jobResultSnapshot(job),jobResultSnapshot({...job,inserted:1}));
+ assert.throws(()=>mapJobLeadQuery({...job,id:'x&select=*'}),/无效/);
 });

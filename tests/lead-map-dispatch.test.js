@@ -29,3 +29,15 @@ test('missing login, invisible jobs and missing server token never dispatch',asy
  const fallback=createMapDispatcher({getToken:()=>'',fetcher:async()=>({ok:true,json:async()=>[{id,status:'queued'}]})});
  assert.equal((await (await fallback(request())).json()).scheduled,true);
 });
+
+test('delayed dispatch reports why it did not start without logging credentials',async()=>{
+ for(const [status,expected] of [[401,'authorization_or_workflow_access'],[404,'authorization_or_workflow_access'],[429,'rate_limit'],[503,'github_rejected']]){
+  const seen=[];
+  const run=createMapDispatcher({getToken:()=> 'secret',report:(...args)=>seen.push(args),
+   fetcher:async(url)=>url.includes('lead_map_search_jobs')?{ok:true,json:async()=>[{id,status:'queued'}]}:{status}});
+  const result=await (await run(request())).json();
+  assert.equal(result.triggered,false);assert.equal(result.reason,expected);
+  assert.match(result.notice,/定时补跑时间不固定/);
+  assert.deepEqual(seen,[[expected,status]]);
+ }
+});
