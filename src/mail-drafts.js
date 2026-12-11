@@ -3,6 +3,7 @@ import {appRequest} from './cloud.js';
 import {addPagerAfter} from './pagination.js';
 import {validEmail,validateMail} from './mail-model.js';
 import {mailContent} from './mail-content.js';
+import {hydrateLocalMailImages} from './mail-local-images.js';
 import {scheduleISO,chinaInput} from './mail-rules.js';
 import {mailExclusionReason} from './crm-model.js';
 export function draftSendPlan(rows,contacts,companies=[]){
@@ -71,7 +72,7 @@ export function installDraftBulk(ctx){
   const rules=ctx.getRules();$('draft-send-mode').value=rules.send_mode;$('draft-send-date').value=rules.default_scheduled_at?chinaInput(rules.default_scheduled_at):'';toggleMode();
   $('draft-send-rules').textContent=`按每日上限 ${rules.daily_limit} 封执行，剩余邮件自动延至后续日期。`;
   $('draft-send-previews').replaceChildren();const samples=new Map();for(const m of plan.eligible){const key=m.subject+'\n'+m.body;if(!samples.has(key))samples.set(key,{row:m,count:0});samples.get(key).count++;}
-  for(const {row,count} of [...samples.values()].slice(0,10)){const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent=row.subject+' · '+count+'封 · 示例收件人 '+row.recipient;const content=mailContent(row.body);if(content.html)body.innerHTML=content.html;else{body.className='draft-plain-body';body.textContent=content.text;}details.append(summary,body);$('draft-send-previews').append(details);}
+  for(const {row,count} of [...samples.values()].slice(0,10)){const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent=row.subject+' · '+count+'封 · 示例收件人 '+row.recipient;const content=mailContent(row.body);if(content.html)body.innerHTML=content.html;else{body.className='draft-plain-body';body.textContent=content.text;}details.append(summary,body);$('draft-send-previews').append(details);hydrateLocalMailImages(details,{lazy:true});}
   if(samples.size>10){const p=document.createElement('p');p.textContent='其余文案可在发送记录中逐封查看。';$('draft-send-previews').append(p);}
   $('draft-send-error').textContent='';$('draft-send-confirm').disabled=!plan.eligible.length;dialog.showModal();
  }

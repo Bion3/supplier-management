@@ -11,3 +11,51 @@ test('blank contact names produce a clean greeting in plain and rich mail',()=>{
 test('untrusted rich input cannot inject tags, attributes, css or executable urls',()=>{assert.throws(()=>packRich([{tag:'script',children:['bad']} ]));assert.throws(()=>packRich([{tag:'img',src:'javascript:alert(1)'}]));assert.throws(()=>packRich([{tag:'a',href:'data:text/html,bad'}]));assert.equal(safeURL('https://user:password@example.com/a',true),'');const m=mailContent(packRich([{tag:'span',style:{position:'fixed',fontFamily:'url(https://evil)',color:'red; background:url(x)'},onclick:'bad',children:['<script>bad</script>']} ]));assert.equal(m.html.includes('onclick'),false);assert.equal(m.html.includes('position'),false);assert.match(m.html,/&lt;script&gt;/);});
 test('blank rich drafts, malformed and oversize documents are rejected before sending',()=>{assert.throws(()=>validateMail('主题',packRich([{tag:'div',children:[{tag:'br'}]}])));assert.throws(()=>mailContent(RICH_PREFIX+'{bad'));assert.throws(()=>packRich(['x'.repeat(20000)]));assert.throws(()=>validateMail('主题',rich()),/变量/);});
 test('both immediate and scheduled transports receive identical HTML and plain text alternatives',async()=>{const body=personaliseBody(rich(),{company_name:'公司'},{name:'联系人'}),row={id:'12345678-1234-1234-1234-123456789012',status:'draft',purpose:'测试',recipient:'benjamin@eurasiago.com',subject:'主题',body,scheduled_at:'2026-01-01T00:00:00Z'};const sent=[];const createTransport=()=>({sendMail:async data=>{sent.push(data);return {accepted:[row.recipient],messageId:'mock'};},close(){}});const service=makeService({password:'fixture',createTransport,fetcher:async(url,opts)=>Response.json(url.endsWith('/auth/v1/user')?{id:'u'}:url.includes('freight_mail_access')?[{user_id:'u'}]:[{...row,...(opts.method==='PATCH'?JSON.parse(opts.body):{})}])});await service.send(row.id,'fixture');const worker=makeWorker({password:'fixture',secret:'fixture',createTransport,enqueue:async()=>{},fetcher:async()=>Response.json({row})});await worker({id:row.id});assert.equal(sent.length,2);for(const mail of sent){assert.deepEqual({text:mail.text,html:mail.html},mailContent(body));assert.equal(mail.to,row.recipient);assert.equal(mail.html.includes(RICH_PREFIX),false);}});
+
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO9sWfQAAAAASUVORK5CYII=';
+const asset={id:'a'.repeat(64),mime:'image/png',data:png};
+const inlineBody=()=>packRich([{tag:'p',children:['运输方案 ',{tag:'img',asset:asset.id,alt:'路线图',width:480}]},{tag:'img',asset:asset.id}]);
+test('inline images store only asset references and never allow arbitrary sources as inline data',()=>{
+ const body=inlineBody();
+ assert(!body.includes(png));assert.match(editorHTML(body),/data-mail-asset=/);assert.doesNotMatch(mailContent(body).html,/cid:|data:image/);
+ assert.match(mailContent(body).text,/\[路线图\]/);
+ assert.match(personaliseBody(body,{},{}),/asset/);
+ assert.throws(()=>packRich([{tag:'img',asset:'../secret'}]));
+ assert.throws(()=>packRich([{tag:'img',src:'data:image/svg+xml;base64,AAAA'}]));
+ assert.throws(()=>packRich(Array.from({length:5},()=>({tag:'img',asset:asset.id}))),/4 张/);
+});
+
+test('both sending paths embed the same picture once and generate multipart/related without SMTP',async()=>{
+ const {default:nodemailer}=await import('nodemailer');
+ const row={id:'12345678-1234-1234-1234-123456789012',status:'draft',purpose:'测试',recipient:'benjamin@eurasiago.com',subject:'Inline example',body:inlineBody(),scheduled_at:'2026-01-01T00:00:00Z'};
+ const sent=[],db=[];
+ const createTransport=()=>({sendMail:async mail=>{sent.push(mail);return {accepted:[row.recipient],messageId:'mock'};}});
+ const service=makeService({password:'fixture',createTransport,fetcher:async(url,opts)=>{
+  db.push(url);return Response.json(url.endsWith('/auth/v1/user')?{id:'u'}:url.includes('freight_mail_access')?[{user_id:'u'}]:url.includes('freight_mail_inline_assets')?[asset]:[{...row,...(opts.method==='PATCH'?JSON.parse(opts.body):{})}]);
+ }});
+ await service.send(row.id,'fixture');
+ await makeWorker({password:'fixture',secret:'fixture',createTransport,enqueue:async()=>{},fetcher:async url=>{db.push(url);return Response.json(url.endsWith('_inline_assets')?[asset]:{row});}})({id:row.id});
+ assert.equal(sent.length,2);assert.equal(db.filter(u=>u.includes('inline_assets')).length,2);
+ for(const mail of sent){
+  assert.equal(mail.attachments.length,1);
+  const attachment=mail.attachments[0];
+  assert.equal(mail.html.split('cid:'+attachment.cid).length-1,2);
+  assert.equal(attachment.content.toString('base64'),png);
+  assert(!mail.html.includes(png));
+  const transport=nodemailer.createTransport({streamTransport:true,buffer:true,disableFileAccess:true,disableUrlAccess:true});
+  const mime=(await transport.sendMail(mail)).message.toString();
+  assert.match(mime,/multipart\/related/);assert.match(mime,/Content-Type: image\/png/);
+  assert(mime.replace(/\r?\n[ \t]+/g,' ').includes('Content-ID: <'+attachment.cid+'>'));
+ }
+});
+
+test('a missing image stops SMTP and cannot silently send a stripped body',async()=>{
+ const row={id:'12345678-1234-1234-1234-123456789012',status:'draft',purpose:'测试',recipient:'benjamin@eurasiago.com',subject:'Inline example',body:inlineBody(),scheduled_at:'2026-01-01T00:00:00Z'};
+ const createTransport=()=>{assert.fail('SMTP started with a missing asset');};
+ const service=makeService({password:'fixture',createTransport,fetcher:async url=>Response.json(url.endsWith('/auth/v1/user')?{id:'u'}:url.includes('freight_mail_access')?[{user_id:'u'}]:url.includes('freight_mail_inline_assets')?[]:[row])});
+ await assert.rejects(service.send(row.id,'fixture'),/正文图片不存在/);
+ const actions=[];
+ await makeWorker({password:'fixture',secret:'fixture',createTransport,enqueue:async()=>{},fetcher:async(url,opts)=>{actions.push(JSON.parse(opts.body));return Response.json(url.endsWith('_inline_assets')?[]:{row});}})({id:row.id});
+ assert.equal(actions.at(-1).p_action,'finish');
+ assert.equal(actions.at(-1).p_result.status,'failed');
+});
