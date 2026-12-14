@@ -6,7 +6,13 @@ export function websiteAdoption(kind,row,record,today=beijingDate()){
  if(!mode)return {reason:'该分项只用于内部组合成本'};
  const q=mode==='fcl'?row.quote:row.inputs;
  const source=procurementSaleSource(row,mode,today);
- if(!source||q?.departures&&(!Array.isArray(q.departures)||q.departures.length))return {reason:'未启用、缺有效期、已过期或仅人工核价'};
+ if(row.status!=='confirmed')return {reason:'采购价未启用'};
+ const from=mode==='fcl'?q?.validFrom:row.valid_from;
+ const until=mode==='fcl'?q?.validUntil:row.valid_until;
+ if(!from||!until||from>until)return {reason:'有效期缺失或有误'};
+ if(until<today)return {reason:'采购价已过期'};
+ if(q?.departures&&(!Array.isArray(q.departures)||q.departures.length))return {reason:'需核对指定班次'};
+ if(!source)return {reason:'仅人工核价或计价条件不完整'};
  if(incompleteNotes.test(q?.notes||''))return {reason:'另计费用或条件还需核实'};
  if(mode==='fcl'&&(source.currency!=='USD'||!Array.isArray(source.fees)||source.fees.length||!['柜',q.container].includes(q.unit)))return {reason:'需费用完整的美元整柜站到站价'};
  const least=q?.railUnitCost?.minimum;

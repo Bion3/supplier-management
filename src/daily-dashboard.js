@@ -32,8 +32,15 @@ async function refresh(){
   ['exhibition',scopedData('freight_exhibition_sync_runs','id,status,scanned,added,filled,pending,failed,summary,errors,started_at,finished_at','started_at',cutoff)],
   ['mail',scopedData('freight_mail_messages','id,status,scheduled_at,created_at,sent_at,send_started_at,error,delivery_status','created_at',cutoff)]
  ];
- const results=await Promise.allSettled(queries.map(x=>x[1]));
+ const routes=cloudRequest('rpc/freight_website_approved_destinations',{method:'POST',body:'{}',signal:AbortSignal.timeout(8000)});
+ const results=await Promise.allSettled([...queries.map(x=>x[1]),routes]);
+ const pricing=results.pop();
  rows=[];errors=[];
+ if(pricing.status==='fulfilled'&&Array.isArray(pricing.value)){
+  const modes=new Set(pricing.value.map(row=>row.transport));
+  const missing=['fcl','lcl'].filter(mode=>!modes.has(mode)).map(mode=>mode==='fcl'?'整柜':'拼箱');
+  if(missing.length)errors.push('官网'+missing.join('、')+'暂无有效报价，请在铁路成本表核对有效期并采用卖价。');
+ }else errors.push('官网报价接口读取失败，请刷新核验。');
  for(let i=0;i<results.length;i++){
   const entry=results[i],kind=queries[i][0];
   if(entry.status==='fulfilled'&&Array.isArray(entry.value)){

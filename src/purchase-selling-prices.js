@@ -88,6 +88,33 @@ export function mountOperationFees(){
  }
  table.closest('.panel').insertBefore(notice,table.closest('.table-wrap'));
  const message=t=>{notice.querySelector('[data-message]').textContent=t;};
+ const coverage=document.createElement('p');
+ if(websiteEligiblePage){
+  coverage.className='sale-status';
+  coverage.setAttribute('role','status');
+  notice.append(coverage);
+ }
+ let coverageRequest=0;
+ async function checkCoverage(){
+  if(!websiteEligiblePage)return;
+  const request=++coverageRequest;
+  const mode=kind==='fcl_rail'?'fcl':'lcl';
+  const rows=[...sourceRows.values()];
+  const plan=planTableAdoption(kind,rows,row=>saved.get(row.id));
+  const reasons=new Map();
+  for(const item of plan.skip)reasons.set(item.reason,(reasons.get(item.reason)||0)+1);
+  const summary='已加载 '+rows.length+' 条，可供官网采用 '+plan.adopt.length+' 条。';
+  const skipped=[...reasons].map(([reason,count])=>reason+' '+count+' 条').join('，');
+  coverage.textContent=summary+'正在核对官网…';
+  try{
+   const routes=await cloudRequest('rpc/freight_website_approved_destinations',{method:'POST',body:'{}'});
+   if(request!==coverageRequest)return;
+   const count=routes.filter(row=>row.transport===mode).length;
+   coverage.textContent=summary+(count?'官网当前有价线路 '+count+' 条。':'官网当前无有效线路，请核对卖价和有效期后勾选采用。')+skipped;
+  }catch{
+   if(request===coverageRequest)coverage.textContent=summary+'官网线路核验失败，请刷新复核。'+skipped;
+  }
+ }
  function ensureHeaders(){
   const head=table.querySelector('thead tr');if(!head)return;
   for(const key of (isPickup?['operation-fee']:['operation-fee','selling-price']))if(!head.querySelector('th[data-col="'+key+'"]')){
@@ -135,18 +162,23 @@ export function mountOperationFees(){
   updateCount();
  }
  function redraw(){for(const td of body.querySelectorAll('td[data-col="operation-fee"],td[data-col="selling-price"],td[data-col="public-rate"]'))td.remove();renderCells();}
+ async function refreshPrices(){
+  [sourceRows,saved]=await Promise.all([refreshSource(),refreshSaved()]);
+  redraw();
+  void checkCoverage();
+ }
  async function refreshSource(){
   const all=[];for(let offset=0;offset<10000;offset+=500){
    const extra=location.pathname==='/pickup-rates.html'?'&kind=eq.pickup':'';
    const b=await cloudRequest(sourceTable+'?select=*&order=created_at.desc,id.asc&limit=500&offset='+offset+extra);all.push(...b);if(b.length<500)break;
   }
-  sourceRows=new Map(all.map(r=>[r.id,r]));
+  return new Map(all.map(r=>[r.id,r]));
  }
  async function refreshSaved(){
   const all=[];for(let offset=0;offset<10000;offset+=500){
-   const b=await cloudRequest('freight_purchase_selling_prices?select=*&source_kind=eq.'+kind+'&limit=500&offset='+offset);all.push(...b);if(b.length<500)break;
+   const b=await cloudRequest('freight_purchase_selling_prices?select=*&source_kind=eq.'+kind+'&order=source_id.asc&limit=500&offset='+offset);all.push(...b);if(b.length<500)break;
   }
-  saved=new Map(all.map(r=>[r.source_id,r]));
+  return new Map(all.map(r=>[r.source_id,r]));
  }
  async function persist(row,key,fee,type='fixed'){
   const field=purchaseFields(kind,row).find(f=>f.key===key);
@@ -188,9 +220,29 @@ export function mountOperationFees(){
  async function syncAdoption(plan){
   const r=await cloudRequest('rpc/freight_publish_table_selling_prices',{method:'POST',body:JSON.stringify({p_kind:kind,p_quotes:plan.adopt.map(x=>x.payload)})});
   const d=r?.[0];if(!d||d.published_count+d.unchanged_count!==plan.adopt.length)throw Error('同步结果待确认，请先到成本测算查看状态。');
+  void checkCoverage();
   return '官网同步 '+d.published_count+' 条'+(d.scheduled_count?'（'+d.scheduled_count+' 条到生效日展示）':'')+(d.unchanged_count?'，'+d.unchanged_count+' 条无需改动':'')+(plan.skip.length?'，跳过 '+plan.skip.length+' 条不符合条件':'');
  }
  const manualAdopt=notice.querySelector('[data-adopt]');
+ if(manualAdopt){
+  const choose=document.createElement('button');
+  choose.type='button';
+  choose.className='secondary';
+  choose.textContent='仅选本页可采用价';
+  choose.onclick=()=>{
+   if(busy||loading)return;
+   notice.querySelector('[data-clear]').click();
+   for(const el of body.querySelectorAll('tr:not([hidden]) [data-fee-check]')){
+    const id=el.dataset.feeCheck,row=sourceRows.get(id);
+    if(!row||websiteAdoption(kind,row,saved.get(id)).reason)continue;
+    selected.add(id);
+    el.checked=true;
+   }
+   updateCount();
+   message('本页选中 '+selected.size+' 条，核对后点击“官网采用所选卖价”。');
+  };
+  manualAdopt.before(choose);
+ }
  if(manualAdopt)manualAdopt.onclick=async()=>{
   if(busy)return;
   const rows=[...selected].map(id=>sourceRows.get(id)).filter(Boolean);
@@ -246,11 +298,11 @@ export function mountOperationFees(){
  };
  // Dynamic source tables re-render on page and filter changes.
  const observer=new MutationObserver(()=>{renderCells();if(!loading&&currentUser()&&[...body.querySelectorAll(':scope > tr')].some(tr=>{const id=idFor(tr);return id&&!sourceRows.has(id);})){
-  loading=true;queueMicrotask(async()=>{try{await refreshSource();await refreshSaved();redraw();}catch(e){message(e.message);}finally{loading=false;}});}});
+  loading=true;queueMicrotask(async()=>{try{await refreshPrices();}catch(e){message(e.message);}finally{loading=false;}});}});
  observer.observe(body,{childList:true});
  async function boot(){
   if(booted||!currentUser())return;booted=true;
-  try{await refreshSource();await refreshSaved();redraw();}
+  try{await refreshPrices();}
   catch(e){booted=false;message('操作费加载失败：'+e.message);}
  }
  void boot();
