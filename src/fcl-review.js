@@ -19,7 +19,7 @@ export function reviewFcl({body,selected,sourceRows,saved,verify,afterReview}){
  dialog.className='adoption-preview fcl-review';
  dialog.innerHTML=`<h2>批量核实整柜站到站价</h2>
   <p data-summary></p><p data-reasons></p>
-  <button type="button" class="secondary" data-all>选中无冲突项</button>
+  <button type="button" class="secondary" data-all>全选可核实项</button>
   <button type="button" class="secondary" data-clear>清空勾选</button>
   <div class="adoption-list"></div>
   <label>核实依据<input maxlength="300" placeholder="供应商、核实日期及费用确认依据"></label>
@@ -45,7 +45,7 @@ export function reviewFcl({body,selected,sourceRows,saved,verify,afterReview}){
   groups.set(key,group);
   candidates.push(entry);
  }
- find('[data-summary]').textContent=(detail.ids.length?'采购表':'卖价栏')+'已选 '+ids.length+' 条 · 可核实 '+candidates.length+' 条。同线路、箱型、用箱方式每次选一条。';
+ find('[data-summary]').textContent=(detail.ids.length?'采购表':'卖价栏')+'已选 '+ids.length+' 条 · 可核实 '+candidates.length+' 条。同线路可多选，也可关闭后直接采用参考价。';
  find('[data-reasons]').textContent=[...reasons].map(([reason,n])=>reason+' '+n+' 条').join('，');
  function update(reset=true){
   if(reset)ack.checked=false;
@@ -56,17 +56,16 @@ export function reviewFcl({body,selected,sourceRows,saved,verify,afterReview}){
  }
  for(const group of groups.values())for(const {row,input,match} of group){
   const q=row.quote,label=document.createElement('label'),note=document.createElement('details');
-  label.append(input,(group.length>1?'【多方案选一】':'')+row.origin+' → '+row.destination+' · '+q.container+' '+q.equipment+' · '+[detail.supplierName?.(row),q.trainType,q.service,q.via].filter(Boolean).join('/')+' · 采购 USD '+q.price+' → 卖价 USD '+match.amount+' · '+q.validFrom+' 至 '+q.validUntil);
+  label.append(input,row.origin+' → '+row.destination+' · '+q.container+' '+q.equipment+' · '+[detail.supplierName?.(row),q.trainType,q.service,q.via].filter(Boolean).join('/')+' · 采购 USD '+q.price+' → 卖价 USD '+match.amount+' · '+q.validFrom+' 至 '+q.validUntil);
   const title=document.createElement('summary');
   title.textContent='查看原始条件';
   note.append(title,q.notes||'无备注');
   list.append(label,note);
   input.onchange=()=>{
-   if(input.checked)for(const other of group)if(other.input!==input)other.input.checked=false;
    update();
   };
  }
- find('[data-all]').onclick=()=>{for(const c of candidates)if(c.group.length===1)c.input.checked=true;update();};
+ find('[data-all]').onclick=()=>{for(const c of candidates)c.input.checked=true;update();};
  find('[data-clear]').onclick=()=>{for(const c of candidates)c.input.checked=false;update();};
  ack.onchange=basis.oninput=()=>update(false);
  close.onclick=()=>dialog.close();

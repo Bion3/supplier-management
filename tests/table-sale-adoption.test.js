@@ -16,7 +16,7 @@ test('same one price, unchanged cost and exact unit, date, scope',()=>{
  assert.equal(diesel.quote.price,5850);
 });
 test('validity alone never overrides manual or conditional scopes',()=>{
- for(const value of [{scope:'站到站（仅人工核价）'},{notes:'报关另收'},{fees:[{amount:1}]},{validFrom:''},{validUntil:'2026-12-08'},{equipment:''},{trainFrom:'2026-12-10'},{departures:['2026-12-12']},{currency:'CNY'}]){
+ for(const value of [{notes:'报关另收'},{fees:[{amount:1}]},{validFrom:''},{validUntil:'2026-12-08'},{equipment:''},{trainFrom:'2026-12-10'},{departures:['2026-12-12']},{currency:'CNY'}]){
   assert.ok(websiteAdoption('fcl_rail',q(value),null,now).reason,JSON.stringify(value));
  }
  const plan=planTableAdoption('fcl_rail',[diesel,q({manualPricingOnly:true})],()=>null,now);
@@ -29,4 +29,11 @@ test('LCL unit price preserves its verified per-shipment fee and minimum',()=>{
  assert.equal(p.amount,176);assert.equal(p.source.minimumCost,250);assert.equal(p.source.ticketCost,100);
  assert.ok(websiteAdoption('lcl_plan',{...lcl,inputs:{railUnitCost:{...lcl.inputs.railUnitCost,fees:null}}},null,now).reason);
  assert.equal(sameAdoptionPrices({adopt:[{...p,row:lcl}]},{adopt:[{...p,row:lcl,amount:175}]}),false);
+});
+
+test('manual station offers stay indicative and can coexist',()=>{
+ const rows=[1,2].map(id=>({...q({scope:'站到站（仅人工核价）',manualPricingOnly:true,notes:'费用另计'}),id}));
+ const plan=planTableAdoption('fcl_rail',rows,()=>null,now);
+ assert.equal(plan.adopt.length,2);
+ assert.ok(plan.adopt.every(item=>item.source.indicative));
 });

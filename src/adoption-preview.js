@@ -37,11 +37,11 @@ export function previewAdoption({kind,body,selected,sourceRows,saved,publish,mes
   const reasons=new Map();
   for(const item of plan.skip)reasons.set(item.reason,(reasons.get(item.reason)||0)+1);
   for(const [reason,n] of reasons)line(reason+' · '+n+' 条');
-  if(plan.skip.length)line('请在采购表核对状态、有效期和费用。'+(kind==='fcl_rail'?'人工核价请关闭窗口，勾选采购表后点击「批量核实」。':'请核实拼箱计费条件。')+'');
+  if(plan.skip.length)line('请在采购表核对状态、有效期和费用。'+(kind==='fcl_rail'?'仅支持美元整柜站到站价。':'请核实拼箱计费条件。')+'');
   if(count)line('以下为拟发布的站到站卖价，生效日期前不展示。');
   for(const {row,source,amount} of plan.adopt){
    const unit=source.box?source.box+' '+source.equipment:'计费方，最低 USD '+source.minimumCost+'，票费 USD '+source.ticketCost;
-   line(row.origin+' → '+row.destination+' · USD '+amount+' / '+unit+' · '+source.from+' 至 '+source.until);
+   line(row.origin+' → '+row.destination+(source.box?' · '+(row.quote.trainType||'整柜')+(source.indicative?'（参考价，附加费和订舱条件待确认）':''):'')+' · USD '+amount+' / '+unit+' · '+source.from+' 至 '+source.until);
   }
   if(plan.skip.length){
    const skipped=document.createElement('details');
