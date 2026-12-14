@@ -15,7 +15,7 @@ export function previewAdoption({kind,body,selected,sourceRows,saved,publish,mes
  const close=dialog.querySelector('.secondary');
  const choices=[['卖价栏勾选',[...selected]],['采购表勾选（跨页）',detail.ids]];
  for(const [label,ids] of choices)scope.add(new Option(label+' · '+ids.length+' 条'));
- scope.selectedIndex=selected.size?0:1;
+ scope.selectedIndex=kind==='fcl_rail'&&detail.ids.length?1:selected.size?0:1;
  let plan;
  function line(value){
   const item=document.createElement('p');
@@ -37,7 +37,7 @@ export function previewAdoption({kind,body,selected,sourceRows,saved,publish,mes
   const reasons=new Map();
   for(const item of plan.skip)reasons.set(item.reason,(reasons.get(item.reason)||0)+1);
   for(const [reason,n] of reasons)line(reason+' · '+n+' 条');
-  if(plan.skip.length)line('请在采购表核对状态、有效期和费用。仅人工核价的记录需先核实费用，另录完整的站到站价格。');
+  if(plan.skip.length)line('请在采购表核对状态、有效期和费用。'+(kind==='fcl_rail'?'人工核价请关闭窗口，勾选采购表后点击「批量核实」。':'请核实拼箱计费条件。')+'');
   if(count)line('以下为拟发布的站到站卖价，生效日期前不展示。');
   for(const {row,source,amount} of plan.adopt){
    const unit=source.box?source.box+' '+source.equipment:'计费方，最低 USD '+source.minimumCost+'，票费 USD '+source.ticketCost;

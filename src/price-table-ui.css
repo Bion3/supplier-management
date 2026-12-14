@@ -182,3 +182,12 @@ dialog.adoption-preview::backdrop{background:rgba(12,37,36,.4)}
 .adoption-preview .adoption-list p{margin:0;padding:7px 0;border-bottom:1px solid #e3ecea;overflow-wrap:anywhere}
 .adoption-preview summary{cursor:pointer;padding:10px 0;color:#14675b}
 .adoption-preview footer{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+
+dialog.fcl-review{width:min(840px,95vw)}
+.fcl-review label{display:block;margin:10px 0;line-height:1.6;font-size:14px}
+.fcl-review input[type=checkbox]{width:16px;height:16px;margin-right:8px;vertical-align:middle}
+.fcl-review input[maxlength]{width:100%;box-sizing:border-box}
+.fcl-review .adoption-list{max-height:34vh;border-block:1px solid #d7e3e2;margin-top:10px}
+.fcl-review .adoption-list summary{padding:2px 0 8px}
+.fcl-review details{white-space:pre-wrap;color:#42555b}
+.fcl-review [data-reasons]{font-size:13px;color:#865000}

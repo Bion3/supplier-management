@@ -1,3 +1,4 @@
+import {reviewFcl} from './fcl-review.js';
 import {previewAdoption} from './adoption-preview.js';
 import {cloudRequest,currentUser} from './cloud.js';
 import {railUnit} from './rail-unit.js';
@@ -100,7 +101,8 @@ export function mountOperationFees(){
   if(!websiteEligiblePage)return;
   const request=++coverageRequest;
   const mode=kind==='fcl_rail'?'fcl':'lcl';
-  const rows=[...sourceRows.values()];
+  const replaced=new Set([...sourceRows.values()].map(row=>row.supersedes_id).filter(Boolean));
+  const rows=[...sourceRows.values()].filter(row=>!replaced.has(row.id));
   const plan=planTableAdoption(kind,rows,row=>saved.get(row.id));
   const reasons=new Map();
   for(const item of plan.skip)reasons.set(item.reason,(reasons.get(item.reason)||0)+1);
@@ -225,6 +227,35 @@ export function mountOperationFees(){
   return '官网同步 '+d.published_count+' 条'+(d.scheduled_count?'（'+d.scheduled_count+' 条到生效日展示）':'')+(d.unchanged_count?'，'+d.unchanged_count+' 条无需改动':'')+(plan.skip.length?'，跳过 '+plan.skip.length+' 条不符合条件':'');
  }
  const manualAdopt=notice.querySelector('[data-adopt]');
+ if(manualAdopt&&kind==='fcl_rail'){
+  const review=document.createElement('button');
+  review.type='button';
+  review.textContent='批量核实';
+  review.title='优先使用采购表左侧勾选，未选择时使用卖价栏';
+  review.onclick=()=>{
+   if(busy||loading||!booted){alert('价格仍在加载，请稍后再试。');return;}
+   reviewFcl({body,selected,sourceRows,saved,
+    verify:(items,basis)=>cloudRequest('rpc/freight_verify_fcl_prices',{
+     method:'POST',body:JSON.stringify({p_rows:items,p_basis:basis})
+    }),
+    afterReview:async ids=>{
+     const detail={ids};
+     loading=true;
+     try{
+      body.dispatchEvent(new CustomEvent('verified-fcl-selection',{detail}));
+      await detail.ready;
+      selected.clear();
+      for(const id of ids)selected.add(id);
+      await refreshPrices();
+      if(ids.some(id=>!sourceRows.has(id)))throw Error('新版本未加载');
+      message('已核实 '+ids.length+' 条，请核对官网卖价。');
+      previewAdoption({kind,body,selected,sourceRows,saved,publish:syncAdoption,message});
+     }finally{loading=false;}
+    }
+   });
+  };
+  manualAdopt.before(review);
+ }
  if(manualAdopt){
   const choose=document.createElement('button');
   choose.type='button';
