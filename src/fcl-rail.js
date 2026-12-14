@@ -34,3 +34,7 @@ const bulkEnable=installCostEnable({kind:'fcl',table:'freight_fcl_rail_rates',bu
 const pricingBatch=installBatchPricing({getFiltered:()=>filteredCosts,getSelected:()=>selected,getRows:()=>rows,getLatest:latestFcl,version:fclVersion,save,reload:load,render,suppliers:()=>suppliers,withEquipment:true,header:'整箱铁路运费'});
 async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();$('supplier-filter').innerHTML=option('','全部')+suppliers.map(s=>option(s.id,s.name)).join('');await load();}catch(error){$('notice').textContent=error.message;}}
 $('login-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);await login(f.get('email'),f.get('password'));e.target.reset();await start();}catch(error){$('notice').textContent=error.message;}};start();
+
+$('fcl-rows').addEventListener('read-purchase-selection',event=>{
+ event.detail.ids=[...selected];
+});

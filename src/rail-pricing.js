@@ -38,3 +38,7 @@ const bulkEnable=installCostEnable({kind:'rail',table:'freight_rail_plans',getRo
 async function start(){if(!syncAuthShell())return;try{suppliers=await listSuppliers();$('filter-supplier').innerHTML='<option value="">全部</option>'+suppliers.map(s=>'<option>'+esc(s.name)+'</option>').join('');await loadHistory();render();}catch(e){$('notice').textContent=e.message;}}
 $('login-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);await login(f.get('email'),f.get('password'));e.target.reset();await start();}catch(e){$('notice').textContent=e.message;}};
 $('logout').onclick=async()=>{await logout();suppliers=[];history=[];$('history').innerHTML='';await start();};start();
+
+$('history').addEventListener('read-purchase-selection',event=>{
+ event.detail.ids=[...selectedIds];
+});

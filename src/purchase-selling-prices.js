@@ -1,3 +1,4 @@
+import {previewAdoption} from './adoption-preview.js';
 import {cloudRequest,currentUser} from './cloud.js';
 import {railUnit} from './rail-unit.js';
 import {websiteAdoption,planTableAdoption,sameAdoptionPrices} from './table-sale-adoption.js';
@@ -124,7 +125,7 @@ export function mountOperationFees(){
   }
  }
  const idFor=tr=>tr.dataset.saleRow||tr.querySelector('[data-select]')?.dataset.select||tr.querySelector('[data-rail-select]')?.dataset.railSelect;
- function updateCount(){notice.querySelector('[data-count]').textContent='已选 '+selected.size+' 条';}
+ function updateCount(){notice.querySelector('[data-count]').textContent=(websiteEligiblePage?'卖价已选 ':'已选 ')+selected.size+' 条';}
  function renderCells(){
   ensureHeaders();
   for(const tr of body.querySelectorAll(':scope > tr')){
@@ -231,30 +232,29 @@ export function mountOperationFees(){
   choose.textContent='仅选本页可采用价';
   choose.onclick=()=>{
    if(busy||loading)return;
-   notice.querySelector('[data-clear]').click();
+   const eligible=[];
    for(const el of body.querySelectorAll('tr:not([hidden]) [data-fee-check]')){
     const id=el.dataset.feeCheck,row=sourceRows.get(id);
     if(!row||websiteAdoption(kind,row,saved.get(id)).reason)continue;
-    selected.add(id);
-    el.checked=true;
+    eligible.push(el);
    }
+   if(!eligible.length){
+    alert('本页没有符合官网条件的卖价。请核对采购状态、计价范围和有效期。原勾选已保留。');
+    return;
+   }
+   notice.querySelector('[data-clear]').click();
+   for(const el of eligible){selected.add(el.dataset.feeCheck);el.checked=true;}
    updateCount();
    message('本页选中 '+selected.size+' 条，核对后点击“官网采用所选卖价”。');
   };
   manualAdopt.before(choose);
  }
- if(manualAdopt)manualAdopt.onclick=async()=>{
-  if(busy)return;
-  const rows=[...selected].map(id=>sourceRows.get(id)).filter(Boolean);
-  if(!rows.length)return message('请先勾选要供官网采用的记录');
-  if(rows.length>500)return message('单次最多采用500条');
-  const plan=planTableAdoption(kind,rows,row=>saved.get(row.id));
-  if(!plan.adopt.length)return message('未同步：'+plan.skip[0]?.reason);
-  if(!askAdoption(plan))return;
-  busy=true;manualAdopt.disabled=true;
-  try{message(await syncAdoption(plan));}
-  catch(e){message('没有确认同步成功：'+e.message);}
-  finally{busy=false;manualAdopt.disabled=false;}
+ if(manualAdopt)manualAdopt.onclick=()=>{
+  if(busy||loading||!booted){
+   alert('价格正在读取或保存，请稍后重试。若加载失败，请刷新页面。');
+   return;
+  }
+  previewAdoption({kind,body,selected,sourceRows,saved,publish:syncAdoption,message});
  };
  notice.querySelector('[data-bulk]').onclick=()=>{
   const ids=[...selected].filter(id=>sourceRows.has(id));if(!ids.length)return message('先在操作费列勾选记录');

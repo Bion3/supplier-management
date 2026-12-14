@@ -12,6 +12,9 @@ export function websiteAdoption(kind,row,record,today=beijingDate()){
  if(!from||!until||from>until)return {reason:'有效期缺失或有误'};
  if(until<today)return {reason:'采购价已过期'};
  if(q?.departures&&(!Array.isArray(q.departures)||q.departures.length))return {reason:'需核对指定班次'};
+ if([true,'true'].includes(q?.manualPricingOnly)||q?.scope?.includes('仅人工核价'))return {reason:'仅人工核价，需核实附加费和订舱条件'};
+ if([true,'true'].includes(q?.unreleasedOnly)||q?.trainFrom||q?.trainUntil)return {reason:'限放箱或班次，需人工确认'};
+ if(mode==='fcl'&&q?.scope!=='站到站')return {reason:'计价范围不是标准站到站'};
  if(!source)return {reason:'仅人工核价或计价条件不完整'};
  if(incompleteNotes.test(q?.notes||''))return {reason:'另计费用或条件还需核实'};
  if(mode==='fcl'&&(source.currency!=='USD'||!Array.isArray(source.fees)||source.fees.length||!['柜',q.container].includes(q.unit)))return {reason:'需费用完整的美元整柜站到站价'};

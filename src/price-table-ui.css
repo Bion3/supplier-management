@@ -172,3 +172,13 @@ td[data-col="public-rate"]{max-width:200px}
 #workspace .panel:has(.data-columns:is(:has(> #fcl-rows),:has(> #history)))>.sale-toolbar{padding:6px 8px;margin:6px 0;gap:4px}
 #workspace .panel:has(.data-columns:is(:has(> #fcl-rows),:has(> #history)))>.sale-toolbar .sale-actions{gap:5px}
 #workspace .panel:has(.data-columns:is(:has(> #fcl-rows),:has(> #history)))>.sale-toolbar .sale-status:empty{display:none}
+
+dialog.adoption-preview{box-sizing:border-box;width:min(640px,94vw);max-height:88vh;padding:22px;border:1px solid #cadaD7;border-radius:14px;color:#1e3836;background:white;overflow:auto}
+dialog.adoption-preview::backdrop{background:rgba(12,37,36,.4)}
+.adoption-preview h2{margin:0 0 14px;font-size:19px}
+.adoption-preview select{max-width:100%;width:auto}
+.adoption-preview [role=status]{padding:12px;background:#edf7f4;color:#115e54;font-weight:700;overflow-wrap:anywhere}
+.adoption-preview .adoption-list{max-height:43vh;overflow:auto;font-size:14px;line-height:1.5}
+.adoption-preview .adoption-list p{margin:0;padding:7px 0;border-bottom:1px solid #e3ecea;overflow-wrap:anywhere}
+.adoption-preview summary{cursor:pointer;padding:10px 0;color:#14675b}
+.adoption-preview footer{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
