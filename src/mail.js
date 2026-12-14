@@ -8,7 +8,7 @@ import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirect
 import {companyGroupOptions} from './crm-model.js';
 import {installDraftBulk} from './mail-drafts.js';
 import {createDraftSavePlan,persistDraftBatches} from './mail-draft-save.js';
-import {chinaDayStart,isActiveDelivery,mailQueueTiming} from './mail-queue-display.js';
+import {chinaDayStart,isActiveDelivery,mailQueueTiming,deliveryAuditText} from './mail-queue-display.js';
 import {mailHistoryPath} from './mail-history-scope.js';
 import {readInlineSelection,loadScopedCompanyMail} from './mail-selected-scope.js';
 import {installMailVerification} from './mail-verification.js';
@@ -83,7 +83,7 @@ async function refreshVisibleHistory(){
   const today=next.filter(m=>m.send_started_at&&Date.parse(m.send_started_at)>=Date.parse(chinaDayStart()));
   const total=status=>today.filter(m=>m.status===status).length;
   $('history-scope-state').textContent='今日记录：服务器已接收 '+total('sent')+' 封 · 待核实 '+total('unknown')+' 封';
-  void quotaRequest.then(quota=>{if(quota&&historyReady&&messages===next&&currentUser()?.id===user)$('history-scope-state').textContent+=' · 剩余额度 '+Math.max(0,quota.cap-quota.used)+' / '+quota.cap;});
+  void quotaRequest.then(quota=>{if(quota&&historyReady&&messages===next&&currentUser()?.id===user)$('history-scope-state').textContent+=' · 剩余额度 '+Math.max(0,quota.cap-quota.used)+' / '+quota.cap+' · '+deliveryAuditText(quota.health);});
  }catch(error){
   if(!active()||error.name==='AbortError')return;
   historyReady=hadHistory;
@@ -333,11 +333,12 @@ function deliveryProgress(rows){
 }
 async function readQueueQuota(){
  const day=chinaDayStart();
- const [rule,used]=await Promise.all([
+ const [health,rule,used]=await Promise.all([
+  cloudRequest('rpc/freight_mail_queue_health',{method:'POST',body:'{}',signal:AbortSignal.timeout(5000)}).catch(()=>null),
   cloudRequest('freight_mail_rules?id=eq.1&select=daily_limit'),
   cloudCount('freight_mail_messages?select=id&status=in.(sending,sent,unknown)&send_started_at=gte.'+encodeURIComponent(day))
  ]);
- return {day,cap:rule?.[0]?.daily_limit,used,checkedAt:Date.now()};
+ return {day,cap:rule?.[0]?.daily_limit,used,health,checkedAt:Date.now()};
 }
 function startProgressPolling(){
  stopProgressPolling();

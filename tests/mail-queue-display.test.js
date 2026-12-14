@@ -19,3 +19,13 @@ test('unknown or stale quota has no guessed balance and terminal rows stop polli
  assert.equal(mailQueueTiming([{status:'sent'}],quota,now),'');
  assert.deepEqual(['scheduled','draft','sent','sending','failed','unknown'].filter(status=>isActiveDelivery({status})),['scheduled','sending']);
 });
+
+test('暂停时不显示等待领取，过期后恢复，审计区分未知和失败',async()=>{
+ const {deliveryAuditText,mailQueueTiming}=await import('../src/mail-queue-display.js');
+ const now=Date.parse('2026-12-14T01:00:00Z');
+ const health={paused_until:'2026-12-14T01:30:00Z',accepted:2,failed:3,unknown:1};
+ const rows=[{status:'scheduled',scheduled_at:'2026-12-14T00:59:00Z'}];
+ assert.match(deliveryAuditText(health,now),/09:30.*失败 3，结果未知 1/);
+ assert.doesNotMatch(mailQueueTiming(rows,{health},now),/等待后台领取/);
+ assert.match(mailQueueTiming(rows,{health},now+1800000),/等待后台领取/);
+});
