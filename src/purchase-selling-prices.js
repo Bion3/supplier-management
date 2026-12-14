@@ -1,3 +1,14 @@
+import {beijingDate} from './approved-sales-model.js';
+export function publicationBadge(quote,adoption,today){
+ if(quote===null)return ['unknown','官网状态未知'];
+ if(!quote)return ['none','官网未采用'];
+ if(quote.valid_until<today)return ['none','官网已过期'];
+ const price=Number(quote.unit_price_low);
+ if(price!==adoption?.amount||Number(quote.unit_price_high)!==price)
+  return ['changed','待同步 · 官网 USD '+price.toLocaleString('en-US')];
+ if(quote.valid_from>today)return ['future','已采用 · '+quote.valid_from+' 生效'];
+ return ['live','官网已采用'];
+}
 import {reviewFcl} from './fcl-review.js';
 import {previewAdoption} from './adoption-preview.js';
 import {cloudRequest,currentUser} from './cloud.js';
@@ -83,7 +94,7 @@ export function mountOperationFees(){
  const body=document.querySelector(selector),table=body?.closest('table');if(!body||!table)return;
  let saved=new Map(),sourceRows=new Map(),selected=new Set(),busy=false,booted=false,loading=false,viewMode='all';
  const notice=document.createElement('div');notice.className='sale-toolbar';
- notice.innerHTML='<div class="sale-guide"><strong>'+(websiteEligiblePage?'卖价 · 内部与官网共用':'内部参考卖价')+'</strong><span>'+(websiteEligiblePage?'修改一处卖价，符合条件可直接供官网采用。人工核价只供内部。':'本分项只用于内部，不单独发布。')+'</span></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button>'+(websiteEligiblePage?'<button type="button" class="secondary" data-adopt>官网采用所选卖价</button>':'')+'</div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
+ notice.innerHTML='<div class="sale-guide"><strong>'+(websiteEligiblePage?'卖价 · 内部与官网共用':'内部参考卖价')+'</strong><span>'+(websiteEligiblePage?'绿色表示官网正在使用当前卖价，橙色表示官网仍在使用旧价。':'本分项只用于内部，不单独发布。')+'</span></div><div class="sale-actions"><label class="sale-view-label">查看状态<select data-view><option value="all">当前全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选中本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量调整操作费</button>'+(websiteEligiblePage?'<button type="button" class="secondary" data-adopt>官网采用所选卖价</button>':'')+'</div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
  if(isPickup){
    notice.classList.add('pickup-compact-toolbar');
    notice.innerHTML='<div class="pickup-toolbar-inner"><strong>提货报价维护</strong><span>采购阶梯价 → 默认10%操作费 → 卖价自动计算</span><label class="sale-view-label">筛选 <select data-view><option value="all">全部</option><option value="review">待启用</option><option value="ready">已启用</option></select></label><button type="button" class="secondary" data-select>选择本页</button><button type="button" class="secondary" data-clear>取消选择</button><span data-count>已选0条</span><button type="button" data-bulk>批量修改操作费</button></div><p class="sale-status" data-message role="status" aria-live="polite"></p>';
@@ -96,6 +107,23 @@ export function mountOperationFees(){
   coverage.setAttribute('role','status');
   notice.append(coverage);
  }
+ let published=null,publicationRequest=0;
+ async function readPublished(){
+  if(!websiteEligiblePage)return;
+  const request=++publicationRequest;
+  const data=new Map();
+  try{
+   for(let offset=0;;offset+=500){
+    const rows=await cloudRequest('freight_public_quotes?select=id,pricing_meta,unit_price_low,unit_price_high,valid_from,valid_until&status=eq.active&approved_at=not.is.null&approved_by=not.is.null&order=id.asc&limit=500&offset='+offset);
+    for(const item of rows){
+     const meta=item.pricing_meta;
+     if(meta?.priceSource==='cost_table'&&meta.sourceKind===kind)data.set(meta.sourceId,item);
+    }
+    if(rows.length<500)break;
+   }
+   if(request===publicationRequest)published=data;
+  }catch{if(request===publicationRequest)published=null;}
+ }
  let coverageRequest=0;
  async function checkCoverage(){
   if(!websiteEligiblePage)return;
@@ -106,7 +134,8 @@ export function mountOperationFees(){
   const plan=planTableAdoption(kind,rows,row=>saved.get(row.id));
   const reasons=new Map();
   for(const item of plan.skip)reasons.set(item.reason,(reasons.get(item.reason)||0)+1);
-  const summary='已加载 '+rows.length+' 条，可供官网采用 '+plan.adopt.length+' 条。';
+  const today=beijingDate();
+  const summary=(published?'官网生效中 '+[...published.values()].filter(q=>q.valid_from<=today&&q.valid_until>=today).length+' 条。':'官网采用状态读取失败。')+'已加载 '+rows.length+' 条，可供官网采用 '+plan.adopt.length+' 条。';
   const skipped=[...reasons].map(([reason,count])=>reason+' '+count+' 条').join('，');
   coverage.textContent=summary+'正在核对官网…';
   try{
@@ -130,6 +159,7 @@ export function mountOperationFees(){
  function updateCount(){notice.querySelector('[data-count]').textContent=(websiteEligiblePage?'卖价已选 ':'已选 ')+selected.size+' 条';}
  function renderCells(){
   ensureHeaders();
+  const today=beijingDate();
   for(const tr of body.querySelectorAll(':scope > tr')){
    if(tr.querySelector('td[data-col="operation-fee"]'))continue;
    const id=idFor(tr);if(!id)continue;
@@ -158,7 +188,23 @@ export function mountOperationFees(){
     const currency=kind==='lcl_plan'?'USD':row.quote?.currency||'';
     op.innerHTML='<div class="sale-cell"><input type="checkbox" data-fee-check="'+escaped(id)+'" '+(selected.has(id)?'checked':'')+' aria-label="选中操作费"><div class="sale-inputs">'+fs.map(f=>'<label>'+escaped(f.label)+' · 固定金额<input type="number" min="0" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="fixed" value="'+escaped(record?.operation_fees?.[f.key]??0)+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label><label>采购价比例 %<input type="number" min="0" max="300" step="any" data-fee-id="'+escaped(id)+'" data-fee-key="'+escaped(f.key)+'" data-fee-type="percent" value="'+escaped(percentFor(record,f.key))+'" '+(f.purchase===null||f.purchase===undefined?'disabled title="请先补采购价"':'')+'></label>').join('')+'</div></div>';
     const adoption=websiteEligiblePage?websiteAdoption(kind,row,record):null;
-    sale.innerHTML='<div class="sale-inputs">'+fs.map(f=>{const fixed=Number(record?.operation_fees?.[f.key]??0),percent=Number(percentFor(record,f.key)),fee=operationFeeTotal(f.purchase,fixed,percent),value=sellingPrice(f.purchase,fee??0);return '<div class="sale-result"><small>'+escaped(f.label)+'</small><strong>'+ (value===null?'采购价待补':escaped(currency)+' '+(adoption?.amount??value).toLocaleString('en-US',{maximumFractionDigits:4}))+'</strong><small>'+(value===null?'需先填写采购价':escaped(currency)+' '+Number(f.purchase).toLocaleString('en-US',{maximumFractionDigits:2})+' + '+escaped(currency)+' '+Number(fee).toLocaleString('en-US',{maximumFractionDigits:2}))+'</small></div>'; }).join('')+'</div>'+(adoption?'<small class="sale-public-hint">'+escaped(adoption.reason?'仅内部 · '+adoption.reason:'可供官网采用 · '+adoption.source.from+' 至 '+adoption.source.until)+'</small>':'');
+    if(adoption){
+     const [state,label]=publicationBadge(published?published.get(id):null,adoption,today);
+     const badge=document.createElement('span');
+     badge.className='web-price-state '+state;
+     badge.textContent=label;
+     if(kind==='fcl_rail'){
+      const cell=tr.lastElementChild.previousElementSibling;
+      cell.querySelector('.web-price-state')?.remove();
+      const mark=badge.cloneNode(true);
+      mark.title=label;
+      if(state==='changed')mark.textContent='待同步';
+      if(state==='future')mark.textContent='待生效';
+      cell.append(mark);
+     }
+     sale.append(badge);
+    }
+    sale.innerHTML+='<div class="sale-inputs">'+fs.map(f=>{const fixed=Number(record?.operation_fees?.[f.key]??0),percent=Number(percentFor(record,f.key)),fee=operationFeeTotal(f.purchase,fixed,percent),value=sellingPrice(f.purchase,fee??0);return '<div class="sale-result"><small>'+escaped(f.label)+'</small><strong>'+ (value===null?'采购价待补':escaped(currency)+' '+(adoption?.amount??value).toLocaleString('en-US',{maximumFractionDigits:4}))+'</strong><small>'+(value===null?'需先填写采购价':escaped(currency)+' '+Number(f.purchase).toLocaleString('en-US',{maximumFractionDigits:2})+' + '+escaped(currency)+' '+Number(fee).toLocaleString('en-US',{maximumFractionDigits:2}))+'</small></div>'; }).join('')+'</div>'+(adoption&&adoption.reason?'<small class="sale-public-hint">'+escaped(adoption.reason?'仅内部 · '+adoption.reason:'可供官网采用 · '+adoption.source.from+' 至 '+adoption.source.until)+'</small>':'');
    }
    tr.insertBefore(op,tr.lastElementChild);tr.insertBefore(sale,tr.lastElementChild);
   }
@@ -166,7 +212,7 @@ export function mountOperationFees(){
  }
  function redraw(){for(const td of body.querySelectorAll('td[data-col="operation-fee"],td[data-col="selling-price"],td[data-col="public-rate"]'))td.remove();renderCells();}
  async function refreshPrices(){
-  [sourceRows,saved]=await Promise.all([refreshSource(),refreshSaved()]);
+  [sourceRows,saved]=await Promise.all([refreshSource(),refreshSaved(),readPublished()]);
   redraw();
   void checkCoverage();
  }
@@ -223,7 +269,7 @@ export function mountOperationFees(){
  async function syncAdoption(plan){
   const r=await cloudRequest('rpc/freight_publish_table_selling_prices',{method:'POST',body:JSON.stringify({p_kind:kind,p_quotes:plan.adopt.map(x=>x.payload)})});
   const d=r?.[0];if(!d||d.published_count+d.unchanged_count!==plan.adopt.length)throw Error('同步结果待确认，请先到成本测算查看状态。');
-  void checkCoverage();
+  await readPublished();redraw();void checkCoverage();
   return '官网同步 '+d.published_count+' 条'+(d.scheduled_count?'（'+d.scheduled_count+' 条到生效日展示）':'')+(d.unchanged_count?'，'+d.unchanged_count+' 条无需改动':'')+(plan.skip.length?'，跳过 '+plan.skip.length+' 条不符合条件':'');
  }
  const manualAdopt=notice.querySelector('[data-adopt]');

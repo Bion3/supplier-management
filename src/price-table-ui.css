@@ -191,3 +191,9 @@ dialog.fcl-review{width:min(840px,95vw)}
 .fcl-review .adoption-list summary{padding:2px 0 8px}
 .fcl-review details{white-space:pre-wrap;color:#42555b}
 .fcl-review [data-reasons]{font-size:13px;color:#865000}
+
+#workspace .web-price-state,.web-price-state{display:block;width:fit-content;margin:3px 0;padding:2px 4px;border-radius:4px;font-size:11px;line-height:1.4;font-weight:600;color:#576572;background:#eef1f4;white-space:normal}
+#workspace .web-price-state.live,.web-price-state.live{background:#d8f6e7;color:#056744}
+#workspace .web-price-state.changed,.web-price-state.changed{background:#fff0ce;color:#914200}
+#workspace .web-price-state.future,.web-price-state.future{background:#dcecff;color:#174e94}
+#workspace #fcl-rows td:has(>.web-price-state){min-width:76px}
