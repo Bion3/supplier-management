@@ -32,3 +32,18 @@ test('草稿发送计划排除未核实、停止联系、已发送、重复及�
  assert.equal(draftSendPlan([row],contacts).eligible.length,0);const plan=draftSendPlan([row,{...row,id:id(2)},{...row,id:id(3),status:'sent'},{...row,id:id(4),contact_id:'b',recipient:'b@example.com'},{...row,id:id(5),company_id:'other'}],contacts.slice(0,2));assert.equal(plan.eligible.length,1);assert.deepEqual(plan.skipped.map(x=>x.reason),['重复邮箱','不是待发送草稿','邮箱尚未核实','联系人不匹配']);
 });
 test('队列和发送记录快捷筛选完整覆盖状态',()=>{assert.equal(mailStateMatches('scheduled','queue'),true);assert.equal(mailStateMatches('sending','queue'),true);assert.equal(mailStateMatches('draft','queue'),false);assert.equal(mailStateMatches('sent','sent'),true);assert.equal(mailStateMatches('unknown','issues'),true);assert.equal(mailStateMatches('draft',''),true);});
+
+test('invalid subject, unresolved content and invalid recipient halt before scheduling',async()=>{
+ const draft={id:id(1),purpose:'测试',subject:'铁路报价',body:'正文',recipient:'sales@example.com'};
+ for(const patch of [{subject:''},{body:'Hi {{name}}'},{recipient:'invalid'}]){
+  const fetcher=async url=>{
+   const path=new URL(url).pathname;
+   if(path==='/auth/v1/user')return Response.json({id:'user'});
+   if(path.endsWith('/freight_mail_access'))return Response.json([{user_id:'user'}]);
+   if(path.endsWith('/freight_mail_messages'))return Response.json([{...draft,...patch}]);
+   assert.fail('Unexpected scheduling request');
+  };
+  const service=makeService({fetcher,password:'fixture',workerSecret:'fixture'});
+  await assert.rejects(service.prepareBatch([draft.id],new Date().toISOString(),'fixture'),/批量预检失败.*尚未入队/);
+ }
+});
