@@ -36,7 +36,7 @@ let recipientLoadState='idle',recipientLoadError='',importingNewCustomers=false,
 let quickMetadata=null;
 const pager=createPager('prev','next',(value,newSize)=>{page=value-0;render();},30);
 const editor=createMailEditor($('body'),$('editor-toolbar'),message=>{$('editor-error').textContent=message;});
-const signatureEditor=createMailEditor($('signature-body'),$('signature-toolbar'),message=>{$('signature-feedback').textContent=message;},{imageFooter:true});
+const signatureEditor=createMailEditor($('signature-body'),$('signature-toolbar'),message=>{$('signature-feedback').textContent=message;},{signaturePictures:true});
 $('draft-edit-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));
 const draftEditor=createMailEditor($('draft-edit-body'),$('draft-edit-toolbar'),message=>{$('draft-edit-feedback').textContent=message;});
 $('manage-template-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));

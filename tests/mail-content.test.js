@@ -84,18 +84,11 @@ test('default signature is used only until an explicit browser preference exists
  assert.equal(signaturePreference({body:'My custom signature',enabled:false}).enabled,false);
 });
 
-test('legacy signatures put images on their own lines below all contact text',async()=>{
- const {appendSignature,signatureImageLayout}=await import('../src/mail-signature.js');
- const {readRich,mailAssetIds}=await import('../src/mail-content.js');
- const banner={tag:'img',asset:asset.id,alt:'Holiday card',width:320};
- const legacy=packRich(['Benjamin',{tag:'br'},'www.eurasiago.com',banner,{tag:'br'},'Reply to Benjamin']);
- const result=signatureImageLayout(legacy);
- assert.equal(signatureImageLayout(result),result);
- assert.deepEqual(mailAssetIds(result),[asset.id]);
- const nodes=readRich(result);
- assert.equal(nodes.at(-1).tag,'div');
- assert.equal(nodes.at(-1).children[0].width,320);
- assert.equal(nodes.at(-2),'Reply to Benjamin');
- assert.match(mailContent(appendSignature('Body',legacy),{forDelivery:true}).html,/eurasiago\.com[\s\S]*Reply to Benjamin<div><img src="cid:/);
- assert.equal(signatureImageLayout('Text only'),'Text only');
+test('signature preserves the position and width of a picture between lines',async()=>{
+ const {appendSignature}=await import('../src/mail-signature.js');
+ const {mailAssetIds,mailContent,packRich}=await import('../src/mail-content.js');
+ const signature=packRich(['Benjamin',{tag:'div',children:[{tag:'img',asset:asset.id,alt:'Holiday card',width:320}]},'www.eurasiago.com']);
+ const combined=appendSignature('Body',signature);
+ assert.deepEqual(mailAssetIds(combined),[asset.id]);
+ assert.match(mailContent(combined,{forDelivery:true}).html,/Benjamin<div><img src="cid:[^"]+" alt="Holiday card" width="320"[^>]*\/><\/div>www\.eurasiago\.com/);
 });
