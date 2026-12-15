@@ -17,6 +17,7 @@ await Promise.all(['crm','mail'].map(async page=>{
  bundles.set(page+'.html',name);
 }));
 const htmlFiles=['inquiries.html','orders.html','assistant.html','workspace.html','index.html','crm.html','customs-data.html','exhibitions.html','industry-resources.html','discovery.html','lead-map.html','knowledge.html','mail.html','inbox.html','cost.html','rates.html','rail-rates.html','fcl-rail.html','container-rental.html','trucking.html','overseas-delivery.html','hub.html','daily-dashboard.html','pickup-rates.html','pricing.html','monthly-prices.html','sales-prices.html','tracking.html','logistics-map.html'];
+const brandIcon='<link rel="icon" type="image/svg+xml" href="/src/immutable/eurasiago-02a2-favicon.svg">';
 const authBoot='<link rel="stylesheet" href="/src/workspace-page.css"><script data-auth-boot src="/src/auth-boot.js"></script>';
 htmlFiles.push('country-management.html','master-data.html','domestic-warehouses.html');
 const logisticsPage=await readFile('logistics-map.html','utf8');
@@ -30,10 +31,12 @@ for(const file of htmlFiles){
   source=source.replace(app,'<script type="module" src="/src/immutable/'+asset+'"></script>').replace(nav,'');
  }
 
- await writeFile(`dist/${file}`,addWorkspaceDensity(file,source).replace('</head>',authBoot+'</head>'));
+ await writeFile(`dist/${file}`,addWorkspaceDensity(file,source).replace('</head>',brandIcon+authBoot+'</head>'));
 }
-await cp('client.html','dist/client.html');
-await cp('login.html','dist/login.html');
+for(const file of ['client.html','login.html']){
+ const source=await readFile(file,'utf8');
+ await writeFile('dist/'+file,source.replace('</head>',brandIcon+'</head>'));
+}
 await cp('src','dist/src',{recursive:true});
 const html = await readFile('dist/index.html','utf8');
 for(const asset of ['src/app.js','src/suppliers.js','src/style.css']) await readFile(`dist/${asset}`);
