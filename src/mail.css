@@ -100,3 +100,13 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 #template-feedback:empty,#signature-feedback:empty{display:none}
 .crm-inline-mail #open-template-tools,.crm-inline-mail #open-signature-tools{display:none}
 @media(max-width:600px){#compose-panel>.dialog-heading{flex-wrap:wrap;align-items:flex-start}}
+
+.template-list-actions{display:flex;flex-wrap:wrap;align-items:end;gap:.55rem;margin:.65rem 0}
+.template-card-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.5rem}
+#template-tools,#signature-tools{width:min(760px,calc(100% - 1.25rem));max-height:90vh}
+#manage-template-body{min-height:9rem}
+#template-pool summary label{display:inline-flex;align-items:center;gap:.45rem;vertical-align:middle}
+#template-pool summary input{width:auto;margin:0}
+#template-pool>div{min-width:0;padding:.65rem;border:1px solid #d6e1e4;border-radius:8px}
+#template-pool>div>details{padding:0;border:0}
+#template-pool{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}

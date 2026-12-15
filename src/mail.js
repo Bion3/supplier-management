@@ -2,7 +2,7 @@ import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
 import {appendSignature} from './mail-signature.js';
-import {templatePool,assignTemplates,templateLanguage,templateEditorPayload} from './mail-templates.js';
+import {templatePool,assignTemplates,templateLanguage,templateEditorPayload,withoutLegacyTemplateSignature} from './mail-templates.js';
 import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} from './mail-acquisition-model.js';
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
 import {companyGroupOptions} from './crm-model.js';
@@ -39,7 +39,9 @@ const editor=createMailEditor($('body'),$('editor-toolbar'),message=>{$('editor-
 const signatureEditor=createMailEditor($('signature-body'),$('signature-toolbar'),message=>{$('signature-feedback').textContent=message;});
 $('draft-edit-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));
 const draftEditor=createMailEditor($('draft-edit-body'),$('draft-edit-toolbar'),message=>{$('draft-edit-feedback').textContent=message;});
-let loadedSignatureKey=null,editingDraft=null,savingDraftEdit=false;
+$('manage-template-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));
+const templateEditor=createMailEditor($('manage-template-body'),$('manage-template-toolbar'),message=>{$('template-feedback').textContent=message;});
+let loadedSignatureKey=null,editingDraft=null,savingDraftEdit=false,templateSaving=false;
 let rules={...defaultRules};
 let loadController,earlyCompose=false;
 let cachedDirectory;
@@ -267,15 +269,14 @@ function renderTemplates(){
  const pool=templatePool(templates,$('purpose').value,$('template-language').value);
  for(const t of pool){const option=document.createElement('option');option.value=t.id;option.textContent=t.name;select.append(option);}
  select.value=pool.some(t=>t.id===selectedId)?selectedId:'';
- $('update-template').disabled=!templates.some(t=>t.id===select.value);
+
  renderTemplatePool();
 }
 function useTemplate(){
  const t=templatePool(templates,$('purpose').value,$('template-language').value).find(t=>t.id===$('template').value);
- $('update-template').disabled=!templates.some(saved=>saved.id===t?.id);
+
  if(!t)return;
- $('subject').value=t.subject;editor.set(t.body);$('template-name').value=t.name.replace(/^参考 · /,'').replace(/^\[(?:EN|中文)\]\s*/i,'');
- $('template-feedback').textContent='';
+ $('subject').value=t.subject;editor.set(t.body);
 }
 function filters(){const scope=$('view-mode').value;return {stage:$('stage').value,source:$('source').value,query:$(inlineMode?'crm-mail-search':'search').value,role:$('role').value,region:$('region').value,verification:({pending:'待核实',valid:'有效',invalid:'失效'})[scope]||'',allowed:scope==='blocked'?'no':'',group:$('group').value,sendStatus:['sent','unsent'].includes(scope)?scope:'',sentEmails:sentRecipientEmails(mailAuditRows()),sendable:['sendable','unsent'].includes(scope),selectedOnly:scope==='selected',selected};}
 function filtered(currentFilters=filters()){return directory().filter(currentFilters);}
@@ -618,7 +619,7 @@ function preparePreview(){
 async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['send-batch','save-drafts'].includes(id);if(previewOperation&&(previewBusy||!previewRows.length))return;if(previewOperation){previewBusy=true;if(previewAdjustment)previewAdjustment.locked=true;syncPreviewAdjustment();$('send-batch').disabled=true;$('save-drafts').disabled=true;$('close-preview').disabled=true;$('preview-send-mode').disabled=true;$('preview-send-date').disabled=true;}b.disabled=true;try{await fn();}catch(e){$(error).textContent=e.message;}finally{if(previewOperation){previewBusy=false;$('close-preview').disabled=false;$('preview-send-mode').disabled=false;$('preview-send-date').disabled=false;$('save-drafts').disabled=savedDrafts.length===previewRows.length;$('send-batch').disabled=id==='send-batch'||!configured||savedDrafts.some(m=>m.status!=='draft');}else b.disabled=false;}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
-$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();editor.clear();signatureEditor.clear();loadedSignatureKey=null;$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
+$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();$('template-tools').close();$('signature-tools').close();templateEditor.clear();editor.clear();signatureEditor.clear();loadedSignatureKey=null;$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
 $('refresh').addEventListener('click',()=>{if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','crm-mail-search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
@@ -690,30 +691,57 @@ $('open-settings').addEventListener('click',()=>guarded('open-settings',async()=
 }));$('close-settings').addEventListener('click',()=>$('mail-settings').close());
 function previewTestMail(){if($('mail-settings').open)$('mail-settings').close();showPreview([{recipient:'benjamin@eurasiago.com',purpose:'测试',subject:'CRM飞书邮箱连接测试',body:'这是一封由Eurasiago CRM发送的连接测试邮件。'}]);}
 $('test-mail').addEventListener('click',previewTestMail);
+function fillManagerList(id=''){
+ const select=$('manage-template');select.replaceChildren(new Option('新建模板',''));
+ for(const t of templates)select.append(new Option(t.name,t.id));
+ select.value=templates.some(t=>t.id===id)?id:'';
+}
+function setManagedTemplate(t=null,duplicate=false){
+ const id=duplicate?'':t?.id||'';
+ fillManagerList(id);
+ $('template-name').value=t?.name?.replace(/^参考 · /,'').replace(/^\[(?:EN|中文)\]\s*/i,'')||'';
+ $('manage-template-purpose').value=t?.purpose||$('purpose').value;
+ $('manage-template-language').value=t?templateLanguage(t):$('template-language').value||$('signature-language').value;
+ $('manage-template-subject').value=t?.subject||'';
+ templateEditor.set(t?withoutLegacyTemplateSignature(t.body):'');
+ $('update-template').hidden=!id;
+ $('save-template').textContent=id?'另存为新模板':'保存新模板';
+ $('template-feedback').textContent='';
+}
+async function openTemplateManager(t=null,duplicate=false){
+ if(!fullMode&&!inlineMode)await loadQuickMetadata();
+ setManagedTemplate(t,duplicate);
+ if(!$('template-tools').open)$('template-tools').showModal();
+ $('template-name').focus();
+}
+$('close-template-tools').addEventListener('click',()=>{if(!templateSaving)$('template-tools').close();});
+$('template-tools').addEventListener('cancel',e=>{if(templateSaving)e.preventDefault();});
+$('manage-template').addEventListener('change',()=>setManagedTemplate(templates.find(t=>t.id===$('manage-template').value)));
+$('new-template').addEventListener('click',()=>{setManagedTemplate();$('template-name').focus();});
 $('save-template').addEventListener('click',()=>guarded('save-template',()=>saveTemplate(false),'template-feedback'));
 $('update-template').addEventListener('click',()=>guarded('update-template',()=>saveTemplate(true),'template-feedback'));
 async function saveTemplate(update){
- if(editor.busy())throw Error('请等待本地图片插入完成。');
- const id=$('template').value,chosen=templates.find(t=>t.id===id);
- if(update&&!chosen)throw Error('参考模板请另存为新模板。');
- const rawName=$('template-name').value;
- const language=$('template-language').value||(update?templateLanguage(chosen):'');
- const payload=templateEditorPayload({name:rawName,language,purpose:$('purpose').value,subject:$('subject').value,body:editor.get()});
+ if(templateSaving)return;
+ if(templateEditor.busy())throw Error('请等待本地图片插入完成。');
+ const id=$('manage-template').value;
+ if(update&&!templates.some(t=>t.id===id))throw Error('请先选择已有模板。');
+ const payload=templateEditorPayload({name:$('template-name').value,language:$('manage-template-language').value,purpose:$('manage-template-purpose').value,subject:$('manage-template-subject').value,body:templateEditor.get()});
  const user=currentUser()?.id;
  const path='freight_mail_templates'+(update?'?id=eq.'+encodeURIComponent(id):'');
- const result=await cloudRequest(path,{method:update?'PATCH':'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});
- if(!user||currentUser()?.id!==user)return;
- if(result?.length!==1||!result[0]?.id||update&&result[0].id!==id)throw Error('模板保存未确认，请刷新后核对。');
- const saved=result[0];templates=update?templates.map(t=>t.id===id?saved:t):[...templates,saved];
- selectedTemplates.add(saved.id);renderTemplates();$('template').value=saved.id;$('update-template').disabled=false;
- $('template-feedback').textContent=update?'已更新所选模板。':'已保存新模板。';
+ templateSaving=true;
+ for(const key of ['manage-template','new-template','close-template-tools'])$(key).disabled=true;
+ try{
+  const result=await cloudRequest(path,{method:update?'PATCH':'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});
+  if(!user||currentUser()?.id!==user)return;
+  if(result?.length!==1||!result[0]?.id||update&&result[0].id!==id)throw Error('模板保存未确认，请刷新后核对。');
+  const saved=result[0];templates=update?templates.map(t=>t.id===id?saved:t):[...templates,saved];
+  renderTemplates();setManagedTemplate(saved);
+  $('template-feedback').textContent=update?'已保存修改。':'已新建模板。';
+ }finally{
+  templateSaving=false;
+  for(const key of ['manage-template','new-template','close-template-tools'])$(key).disabled=false;
+ }
 }
-$('new-template').addEventListener('click',()=>{
- if(editor.busy())return;
- if(($('subject').value||$('body').textContent.trim()||$('body').querySelector('img'))&&!confirm('清空当前编辑区并新建空白模板？已有模板和草稿不会删除。'))return;
- $('template').value='';$('template-name').value='';$('subject').value='';editor.clear();$('update-template').disabled=true;
- $('template-feedback').textContent='填写主题和正文后，可另存为新模板。';$('subject').focus();
-});
 function fillRuleSettings(){$('batch-limit').value=rules.batch_limit;$('daily-limit').value=rules.daily_limit;$('rule-send-mode').value=rules.send_mode;$('rule-send-date').value=rules.default_scheduled_at?chinaInput(rules.default_scheduled_at):'';$('rule-date-label').hidden=rules.send_mode!=='scheduled';}
 function updatePreviewMode(){const test=previewRows.length===1&&previewRows[0].purpose==='测试',scheduled=!test&&$('preview-send-mode').value==='scheduled';$('preview-send-mode').closest('label').hidden=test;$('preview-date-label').hidden=!scheduled;$('send-batch').textContent=test?'确认发送到自己邮箱':scheduled?'确认定时发送':'确认后台发送';}
 $('rule-send-mode').addEventListener('change',()=>{$('rule-date-label').hidden=$('rule-send-mode').value!=='scheduled';});$('preview-send-mode').addEventListener('change',updatePreviewMode);
@@ -721,12 +749,10 @@ $('send-rules-form').addEventListener('submit',async e=>{e.preventDefault();awai
 function openComposer(){if(!selected.size){$('notice').textContent='请先批量选择客户邮箱。';return;}if(!currentPlan().rows.length){$('notice').textContent='所选邮箱均被跳过，请检查联系许可、状态或近期发送记录。';return;}setMailView('compose');$('composer-summary').textContent=$('selection-summary').textContent;($('template-mode').value==='random'?$('template-library'): $('subject')).focus();}
 $('prepare-send').addEventListener('click',openComposer);
 $('back-recipients').addEventListener('click',()=>setMailView('recipients'));
-$('open-template-tools').addEventListener('click',()=>{
- setMailView('compose');$('template-mode').value='single';renderTemplatePool();$('template-tools').open=true;$('template').focus();
-});
-$('open-signature-tools').addEventListener('click',()=>{
- setMailView('compose');loadSignature();$('signature-tools').open=true;$('signature-language').focus();
-});
+$('open-template-tools').addEventListener('click',()=>guarded('open-template-tools',()=>openTemplateManager(templates.find(t=>t.id===$('template').value))));
+$('new-template-from-list').addEventListener('click',()=>guarded('new-template-from-list',()=>openTemplateManager()));
+$('open-signature-tools').addEventListener('click',()=>{loadSignature();$('signature-tools').showModal();$('signature-language').focus();});
+$('close-signature-tools').addEventListener('click',()=>$('signature-tools').close());
 draftBulk=installDraftBulk({getMessages:()=>messages,getContacts:()=>contacts,getCompanies:()=>companies,getRules:()=>rules,getEpoch:()=>epoch,isConfigured:()=>configured,isHistoryLoading:()=>!!historyController,isHistoryReady:()=>historyReady,loadDraftInputs,openSaved,editSaved,
  async setReply(m,value){if(value==='拒绝联系'){if(recipientLoadState!=='ready'||!fullMode){await load();if(recipientLoadState!=='ready')throw Error('无法完整核对邮箱停发范围。');}const contact=contacts.find(c=>c.id===m.contact_id);if(!contact)throw Error('未找到相关客户邮箱，无法同步停发。');await setAllowed(contact,false);}await cloudRequest('freight_mail_messages?id=eq.'+encodeURIComponent(m.id),{method:'PATCH',body:JSON.stringify({reply_status:value})});m.reply_status=value;},
  async cancel(m){await appRequest('/api/mail',{method:'POST',body:JSON.stringify({id:m.id,action:'cancel'})});m.status='draft';m.scheduled_at=null;render();},
@@ -767,7 +793,26 @@ function applyHandoff(){
 
 function renderTemplatePool(){
  const pool=templatePool(templates,$('purpose').value,$('template-language').value),random=$('template-mode').value==='random';$('template-pool').replaceChildren();$('template-library').open=random;for(const element of document.querySelectorAll('.single-content'))element.hidden=random;
- for(const t of pool){const card=document.createElement('details'),summary=document.createElement('summary'),label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedTemplates.has(t.id);check.disabled=!random;check.setAttribute('aria-label','随机发送使用 '+t.name);check.onchange=()=>{check.checked?selectedTemplates.add(t.id):selectedTemplates.delete(t.id);updateTemplateCount();};label.append(check,document.createTextNode(t.name));summary.append(label);const title=document.createElement('p'),body=document.createElement('div'),load=document.createElement('button');title.textContent=t.subject;const content=mailContent(t.body);if(content.html)body.innerHTML=content.html;else{body.textContent=content.text;body.style.whiteSpace='pre-wrap';}load.type='button';load.className='secondary';load.textContent='载入单封编辑';load.onclick=()=>{$('template-mode').value='single';renderTemplatePool();$('template').value=t.id;useTemplate();$('subject').focus();};card.append(summary,title,body,load);$('template-pool').append(card);hydrateLocalMailImages(card,{lazy:true});}
+ for(const t of pool){
+  const card=document.createElement('div'),details=document.createElement('details'),summary=document.createElement('summary');
+  const label=document.createElement('label'),check=document.createElement('input');
+  check.type='checkbox';check.checked=selectedTemplates.has(t.id);check.hidden=!random;
+  check.setAttribute('aria-label','随机发送使用 '+t.name);
+  check.onchange=()=>{check.checked?selectedTemplates.add(t.id):selectedTemplates.delete(t.id);updateTemplateCount();};
+  label.append(check,document.createTextNode(t.name));summary.append(label);
+  const title=document.createElement('p'),body=document.createElement('div');
+  title.textContent=t.subject;
+  const content=mailContent(t.body);
+  if(content.html)body.innerHTML=content.html;else{body.textContent=content.text;body.style.whiteSpace='pre-wrap';}
+  details.append(summary,title,body);
+  const actions=document.createElement('div');actions.className='template-card-actions';
+  actions.append(button('套用',()=>{
+   $('template-mode').value='single';renderTemplatePool();$('template').value=t.id;useTemplate();$('subject').focus();
+  }));
+  const saved=templates.some(row=>row.id===t.id);
+  actions.append(button(saved?'修改':'另存为模板',()=>openTemplateManager(t,!saved)));
+  card.append(details,actions);$('template-pool').append(card);hydrateLocalMailImages(details,{lazy:true});
+ }
  updateTemplateCount();
 }
 function updateTemplateCount(){const count=templatePool(templates,$('purpose').value,$('template-language').value).filter(t=>selectedTemplates.has(t.id)).length;$('template-pool-summary').textContent=$('template-mode').value==='random'?`已勾选 ${count} 个模板 · 点击预览生成本次分配，再次生成预览会重新分配。`:'当前使用下方编辑内容；切换随机模式后可勾选多个模板。';}
@@ -804,6 +849,7 @@ $('test-signature').addEventListener('click',()=>guarded('test-signature',async(
  if(!fullMode&&!inlineMode)await loadQuickMetadata();
  const signature=readSignature();if(!signature)throw Error('请先填写签名或插入签名图片。');
  const body=appendSignature('这是一封来自 Eurasiago CRM 的签名显示测试。',signature);
- showPreview([{recipient:'benjamin@eurasiago.com',purpose:'测试',...validateMail('CRM 签名测试',body)}]);
+ const row={recipient:'benjamin@eurasiago.com',purpose:'测试',...validateMail('CRM 签名测试',body)};
+ $('signature-tools').close();showPreview([row]);
 },'signature-feedback'));
 $('template-language').addEventListener('change',()=>{if($('template-language').value){$('signature-language').value=$('template-language').value;loadSignature();}renderTemplates();});
