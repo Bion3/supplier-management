@@ -118,3 +118,10 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 #signature-body div:has(>img){margin-top:.35rem}
 .signature-picture-controls{display:inline-flex;align-items:end;flex-wrap:wrap;gap:.4rem}
 .signature-picture-controls[hidden]{display:none}
+
+.compose-signature{min-width:0;border-top:1px solid #d6e1e4;padding:.55rem 0 .1rem;margin:0}
+.compose-signature-heading{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.compose-signature-heading span{font-size:.84rem;color:#3c6267}
+.compose-signature-heading button{margin-inline-start:auto}
+#compose-signature-content{padding:.4rem 0;white-space:pre-line;overflow-wrap:anywhere}
+#compose-signature-content img{height:auto;max-width:100%}
