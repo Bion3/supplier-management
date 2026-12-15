@@ -1,10 +1,23 @@
 import {readRich,packRich,mailContent} from './mail-content.js';
 
-export const defaultMailSignature='Best regards,\nBenjamin\nEurasiago | China–Europe rail freight\nbenjamin@eurasiago.com\nwww.eurasiago.com';
+const previousDefault='Best regards,\nBenjamin\nEurasiago | China–Europe rail freight\nbenjamin@eurasiago.com\nwww.eurasiago.com';
+export const signatureLogo={tag:'img',src:'https://crm.eurasiago.com/src/immutable/eurasiago-02a2-mail.png',alt:'Eurasiago',width:160};
+export const defaultMailSignature=packRich([
+ 'Best regards,\nBenjamin',
+ {tag:'div',children:[signatureLogo]},
+ 'Eurasiago | China–Europe rail freight\nbenjamin@eurasiago.com\nwww.eurasiago.com',
+]);
 export function signaturePreference(saved){
  if(saved===null||saved===undefined)return {body:defaultMailSignature,enabled:true,isDefault:true};
  const body=typeof saved.body==='string'?saved.body:typeof saved.text==='string'?saved.text:'';
- return {body,enabled:saved.enabled===true,isDefault:false};
+ const enabled=saved.enabled===true;
+ // Upgrade the unchanged legacy preset; never overwrite a customized or disabled signature.
+ if(enabled){
+  const nodes=readRich(body);
+  const plain=nodes?.every(n=>typeof n==='string'||n.tag==='br')?nodes.map(n=>typeof n==='string'?n:'\n').join(''):body;
+  if(plain===previousDefault)return {body:defaultMailSignature,enabled,isDefault:true};
+ }
+ return {body,enabled,isDefault:false};
 }
 
 // Freeze the chosen signature into the outgoing preview without changing its source template.

@@ -1,7 +1,7 @@
 import {packRich,editorHTML,safeStyle,safeURL,escapeHTML} from './mail-content.js';
 import {MAX_LOCAL_IMAGES} from './mail-asset-model.js';
 import {hydrateLocalMailImages,saveLocalMailImage} from './mail-local-images.js';
-export function createMailEditor(root,toolbar,onError,{signaturePictures=false}={}){
+export function createMailEditor(root,toolbar,onError,{signaturePictures=false,brandLogo=null}={}){
  let range=null,busy=false,revision=0;
  const local=toolbar.querySelector('[data-action="local-image"]'), picker=toolbar.querySelector('[data-local-image-file]'), imageStatus=toolbar.parentElement.querySelector('[data-image-status]');
  const widthField=toolbar.querySelector('[data-image-width]');
@@ -91,6 +91,18 @@ export function createMailEditor(root,toolbar,onError,{signaturePictures=false}=
   }catch(error){if(pending===revision){onError(error.message||'图片插入失败，请重试。');imageStatus.textContent='';}}
   finally{busy=false;local.disabled=false;}
  }
+ const brandButton=toolbar.querySelector('[data-action="brand-logo"]');
+ if(brandLogo&&brandButton)brandButton.addEventListener('click',()=>{
+  onError('');
+  if(busy){onError('请等待图片处理完成。');return;}
+  const existing=pictures().find(img=>img.getAttribute('src')===brandLogo.src);
+  if(existing){updatePictures(existing);imageStatus.textContent='新版标志已存在，可移到光标处';return;}
+  if(!range||!root.contains(range.startContainer)){onError('请先把光标放到要插入标志的位置。');return;}
+  if(imageLimit())return;
+  const placed=insertImage(`<img src="${escapeHTML(brandLogo.src)}" alt="${escapeHTML(brandLogo.alt)}" width="${brandLogo.width}" style="max-width:100%;height:auto">`);
+  if(placed)imageStatus.textContent='新版标志已插入，请保存签名';
+  else onError('标志未插入，请重新点选插入位置。');
+ });
  local.addEventListener('click',()=>picker.click());
  picker.addEventListener('change',()=>{const file=picker.files[0];picker.value='';void insertLocal(file);});
 

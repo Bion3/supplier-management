@@ -73,12 +73,23 @@ test('rich signature keeps its private image through copy and MIME preparation',
  assert.throws(()=>appendSignature(packRich(Array.from({length:4},()=>({tag:'img',asset:asset.id}))),signature),/4 张/);
 });
 
-test('default signature is used only until an explicit browser preference exists',async()=>{
- const {appendSignature,signaturePreference}=await import('../src/mail-signature.js');
+test('branded signature upgrades the default but preserves custom and disabled preferences',async()=>{
+ const {appendSignature,signaturePreference,signatureLogo}=await import('../src/mail-signature.js');
+ const {mailContent,packRich}=await import('../src/mail-content.js');
+ const {deliveryContent}=await import('../server/mail-delivery-content.js');
  const preset=signaturePreference(null);
  assert.equal(preset.enabled,true);
  assert.equal(preset.isDefault,true);
- assert.match(appendSignature('Shipment information',preset.body),/Benjamin\nEurasiago.*\nbenjamin@eurasiago\.com/);
+ const message=appendSignature('Shipment information',preset.body);
+ const wire=await deliveryContent(message,()=>{throw Error('Built-in logo must not require a private image lookup');});
+ assert.match(wire.text,/Shipment information[\s\S]*Benjamin[\s\S]*benjamin@eurasiago\.com/);
+ assert.equal(wire.html.split(signatureLogo.src).length,2);
+ assert.match(wire.html,/width="160"/);
+ const previous='Best regards,\nBenjamin\nEurasiago | China–Europe rail freight\nbenjamin@eurasiago.com\nwww.eurasiago.com';
+ assert.deepEqual(signaturePreference({text:previous,enabled:true}),preset);
+ assert.deepEqual(signaturePreference({body:packRich([previous]),enabled:true}),preset);
+ assert.equal(signaturePreference({body:previous,enabled:false}).body,previous);
+ assert.equal(mailContent(preset.body).html.includes('www.eurasiago.com'),true);
  assert.deepEqual(signaturePreference({text:'My saved signature',enabled:true}),{body:'My saved signature',enabled:true,isDefault:false});
  assert.deepEqual(signaturePreference({body:'',enabled:false}),{body:'',enabled:false,isDefault:false});
  assert.equal(signaturePreference({body:'My custom signature',enabled:false}).enabled,false);

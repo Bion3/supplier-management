@@ -1,7 +1,7 @@
 import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
-import {appendSignature,signaturePreference} from './mail-signature.js';
+import {appendSignature,signaturePreference,signatureLogo} from './mail-signature.js';
 import {templatePool,assignTemplates,templateLanguage,templateEditorPayload,withoutLegacyTemplateSignature} from './mail-templates.js';
 import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} from './mail-acquisition-model.js';
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
@@ -36,7 +36,7 @@ let recipientLoadState='idle',recipientLoadError='',importingNewCustomers=false,
 let quickMetadata=null;
 const pager=createPager('prev','next',(value,newSize)=>{page=value-0;render();},30);
 const editor=createMailEditor($('body'),$('editor-toolbar'),message=>{$('editor-error').textContent=message;});
-const signatureEditor=createMailEditor($('signature-body'),$('signature-toolbar'),message=>{$('signature-feedback').textContent=message;},{signaturePictures:true});
+const signatureEditor=createMailEditor($('signature-body'),$('signature-toolbar'),message=>{$('signature-feedback').textContent=message;},{signaturePictures:true,brandLogo:signatureLogo});
 $('draft-edit-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));
 const draftEditor=createMailEditor($('draft-edit-body'),$('draft-edit-toolbar'),message=>{$('draft-edit-feedback').textContent=message;});
 $('manage-template-toolbar').replaceChildren(...[...$('editor-toolbar').children].map(node=>node.cloneNode(true)));
