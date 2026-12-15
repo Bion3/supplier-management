@@ -336,3 +336,5 @@ html.workspace-embedded .cost-page-heading{display:none}
 .cost-combination-grid .grid-note{width:96px}
 .cost-combination-grid .grid-detail{width:38px}
 .cost-combination-grid>thead>tr>th,.cost-combination-grid .cost-combination-row>*{padding:4px 5px}
+
+#website-sale-adoption{scroll-margin-top:16px}#website-sale-adoption:focus:target{outline:2px solid #299b87;outline-offset:2px}

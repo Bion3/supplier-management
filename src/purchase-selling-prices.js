@@ -103,6 +103,21 @@ export function mountOperationFees(){
  const message=t=>{notice.querySelector('[data-message]').textContent=t;};
  const coverage=document.createElement('p');
  if(websiteEligiblePage){
+  notice.id='website-sale-adoption';
+  notice.tabIndex=-1;
+  if(location.hash==='#'+notice.id){
+   const guide=notice.querySelector('.sale-guide span');
+   guide.textContent='先看下方不可采用原因；核对价格及有效期，再选择需要官网采用的卖价。';
+   const workspace=notice.closest('#workspace');
+   const locate=()=>{
+    if(workspace?.hidden)return;
+    observer.disconnect();
+    requestAnimationFrame(()=>{notice.scrollIntoView({block:'start'});notice.focus({preventScroll:true});});
+   };
+   const observer=new MutationObserver(locate);
+   if(workspace)observer.observe(workspace,{attributes:true,attributeFilter:['hidden']});
+   locate();
+  }
   coverage.className='sale-status';
   coverage.setAttribute('role','status');
   notice.append(coverage);

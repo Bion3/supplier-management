@@ -57,3 +57,20 @@ export function isOverdueMail(row,now=new Date()){
  const due=new Date(row.source.scheduled_at).getTime();
  return Number.isFinite(due)&&now.getTime()-due>2*3600000;
 }
+
+
+// Use the public quote catalogue as the source of truth; a failed read is not missing coverage.
+export function websiteQuoteWarnings(result){
+ if(result?.status!=='fulfilled'||!Array.isArray(result.value)
+    ||result.value.some(row=>typeof row?.transport!=='string'||!row.transport.trim())){
+  return [{type:'unavailable',label:'官网报价暂无法核验',detail:'读取失败，请重试。'}];
+ }
+ const covered=new Set(result.value.map(row=>row.transport));
+ return [
+  {mode:'fcl',name:'整柜',path:'/fcl-rail.html'},
+  {mode:'lcl',name:'拼箱',path:'/rail-rates.html'}
+ ].filter(item=>!covered.has(item.mode)).map(({mode,name,path})=>({
+  type:'missing',mode,label:'官网'+name+'暂无有效报价',detail:'请核对有效期及卖价采用状态。',
+  href:path+'#website-sale-adoption'
+ }));
+}

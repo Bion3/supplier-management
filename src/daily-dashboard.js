@@ -1,11 +1,11 @@
 import {cloudRequest,currentUser} from './cloud.js';
-import {DAY,chinaDay,rangeStart,normalizeRun,dailyStats,isStale,isOverdueMail} from './daily-dashboard-model.js';
+import {DAY,chinaDay,rangeStart,normalizeRun,dailyStats,isStale,isOverdueMail,websiteQuoteWarnings} from './daily-dashboard-model.js';
 import {installDailyPendingMail} from './daily-pending-mail.js';
 const $=id=>document.getElementById(id);
 const names={map:'地图区域采集',enrich:'官网联系方式补全',exhibition:'展会展商更新',mail:'邮件任务'};
 const urls={map:'/lead-map.html',enrich:'/discovery.html',exhibition:'/exhibitions.html',mail:'/mail.html?view=drafts'};
 const statuses={queued:'排队中',running:'执行中',completed:'已完成',attention:'异常 / 失败',unknown:'其他',draft:'草稿'};
-let rows=[],page=1,errors=[],loading=false,lastRefresh=0;
+let rows=[],page=1,errors=[],pricingWarnings=[],loading=false,lastRefresh=0;
 const pageSize=12, expanded=new Set();
 const pendingMail=installDailyPendingMail();
 const fmt=value=>{
@@ -36,11 +36,7 @@ async function refresh(){
  const results=await Promise.allSettled([...queries.map(x=>x[1]),routes]);
  const pricing=results.pop();
  rows=[];errors=[];
- if(pricing.status==='fulfilled'&&Array.isArray(pricing.value)){
-  const modes=new Set(pricing.value.map(row=>row.transport));
-  const missing=['fcl','lcl'].filter(mode=>!modes.has(mode)).map(mode=>mode==='fcl'?'整柜':'拼箱');
-  if(missing.length)errors.push('官网'+missing.join('、')+'暂无有效报价，请在铁路成本表核对有效期并采用卖价。');
- }else errors.push('官网报价接口读取失败，请刷新核验。');
+ pricingWarnings=websiteQuoteWarnings(pricing);
  for(let i=0;i<results.length;i++){
   const entry=results[i],kind=queries[i][0];
   if(entry.status==='fulfilled'&&Array.isArray(entry.value)){
@@ -50,7 +46,8 @@ async function refresh(){
  }
  rows.sort((a,b)=>new Date(b.started||b.date).getTime()-new Date(a.started||a.date).getTime());
  lastRefresh=Date.now();
- $('daily-updated').textContent='最后同步 '+fmt(new Date())+(errors.length?' · '+errors.length+' 项数据源提示':'');
+ const warningCount=errors.length+pricingWarnings.length;
+ $('daily-updated').textContent='最后同步 '+fmt(new Date())+(warningCount?' · '+warningCount+' 项数据源提示':'');
  loading=false;$('daily-refresh').disabled=false;render();
 }
 function currentRows(){
@@ -145,9 +142,18 @@ function renderRecords(data){
 }
 function renderWarnings(data){
  const root=$('daily-warnings');root.replaceChildren();
- if(errors.length)for(const e of errors)root.append(newEl('p','数据源提醒：'+e,'daily-warning'));
+ for(const warning of pricingWarnings){
+  const card=newEl('div',null,'daily-warning daily-pricing-warning');
+  const copy=newEl('div');
+  copy.append(newEl('strong',warning.label),newEl('div',warning.detail));
+  const action=newEl(warning.href?'a':'button',warning.href?'前往处理':'重新检查','daily-warning-action');
+  if(warning.href){action.href=warning.href;action.setAttribute('aria-label',warning.label+'，前往处理');}
+  else{action.type='button';action.onclick=async()=>{action.disabled=true;try{await refresh();}finally{action.disabled=false;}};}
+  card.append(copy,action);root.append(card);
+ }
+ for(const e of errors)root.append(newEl('p','数据源提醒：'+e,'daily-warning'));
  const issues=data.filter(x=>x.phase==='attention'||isStale(x)||isOverdueMail(x)).slice(0,7);
- if(!issues.length&&!errors.length){root.append(newEl('p','当前筛选时间范围没有记录到失败或超时任务。','daily-ok'));return;}
+ if(!issues.length&&!errors.length&&!pricingWarnings.length){root.append(newEl('p','当前筛选时间范围没有记录到失败或超时任务。','daily-ok'));return;}
  for(const task of issues){
   const div=newEl('div',null,'daily-warning-row');
   const header=newEl('div',null,'daily-warning-header');

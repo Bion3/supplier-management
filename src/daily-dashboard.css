@@ -17,3 +17,5 @@
 #mail-verification-dialog{width:min(640px,calc(100% - 24px));max-height:85dvh}
 #verification-auto-results{padding-left:20px;max-height:24vh;overflow:auto;overflow-wrap:anywhere}
 @media(max-width:520px){.daily-pending-controls{align-items:center}.daily-pending-controls>label:first-child:not(.daily-select-page){flex-basis:100%}.daily-pending li small{margin-left:24px}.daily-pending h2 span{display:inline-block}}
+
+.daily-pricing-warning{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}.daily-pricing-warning strong{display:block;margin-bottom:3px}.daily-pricing-warning .daily-warning-action{font:inherit;font-weight:650;display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 12px;border:1px solid #d9b99f;border-radius:7px;background:#fff;color:#784322;text-decoration:none;white-space:nowrap}.daily-warning-action:hover{background:#ffeddc}.daily-warning-action:focus-visible{outline:2px solid #82481f;outline-offset:2px}
