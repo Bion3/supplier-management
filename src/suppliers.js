@@ -9,7 +9,8 @@ export function validateSupplier(input) {
     result[key] = String(input[key] ?? '').trim();
     if (result[key].length > max) throw new Error(`${key} 超出长度限制`);
   }
-  if (!result.name || !result.contact) throw new Error('请填写公司名称和联系人。');
+  if (!result.name) throw new Error('请填写公司名称。');
+  if (input.status === '合作中' && !result.contact) throw new Error('标为合作中前请填写联系人。');
   if (result.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email)) throw new Error('请输入有效的邮箱地址。');
   if (!categories.includes(input.category) || !statuses.includes(input.status)) throw new Error('供应商类别或合作状态无效。');
   result.country=normalizeCountry(result.country);

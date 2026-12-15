@@ -75,7 +75,7 @@ export async function supplierPage(params){
 export async function supplierSummary(){
  const result=[];
  for(let offset=0;;offset+=500){
-  const rows=await cloudRequest('suppliers?select=country,region,status,supplier_type&order=id&limit=500&offset='+offset);
+  const rows=await cloudRequest('suppliers?select=country,region,city,status,supplier_type&order=id&limit=500&offset='+offset);
   result.push(...rows.map(fromRow));
   if(rows.length<500)return result;
  }

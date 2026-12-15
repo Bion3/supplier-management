@@ -23,3 +23,5 @@ test('category filter composes with geography and supplier sorting is determinis
  assert.deepEqual(sortSuppliers([supplier,warehouse],'newest').map(row=>row.id),['supplier-2','supplier-1']);
  assert.deepEqual(sortSuppliers([warehouse,supplier],'name').map(row=>row.id),['supplier-1','supplier-2']);
 });
+
+test('unverified suppliers can be edited without inventing a contact',()=>{assert.equal(validateSupplier({...supplier,contact:'',status:'待评估'}).contact,'');assert.throws(()=>validateSupplier({...supplier,contact:'',status:'合作中'}),/填写联系人/);});

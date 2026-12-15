@@ -100,3 +100,5 @@
 .node-dwell-measure strong{min-width:45px;font-variant-numeric:tabular-nums}
 .node-dwell-track{display:block;height:6px;flex:1;border-radius:5px;background:#dcebe8;overflow:hidden}
 .node-dwell-fill{display:block;height:100%;border-radius:5px;background:#298374}
+
+.tracking-arrival-state{display:grid;gap:3px;justify-items:start}

@@ -16,6 +16,22 @@ function updateCountryFilter() {
  $('country-filter').replaceChildren(option('','全部国家'),...values.map(value=>option(value,countryLabel(value))));
  $('country-filter').value=values.includes(previous)?previous:'';
 }
+const cityKey=value=>{const name=String(value??'').trim();return name?'city:'+name.toLowerCase():'missing';};
+function withinGeography(s,region,country) {
+ return (!region||supplierRegion(s)===region)&&(!country||normalizeCountry(s.country)===country);
+}
+function updateCityFilter(){
+ const field=$('city-filter'),previous=field.value,region=$('region-filter').value,country=$('country-filter').value;
+ const cities=new Map();
+ for(const row of summary){
+  if(!withinGeography(row,region,country))continue;
+  const key=cityKey(row.city);
+  if(!cities.has(key))cities.set(key,String(row.city??'').trim()||'城市未填写');
+ }
+ const sorted=[...cities].sort(([a,al],[b,bl])=>Number(a==='missing')-Number(b==='missing')||al.localeCompare(bl,'zh-CN'));
+ field.replaceChildren(option('','全部城市'),...sorted.map(([key,name])=>option(key,name)));
+ field.value=cities.has(previous)?previous:'';
+}
 const pager=addPagerAfter($('empty'),'supplier',(value)=>{page=value;loadPage();});
 function categoryButton(label,value,count) {
  const button=document.createElement('button');button.type='button';button.className='category-filter';button.dataset.category=value;
@@ -30,7 +46,7 @@ function literal(value){return '"'+value.replace(/\\/g,'\\\\').replace(/"/g,'\\"
 function buildQuery(){
  const sort=$('sort-filter').value,order={name:'company_name.asc',country:'country.asc,city.asc',category:'supplier_type.asc,company_name.asc'}[sort]||'created_at.desc';
  const params=new URLSearchParams({select:'*',order:order+',id.asc',limit:String(pager.size),offset:String((page-1)*pager.size)});
- const conditions=[],region=$('region-filter').value,country=$('country-filter').value,q=$('search').value.trim();
+ const conditions=[],region=$('region-filter').value,country=$('country-filter').value,city=$('city-filter').value,q=$('search').value.trim();
  if(activeCategory==='其他')conditions.push('or(supplier_type.eq.其他,supplier_type.is.null,supplier_type.eq."")');
  else if(activeCategory)params.set('supplier_type','eq.'+activeCategory);
  const status=$('filter').value;
@@ -57,6 +73,16 @@ function buildQuery(){
   const places=geography(s=>(!region||supplierRegion(s)===region)&&(!country||normalizeCountry(s.country)===country));
   if(!places.length)return null;
   conditions.push('or('+places.join(',')+')');
+ }
+ if(city){
+  const matches=[...new Set(summary.filter(row=>withinGeography(row,region,country)&&cityKey(row.city)===city).map(row=>row.city||''))];
+  if(!matches.length)return null;
+  const values=matches.filter(Boolean).map(literal);
+  if(city==='missing'){
+   const blank=['city.is.null','city.eq.""'];
+   if(values.length)blank.push('city.in.('+values.join(',')+')');
+   conditions.push('or('+blank.join(',')+')');
+  }else params.set('city','in.('+values.join(',')+')');
  }
  if(q){
   const pattern=literal('%'+q.replace(/[\\%_]/g,'\\$&')+'%');
@@ -90,8 +116,8 @@ async function loadCloud(){
  try{
   const data=await supplierSummary();
   if(id!==summaryId||currentUser()?.id!==user)return;
-  summary=data;hasSummary=true;updateCountryFilter();render();
-  if($('region-filter').value||$('country-filter').value||$('search').value.trim())await loadPage();
+  summary=data;hasSummary=true;updateCountryFilter();updateCityFilter();render();
+  if($('region-filter').value||$('country-filter').value||$('city-filter').value||$('search').value.trim())await loadPage();
  }catch(error){
   await firstPage;
   if(id===summaryId&&currentUser()?.id===user)$('notice').textContent+=' 分类统计更新失败，可点击刷新重试。';
@@ -108,20 +134,20 @@ function render() {
   $('pending').textContent=hasSummary?summary.filter(s=>s.status==='待评估').length:'—';
   if(hasSummary)renderCategoryFilters();else $('category-filters').replaceChildren();
   $('count').textContent=hasPage?'匹配 '+total+' 家':'';
-  const filters=[activeCategory,$('region-filter').value,$('country-filter').selectedOptions[0]?.textContent,$('filter').value,$('search').value&&`搜索“${$('search').value}”`].filter(value=>value&&!String(value).startsWith('全部'));
+  const filters=[activeCategory,$('region-filter').value,$('country-filter').selectedOptions[0]?.textContent,$('city-filter').selectedOptions[0]?.textContent,$('filter').value,$('search').value&&`搜索“${$('search').value}”`].filter(value=>value&&!String(value).startsWith('全部'));
   $('filter-summary').textContent=filters.length?filters.join(' · '):'全部供应商';
   $('rows').replaceChildren();
   pager.update(total,page);
   for (const s of suppliers) {
     const tr = document.createElement('tr');
-    const name = cell(s.name), route = document.createElement('small'); route.textContent = s.routes||'暂无服务线路'; name.append(route);
+    const name = cell(s.name); if(s.routes?.trim()){const route=document.createElement('small');route.textContent=s.routes;name.append(route);}
     const contact=cell(s.contact||'—'), phone=cell(s.phone||'—'), email=cell(s.email||'—');
     if(s.email) {const link=document.createElement('a');link.textContent=s.email;link.href='mailto:'+s.email;email.replaceChildren(link);}
     if(s.phone) {const link=document.createElement('a');link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');phone.replaceChildren(link);}
-    const status = cell(''), badge = document.createElement('span'); badge.className = `badge ${s.status === '合作中' ? 'green' : ''}`; badge.textContent = s.status; status.append(badge);
+    const status = cell(''), badge = document.createElement('span'); badge.className = `badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`; badge.textContent = s.status; status.append(badge);
     const action = cell(''), button = document.createElement('button'); button.className = 'secondary'; button.textContent = '编辑'; button.setAttribute('aria-label', `编辑 ${s.name}`); button.addEventListener('click', () => openEditor(s)); action.append(button);
     const category=cell(''),categoryBadge=document.createElement('span');categoryBadge.className='category-badge';categoryBadge.textContent=s.category||'其他';category.append(categoryBadge);
-    const location=cell(countryLabel(s.country)||'未填写'),city=document.createElement('small');city.textContent=s.city||'城市未填写';location.append(city);
+    const location=cell(countryLabel(s.country)||'—');if(s.city?.trim()){const city=document.createElement('small');city.textContent=s.city.trim();location.append(city);}
     tr.append(name,category,cell(supplierRegion(s)||'未分类'),location,contact,phone,email,status,action); $('rows').append(tr);
   }
   $('empty').hidden = !hasPage || suppliers.length > 0;
@@ -136,10 +162,10 @@ function openEditor(s) {
 }
 $('add').addEventListener('click', () => openEditor());
 for(const id of ['close','cancel']) $(id).addEventListener('click', () => $('editor').close());
-$('region-filter').addEventListener('change',()=>{page=1;updateCountryFilter();loadPage();});
-$('clear-supplier-filters').addEventListener('click',()=>{for(const id of ['search','filter','region-filter','country-filter'])$(id).value='';$('sort-filter').value='newest';activeCategory='';page=1;updateCountryFilter();loadPage();});
+$('region-filter').addEventListener('change',()=>{page=1;updateCountryFilter();updateCityFilter();loadPage();});
+$('clear-supplier-filters').addEventListener('click',()=>{for(const id of ['search','filter','region-filter','country-filter','city-filter'])$(id).value='';$('sort-filter').value='newest';activeCategory='';page=1;updateCountryFilter();updateCityFilter();loadPage();});
 $('supplier-form').elements.namedItem('country').addEventListener('change',event=>{const info=countryInfo(event.target.value);$('supplier-form').elements.namedItem('region').value=info?.[2]||'';});
-for(const id of ['search','filter','country-filter','sort-filter'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=1;if(id==='search'){clearTimeout(searchTimer);searchTimer=setTimeout(loadPage,250);}else loadPage();});
+for(const id of ['search','filter','country-filter','city-filter','sort-filter'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=1;if(id==='search'){clearTimeout(searchTimer);searchTimer=setTimeout(loadPage,250);}else {if(id==='country-filter')updateCityFilter();loadPage();}});
 $('supplier-form').addEventListener('submit', async event => {
  event.preventDefault();const button=event.currentTarget.querySelector('[type=submit]');button.disabled=true;
  try {

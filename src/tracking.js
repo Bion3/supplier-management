@@ -11,6 +11,7 @@ const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.cre
 const num=v=>v==null?'—':v.toFixed(1)+'天',date=v=>v?v.replace('T',' ').slice(0,16):'—';
 let reports=[],incidents=[],imports=[],page=1,tab='analysis',candidate=null,busy=false,asOf='',exportRows=[],applied=[],refreshQueued=false;
 function row(root,values){const r=el('tr');for(const v of values){const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=String(v??'—');r.append(td);}root.append(r);return r;}
+const trackingStatus=(text,tone)=>el('span',text,'workflow-status workflow-status--'+tone);
 function withSmall(a,b){const d=el('div');d.append(el('strong',a),el('small',b));return d;}
 async function all(path){const rows=[];for(let offset=0;;offset+=500){const part=await cloudRequest(path+(path.includes('?')?'&':'?')+'limit=500&offset='+offset);rows.push(...part);if(part.length<500)return rows;}}
 let entryOrigin=new URLSearchParams(location.search).get('origin')||'';
@@ -108,13 +109,15 @@ function renderTrains(rows){
   const t=r.summary,button=el('button','详情','secondary');button.onclick=()=>openDetail(r);
   const phase=historical(t)?'历史待确认':Object.entries(t.stages).map(([k,n])=>k+' '+n+'箱').join(' / '),stale=days(t.lastUpdate,t.asOf+'T23:59:59');
   const progress=t.dests.map(d=>unfinishedProgress(t,d)).filter(Boolean).sort((a,b)=>b.at.localeCompare(a.at))[0];
-  const vals=[withSmall(t.name,(t.origin||TRACKING_ORIGIN)+' · '+t.operator),withSmall(t.departure?date(t.departure):(t.planned||'').slice(0,10),t.dispatchBasis||'班次标签（日级）'),t.dests.map(d=>d.dest).join(' / '),t.arrived+' / '+t.total,withSmall(phase,t.remarks?t.remarks+'箱有原文备注':''),withSmall(progress?.locations.join(' / ')||t.locations.map(e=>e.location+(e.remark?' · '+e.remark:'')).join('；')||'无有效位置更新',progress?date(progress.at)+' · '+progress.scope+(progress.elapsed==null?'':' · 累计 '+num(progress.elapsed)+(progress.precise?'':'（估算）')):date(t.lastUpdate)+(t.arrived<t.total&&stale>3?' · 距报表 '+Math.floor(stale)+'天':'')),num(t.borderDays),button];row(root,vals);
+  const progressState=historical(t)?['历史待确认','warning']:t.total>0&&t.arrived===t.total?['全部到达','good']:t.arrived>0?['部分到达','info']:['未见实到','neutral'];
+  const arrival=el('div',null,'tracking-arrival-state');arrival.append(trackingStatus(...progressState),el('small',t.arrived+' / '+t.total));
+  const vals=[withSmall(t.name,(t.origin||TRACKING_ORIGIN)+' · '+t.operator),withSmall(t.departure?date(t.departure):(t.planned||'').slice(0,10),t.dispatchBasis||'班次标签（日级）'),t.dests.map(d=>d.dest).join(' / '),arrival,withSmall(phase,t.remarks?t.remarks+'箱有原文备注':''),withSmall(progress?.locations.join(' / ')||t.locations.map(e=>e.location+(e.remark?' · '+e.remark:'')).join('；')||'无有效位置更新',progress?date(progress.at)+' · '+progress.scope+(progress.elapsed==null?'':' · 累计 '+num(progress.elapsed)+(progress.precise?'':'（估算）')):date(t.lastUpdate)+(t.arrived<t.total&&stale>3?' · 距报表 '+Math.floor(stale)+'天':'')),num(t.borderDays),button];row(root,vals);
  }
  if(!rows.length)row(root,['没有匹配班列。']);$('page-info').textContent=`共 ${rows.length} 班 · 第 ${page} / ${pages} 页`;$('prev').disabled=page===1;$('next').disabled=page===pages;
  if(tab==='transit')exportRows=rows.map(({summary:t})=>[t.name,t.operator,t.departure||'',t.planned||'',t.arrived,t.total,t.lastUpdate||'',t.borderDays??'']);
 }
 function renderIncidents(){const list=activeIncidents().sort((a,b)=>(b.events.at(-1)?.at||'').localeCompare(a.events.at(-1)?.at||''));const root=$('incident-rows');root.replaceChildren();
- for(const i of list){const last=i.events.at(-1),timeline=el('details'),summary=el('summary',last?.text||'无更新');timeline.append(summary);for(const e of i.events)timeline.append(el('p',date(e.at)+' · '+e.text));row(root,[withSmall(i.train,i.operator),withSmall(i.container,i.dest),i.problem,timeline,date(last?.at),i.closureKnown===false?'原表未标关闭':i.open?'未关闭（原表）':'已关闭（原表）']);}
+ for(const i of list){const last=i.events.at(-1),timeline=el('details'),summary=el('summary',last?.text||'无更新');timeline.append(summary);for(const e of i.events)timeline.append(el('p',date(e.at)+' · '+e.text));row(root,[withSmall(i.train,i.operator),withSmall(i.container,i.dest),i.problem,timeline,date(last?.at),i.closureKnown===false?trackingStatus('原表未标关闭','warning'):i.open?trackingStatus('未关闭（原表）','danger'):trackingStatus('已关闭（原表）','good')]);}
  if(!list.length)row(root,['所选范围没有匹配异常记录。']);$('incident-count').textContent=`共 ${list.length} 条异常记录；多箱共用一条异常时保留原箱号组合。`;
  if(tab==='incidents')exportRows=list.map(i=>[i.train,i.operator,i.container,i.dest,i.problem,i.events.at(-1)?.text,i.events.at(-1)?.at,i.open?'未关闭':'已关闭']);
 }

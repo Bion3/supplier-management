@@ -43,6 +43,12 @@ export function installDraftBulk(ctx){
  ],()=>{page=1;reviewChosen.clear();render();},{existing:$('draft-more-filters')});
  const statusLabels={draft:'草稿',scheduled:'已安排后台发送',sending:'发送处理中',sent:'服务器已接受',failed:'失败',unknown:'结果不确定，请核查'};
  const td=text=>{const cell=document.createElement('td');cell.textContent=text??'';return cell;};
+ const deliveryCell=m=>{
+  const bounce=m.delivery_status?.startsWith('bounce_'),cell=td(''),badge=document.createElement('span');
+  const tone=bounce?'danger':({draft:'neutral',scheduled:'info',sending:'info',sent:'good',failed:'danger',unknown:'warning'}[m.status]||'neutral');
+  badge.className='workflow-status workflow-status--'+tone;
+  badge.textContent=bounce?'已退信 · 地址已暂停':statusLabels[m.status]||m.status||'—';cell.append(badge);return cell;
+ };
  const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',async()=>{b.disabled=true;try{await fn();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}});return b;};
  async function review(message,decision){
   const labels={confirmed_sent:'确认已发',confirmed_unsent:'确认未发并退回草稿',prepare_failed:'退回草稿'};
@@ -156,7 +162,7 @@ export function installDraftBulk(ctx){
    const stages={preparing:'准备正文，尚未提交',submitting:'已进入 SMTP 提交阶段',accepted:'SMTP 已接受',reviewed_sent:'人工核实已发'};
    const details=[stages[m.send_stage],m.sender_address,m.error].filter(Boolean).join(' · ');
    const time=td(new Date(m.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}));if(m.sent_at){const sent=document.createElement('small');sent.style.display='block';sent.textContent='发送 · '+chinaInput(m.sent_at).replace('T',' ');time.append(sent);}
-   tr.append(selectCell,time,td(m.recipient),td(m.subject),td(m.delivery_status?.startsWith('bounce_')?'已退信 · 地址已暂停':statusLabels[m.status]||m.status),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(details||'—'),reply,action);$('history').append(tr);
+   tr.append(selectCell,time,td(m.recipient),td(m.subject),deliveryCell(m),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(details||'—'),reply,action);$('history').append(tr);
   }
   const selection=reviewActions?reviewChosen:chosen,selectable=pageRows.filter(m=>reviewActions?reviewable(m):m.status==='draft'),count=selectable.filter(m=>selection.has(m.id)).length;
   $('draft-select-page').setAttribute('aria-label',reviewActions?'选择本页可处理邮件':'选择当前页草稿');
