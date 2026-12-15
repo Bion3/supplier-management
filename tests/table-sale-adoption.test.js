@@ -37,3 +37,18 @@ test('manual station offers stay indicative and can coexist',()=>{
  assert.equal(plan.adopt.length,2);
  assert.ok(plan.adopt.every(item=>item.source.indicative));
 });
+
+
+test('enabled conditional LCL can publish a reference unit rate only when monetary inputs are known',()=>{
+ const terms={unit:160,ratio:500,minimum:0,fees:0,currency:'USD',complete:true,pending:[]};
+ const row={id:'lcl-reference',status:'confirmed',origin:'郑州',destination:'华沙',valid_from:'2026-12-01',valid_until:'2026-12-31',inputs:{manualPricingOnly:true,railUnitCost:terms}};
+ assert.equal(websiteAdoption('lcl_plan',row,null,now).source.indicative,true);
+ assert.equal(websiteAdoption('lcl_plan',{...row,inputs:{notes:'订舱条件待确认',railUnitCost:terms}},null,now).source.indicative,true);
+ for(const k of ['unit','ratio','minimum','fees']){
+  const candidate={...row,inputs:{...row.inputs,railUnitCost:{...terms,[k]:null}}};
+  assert.ok(websiteAdoption('lcl_plan',candidate,null,now).reason,k);
+ }
+ for(const condition of [{departures:['2026-12-20']},{unreleasedOnly:true},{trainUntil:'2026-12-20'}])
+  assert.ok(websiteAdoption('lcl_plan',{...row,inputs:{...row.inputs,...condition}},null,now).reason);
+ assert.ok(websiteAdoption('lcl_plan',{...row,valid_until:null},null,now).reason);
+});
