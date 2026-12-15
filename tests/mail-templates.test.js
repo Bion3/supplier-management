@@ -14,3 +14,12 @@ test('saved templates are reusable and purpose limits the random pool',()=>{
  const mail=validateMail(personalise(saved.subject,{company_name:'Example Ltd'},{name:'Alex'}),personaliseBody(saved.body,{company_name:'Example Ltd'},{name:'Alex'}));
  assert.ok(mail.body.includes('Alex'));
 });
+
+test('template editing preserves personalization variables and explicit language',async()=>{
+ const {templateEditorPayload,templateLanguage}=await import('../src/mail-templates.js');
+ const data=templateEditorPayload({name:'[EN] Trade lanes',language:'en',purpose:'维护客户',subject:'Next shipment for {{company}}',body:'Hello {{name}}, let us know.'});
+ assert.equal(data.name,'[EN] Trade lanes');assert.equal(templateLanguage(data),'en');
+ assert.equal(data.subject,'Next shipment for {{company}}');assert.match(data.body,/{{name}}/);
+ assert.throws(()=>templateEditorPayload({...data,subject:'a\nb'}));
+ assert.throws(()=>templateEditorPayload({...data,body:'  '}));
+});

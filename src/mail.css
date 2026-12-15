@@ -91,3 +91,12 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 #draft-tools{display:inline-flex;flex-wrap:wrap;gap:6px;}
 #draft-tools[hidden],#task-records[hidden],#task-batch-list[hidden]{display:none;}
 @media(max-width:650px){.mail-task-batch{grid-template-columns:1fr auto}.mail-task-batch span{grid-column:1/-1;grid-row:2}}
+
+.compose-actions,.template-tools-row,.signature-options{display:flex;align-items:end;flex-wrap:wrap;gap:.5rem}
+.template-tools-row input{width:min(100%,22rem)}
+.template-tools-row,.signature-options{margin:.55rem 0}
+#signature-body{min-height:5.5rem}
+#signature-tools .compose-actions{margin-top:.5rem}
+#template-feedback:empty,#signature-feedback:empty{display:none}
+.crm-inline-mail #open-template-tools,.crm-inline-mail #open-signature-tools{display:none}
+@media(max-width:600px){#compose-panel>.dialog-heading{flex-wrap:wrap;align-items:flex-start}}

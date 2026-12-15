@@ -152,7 +152,7 @@ export function installDraftBulk(ctx){
    check.addEventListener('change',()=>{check.checked?selection.add(m.id):selection.delete(m.id);render();});
    selectCell.hidden=!draftActions&&!reviewActions;selectCell.append(check);
    const reply=td(''),select=document.createElement('select');for(const text of ['待回复','已回复','无需求','拒绝联系'])select.append(new Option(text,text));select.value=m.reply_status||'待回复';select.disabled=locked;select.addEventListener('change',async()=>{const old=m.reply_status;select.disabled=true;try{await ctx.setReply(m,select.value);}catch(e){select.value=old;$('notice').textContent=e.message;}finally{select.disabled=false;}});reply.append(select);
-   const action=td('');action.append(button(m.status==='draft'&&ctx.isConfigured()?'查看并发送':'查看',()=>ctx.openSaved(m)));if(m.status==='scheduled')action.append(button('取消安排',()=>ctx.cancel(m)));
+   const action=td('');if(m.status==='draft'&&ctx.editSaved)action.append(button('编辑草稿',()=>ctx.editSaved(m)));action.append(button(m.status==='draft'&&ctx.isConfigured()?'查看并发送':'查看',()=>ctx.openSaved(m)));if(m.status==='scheduled')action.append(button('取消安排',()=>ctx.cancel(m)));
    if(m.status==='unknown'){
     action.append(button('确认已发',()=>review(m,'confirmed_sent')),button('确认未发并退回草稿',()=>review(m,'confirmed_unsent')));
    }else if(m.status==='failed'&&(m.send_stage==='preparing'||m.error==='正文图片无法读取，请核对图片后重新建立草稿。')){

@@ -59,3 +59,16 @@ test('a missing image stops SMTP and cannot silently send a stripped body',async
  assert.equal(actions.at(-1).p_action,'finish');
  assert.equal(actions.at(-1).p_result.status,'failed');
 });
+
+test('rich signature keeps its private image through copy and MIME preparation',async()=>{
+ const {appendSignature}=await import('../src/mail-signature.js');
+ const {deliveryContent}=await import('../server/mail-delivery-content.js');
+ const signature=packRich([{tag:'strong',children:['Benjamin']},{tag:'img',asset:asset.id,width:320,alt:'signature'}]);
+ const message=appendSignature('Original body',signature);
+ const wire=await deliveryContent(message,async ids=>{assert.deepEqual(ids,[asset.id]);return [asset];});
+ assert.match(wire.text,/Original body[\s\S]*Benjamin/);
+ assert.match(wire.html,new RegExp('cid:'+wire.attachments[0].cid));
+ assert.equal(appendSignature('Original body',packRich([])),'Original body');
+ assert.equal(appendSignature('Original body','Benjamin'),'Original body\n\nBenjamin');
+ assert.throws(()=>appendSignature(packRich(Array.from({length:4},()=>({tag:'img',asset:asset.id}))),signature),/4 张/);
+});
