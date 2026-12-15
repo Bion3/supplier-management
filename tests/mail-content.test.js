@@ -72,3 +72,14 @@ test('rich signature keeps its private image through copy and MIME preparation',
  assert.equal(appendSignature('Original body','Benjamin'),'Original body\n\nBenjamin');
  assert.throws(()=>appendSignature(packRich(Array.from({length:4},()=>({tag:'img',asset:asset.id}))),signature),/4 张/);
 });
+
+test('default signature is used only until an explicit browser preference exists',async()=>{
+ const {appendSignature,signaturePreference}=await import('../src/mail-signature.js');
+ const preset=signaturePreference(null);
+ assert.equal(preset.enabled,true);
+ assert.equal(preset.isDefault,true);
+ assert.match(appendSignature('Shipment information',preset.body),/Benjamin\nEurasiago.*\nbenjamin@eurasiago\.com/);
+ assert.deepEqual(signaturePreference({text:'My saved signature',enabled:true}),{body:'My saved signature',enabled:true,isDefault:false});
+ assert.deepEqual(signaturePreference({body:'',enabled:false}),{body:'',enabled:false,isDefault:false});
+ assert.equal(signaturePreference({body:'My custom signature',enabled:false}).enabled,false);
+});

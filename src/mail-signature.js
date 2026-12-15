@@ -1,5 +1,12 @@
 import {readRich,packRich,mailContent} from './mail-content.js';
 
+export const defaultMailSignature='Best regards,\nBenjamin\nEurasiago | China–Europe rail freight\nbenjamin@eurasiago.com\nwww.eurasiago.com';
+export function signaturePreference(saved){
+ if(saved===null||saved===undefined)return {body:defaultMailSignature,enabled:true,isDefault:true};
+ const body=typeof saved.body==='string'?saved.body:typeof saved.text==='string'?saved.text:'';
+ return {body,enabled:saved.enabled===true,isDefault:false};
+}
+
 // Freeze the chosen signature into the outgoing preview without changing its source template.
 export function appendSignature(body,signature){
  const text=String(signature||'').trim();if(!text)return body;

@@ -1,7 +1,7 @@
 import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
-import {appendSignature} from './mail-signature.js';
+import {appendSignature,signaturePreference} from './mail-signature.js';
 import {templatePool,assignTemplates,templateLanguage,templateEditorPayload,withoutLegacyTemplateSignature} from './mail-templates.js';
 import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} from './mail-acquisition-model.js';
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
@@ -823,9 +823,10 @@ function loadSignature(){
  const key=signatureKey();if(!currentUser()||loadedSignatureKey===key)return;
  loadedSignatureKey=key;
  try{
-  const saved=JSON.parse(localStorage.getItem(key)||'null');
-  signatureEditor.set(saved?.body||saved?.text||'');
-  $('signature-enabled').checked=saved?.enabled===true;
+  const settings=signaturePreference(JSON.parse(localStorage.getItem(key)||'null'));
+  signatureEditor.set(settings.body);
+  $('signature-enabled').checked=settings.enabled;
+  if(settings.isDefault)$('signature-feedback').textContent='已启用默认签名，可修改或关闭。';
  }catch{signatureEditor.clear();$('signature-enabled').checked=false;}
 }
 function readSignature(){
