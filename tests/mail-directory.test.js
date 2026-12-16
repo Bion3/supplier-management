@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadMailDirectory,loadSelectedMailDirectory,loadBatchedMailDirectory} from '../src/mail-directory.js';
+import {loadMailDirectory,loadSelectedMailDirectory,loadBatchedMailDirectory,searchMailCompanies} from '../src/mail-directory.js';
 
 test('timeout retries the same cursor with a smaller page without dropping recipients',async()=>{
  const calls=[],records=Array.from({length:7},(_,i)=>({id:String(i+1).padStart(2,'0')}));
@@ -108,4 +108,24 @@ test('in-place CRM mail checks only selected company IDs and refuses full-direct
  assert.deepEqual([...scope.blocked],['blocked@example.test']);assert.equal(scope.messages.length,2);
  await assert.rejects(loadScopedCompanyMail(['co-1'],async()=>{throw Object.assign(Error('not deployed'),{code:'PGRST202'});}),/未读取全量客户/);
  await assert.rejects(loadScopedCompanyMail(['co-1'],async()=>({companies:[{id:'out-of-scope'}],contacts:[],blocked:[],states:[]})),/不完整/);
+});
+
+test('compose company-name search reads bounded names only and prefers exact and prefix matches',async()=>{
+ const rows=[{id:'other',company_name:'Interjumbo Service'},{id:'prefix',company_name:'Jumbo S.A.'},{id:'exact',company_name:'JUMBO'}];
+ const signal=new AbortController().signal;
+ const result=await searchMailCompanies('  jumbo ',async(path,opts)=>{
+  assert.equal(opts.signal,signal);
+  const url=new URL(path,'https://example.test/');
+  assert.equal(url.pathname,'/freight_companies');
+  assert.equal(url.searchParams.get('company_name'),'ilike."%jumbo%"');
+  assert.equal(url.searchParams.get('limit'),'16');
+  assert.equal(url.searchParams.get('select'),'id,company_name,region');
+  return rows;
+ },{signal});
+ assert.deepEqual(result.map(r=>r.id),['exact','prefix','other']);
+});
+test('compose search sends no request for a single character or wildcard',async()=>{
+ const forbidden=async()=>assert.fail('must not issue an unbounded name query');
+ assert.deepEqual(await searchMailCompanies('中',forbidden),[]);
+ await assert.rejects(searchMailCompanies('JUM%',forbidden),/通配符/);
 });

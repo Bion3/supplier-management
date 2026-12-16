@@ -125,3 +125,18 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 .compose-signature-heading button{margin-inline-start:auto}
 #compose-signature-content{padding:.4rem 0;white-space:pre-line;overflow-wrap:anywhere}
 #compose-signature-content img{height:auto;max-width:100%}
+
+.compose-customer{display:grid;gap:.4rem;margin:0 0 .85rem;min-width:0}
+.compose-customer[hidden],.compose-customer [hidden]{display:none}
+.compose-customer-search{display:flex;gap:.45rem;align-items:stretch;max-width:44rem}
+.compose-customer-search input{min-width:0;flex:1}
+.compose-customer-search button{flex:none}
+.compose-customer p{margin:0;font-size:.85rem;color:#395c63}
+.compose-customer-results{display:grid;gap:.3rem;max-width:44rem;max-height:15rem;overflow:auto;padding:.35rem;border:1px solid #d6e1e4;border-radius:8px}
+.compose-customer-results>button{text-align:start;overflow-wrap:anywhere}
+.compose-email-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .5rem;align-items:center;padding:.2rem .35rem;background:#f4f8f8;border-radius:6px}
+.compose-email-choice>span,.compose-current-recipients span{overflow-wrap:anywhere}
+.compose-email-reason{grid-column:1 / -1;color:#76541d;font-size:.8rem}
+.compose-current-recipients{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
+.compose-current-recipients li{display:inline-flex;align-items:center;gap:.35rem;max-width:100%;padding:.2rem .35rem;background:#eef4f4;border-radius:6px}
+.compose-current-recipients button{min-height:1.8rem;padding:.12rem .4rem}

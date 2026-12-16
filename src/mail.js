@@ -4,7 +4,7 @@ const countryCatalog=loadCountryCatalog();
 import {appendSignature,signaturePreference,signatureLogo} from './mail-signature.js';
 import {templatePool,assignTemplates,templateLanguage,templateEditorPayload,withoutLegacyTemplateSignature} from './mail-templates.js';
 import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} from './mail-acquisition-model.js';
-import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory} from './mail-directory.js';
+import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory,searchMailCompanies} from './mail-directory.js';
 import {companyGroupOptions} from './crm-model.js';
 import {installDraftBulk} from './mail-drafts.js';
 import {createDraftSavePlan,persistDraftBatches} from './mail-draft-save.js';
@@ -135,6 +135,108 @@ async function all(table,order='id.asc',signal,select){
   rows.push(...batch);if(batch.length<size)return rows;
  }
 }
+// Scoped lookup shares the normal recipient selection and send checks. It
+// deliberately does not navigate to the recipient tab or write any mail data.
+const composeSearch={timer:null,controller:null,scope:null};
+function resetComposeSearch(clear=false){
+ clearTimeout(composeSearch.timer);
+ composeSearch.controller?.abort();composeSearch.controller=null;composeSearch.scope=null;
+ $('compose-customer-results').replaceChildren();$('compose-customer-results').hidden=true;
+ composeSearchStatus('');
+ if(clear)$('compose-customer-name').value='';
+}
+function composeSearchStatus(message){
+ const el=$('compose-customer-status');el.textContent=message;el.hidden=!message;
+}
+function composeSearchResult(...nodes){
+ const el=$('compose-customer-results');el.replaceChildren(...nodes);el.hidden=!nodes.length;
+}
+function lineButton(label,fn){
+ const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.addEventListener('click',fn);return b;
+}
+function browseComposeCustomer(){
+ resetComposeSearch();
+ const input=$('compose-customer-name'),user=currentUser()?.id,query=input.value.trim();
+ if(!user||mailView!=='compose'||inlineMode)return;
+ if([...query].length<2){composeSearchStatus(query?'至少输入 2 个字符。':'');return;}
+ const controller=new AbortController();composeSearch.controller=controller;
+ const active=()=>composeSearch.controller===controller&&!controller.signal.aborted&&currentUser()?.id===user&&mailView==='compose';
+ composeSearchStatus('正在搜索客户…');
+ void searchMailCompanies(query,cloudRequest,{signal:controller.signal}).then(rows=>{
+  if(!active())return;
+  composeSearchStatus(rows.length>15?'匹配较多，显示前 15 家；可输入更完整的名称。':rows.length?'请选择客户。':'没有匹配的客户。');
+  composeSearchResult(...rows.slice(0,15).map(c=>lineButton(c.company_name+(c.region?' · '+c.region:''),()=>loadComposeCustomer(c))));
+ }).catch(error=>{if(active())composeSearchStatus('搜索失败：'+error.message);});
+}
+async function loadComposeCustomer(company){
+ resetComposeSearch();
+ const user=currentUser()?.id,controller=new AbortController();composeSearch.controller=controller;
+ const active=()=>composeSearch.controller===controller&&!controller.signal.aborted&&currentUser()?.id===user&&mailView==='compose';
+ composeSearchStatus('正在核对 '+company.company_name+' 的邮箱和发送状态…');
+ try{
+  const data=await loadScopedCompanyMail([company.id],cloudRequest,{signal:controller.signal});
+  if(!active())return;
+  if(!data.companies.length){composeSearchStatus('该客户已无法读取，请重新搜索。');return;}
+  composeSearch.scope=data;
+  renderComposeCustomer(currentPlan());
+ }catch(error){if(active())composeSearchStatus('邮箱核对失败：'+error.message);}
+}
+function composeCandidateContext(scope,plan){
+ const email=c=>c.value.trim().toLowerCase();
+ const candidates=new Set(scope.contacts.map(email)),index=directory();
+ return {rows:plan.rows,contacts:[...plan.rows,...scope.contacts],
+  messages:[...mailAuditRows().filter(m=>candidates.has(m.recipient?.trim().toLowerCase())),...scope.messages],
+  options:{onePerCompany:$('one-per-company').checked,recentDays:Number($('recent-days').value),
+   companyRows:[...plan.rows.map(c=>index.companyMap.get(c.company_id)).filter(Boolean),...scope.companies],
+   blockedEmails:[...scope.blocked,...[...candidates].filter(e=>index.blocked.has(e)||inlineBlocked.has(e))]}};
+}
+function composeCandidateReason(contact,{rows,contacts,messages,options}){
+ if(selected.has(contact.id))return '';
+ if(recipientLoadState!=='ready')return '等待收件人核对完成';
+ return outreachPlan([...rows,contact],contacts,messages,options).skipped.find(r=>r.contact.id===contact.id)?.reason||'';
+}
+function mergeById(before,after){return [...new Map([...before,...after].map(row=>[row.id,row])).values()];}
+function selectComposeEmail(contact,scope){
+ if(scope!==composeSearch.scope||!currentUser()||mailView!=='compose')return;
+ if(selected.has(contact.id)){selected.delete(contact.id);render();return;}
+ if(composeCandidateReason(contact,composeCandidateContext(scope,currentPlan())))return;
+ // Scope data comes from the existing authorization and suppression RPC.
+ companies=mergeById(companies,scope.companies);
+ contacts=mergeById(contacts,scope.contacts);
+ mailSafety=mergeById(mailSafety,scope.messages);
+ for(const email of scope.blocked)inlineBlocked.add(email);
+ selected.add(contact.id);render();
+}
+function renderComposeCustomer(plan){
+ $('compose-customer').hidden=inlineMode;
+ if(inlineMode||mailView!=='compose')return;
+ const list=$('compose-current-recipients'),ids=[...selected];
+ list.replaceChildren();list.hidden=!ids.length;
+ const companyNames=names();
+ for(const id of ids.slice(0,10)){
+  const contact=cachedDirectory.byContact.get(id);if(!contact)continue;
+  const item=document.createElement('li'),label=document.createElement('span');
+  label.textContent=contact.value;label.title=companyNames.get(contact.company_id)?.company_name||'';
+  const remove=lineButton('×',()=>{selected.delete(id);render();});
+  remove.setAttribute('aria-label','移除 '+contact.value);item.append(label,remove);list.append(item);
+ }
+ if(ids.length>10){const more=document.createElement('li');more.textContent='另有 '+(ids.length-10)+' 个';list.append(more);}
+ const scope=composeSearch.scope;if(!scope)return;
+ const [company]=scope.companies,context=composeCandidateContext(scope,plan);
+ composeSearchStatus(company.company_name+(scope.contacts.length?' · 选择要加入的邮箱':' · 档案暂无邮箱'));
+ composeSearchResult(...scope.contacts.map(c=>{
+  const row=document.createElement('div'),label=document.createElement('span'),state=document.createElement('div');
+  row.className='compose-email-choice';label.textContent=(c.name?c.name+' · ':'')+c.value;
+  const chosen=selected.has(c.id),reason=chosen?plan.skipped.find(r=>r.contact.id===c.id)?.reason:composeCandidateReason(c,context);
+  const action=lineButton(chosen?'移除':'添加',()=>selectComposeEmail(c,scope));
+  action.setAttribute('aria-label',(chosen?'移除 ':'添加 ')+c.value);action.disabled=!chosen&&!!reason;
+  state.className='compose-email-reason';state.textContent=reason||'';state.hidden=!reason;
+  row.append(label,action,state);return row;
+ }));
+}
+$('compose-customer-name').addEventListener('input',()=>{resetComposeSearch();composeSearch.timer=setTimeout(browseComposeCustomer,280);});
+$('compose-customer-name').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();browseComposeCustomer();}else if(event.key==='Escape')resetComposeSearch();});
+$('compose-customer-submit').addEventListener('click',browseComposeCustomer);
 function authUI(){syncAuthShell();}
 function readHandoff(){
  if(new URLSearchParams(location.search).get('from')!=='acquisition')return null;
@@ -298,9 +400,13 @@ function applyMailView(){
 }
 function setMailView(view){
  if(!['recipients','compose','drafts'].includes(view)||inlineMode&&view==='drafts')return;
+ if(mailView==='compose'&&view!=='compose')resetComposeSearch();
  mailView=view;try{if(!inlineMode)sessionStorage.setItem('mail-active-panel',view);}catch{}applyMailView();
  if(view==='drafts'&&!historyController)void refreshVisibleHistory();
- if(view==='compose'&&!inlineMode&&!fullMode&&currentUser())void loadQuickMetadata().catch(error=>{$('notice').textContent=error.message;});
+ if(view==='compose'&&!inlineMode&&currentUser()){
+  renderComposeCustomer(currentPlan());
+  if(!fullMode)void loadQuickMetadata().catch(error=>{$('notice').textContent=error.message;});
+ }
 }
 for(const button of document.querySelectorAll('[data-mail-view]'))button.addEventListener('click',()=>setMailView(button.dataset.mailView));
 let lastRecipientRender=null;
@@ -334,7 +440,7 @@ function render(){
   const groups=cell('');for(const group of c.mail_groups||[]){const groupBadge=document.createElement('span');groupBadge.className='mail-group-badge';groupBadge.textContent=group;groups.append(groupBadge);}
   tr.append(choose,cell(co?.company_name||'—'),cell(c.name||'姓名待补充'),location,cell(co?.role||'待核实'),email,sendState,groups,verify,opt);$('recipients').append(tr);
  }
- if(mailView==='drafts')draftBulk?.render();applyMailView();
+ if(mailView==='drafts')draftBulk?.render();renderComposeCustomer(plan);applyMailView();
 }
 async function setAllowed(contact,value){
  const ids=emailContactScope([contact],contacts);
@@ -621,7 +727,7 @@ function preparePreview(){
 async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['send-batch','save-drafts'].includes(id);if(previewOperation&&(previewBusy||!previewRows.length))return;if(previewOperation){previewBusy=true;if(previewAdjustment)previewAdjustment.locked=true;syncPreviewAdjustment();$('send-batch').disabled=true;$('save-drafts').disabled=true;$('close-preview').disabled=true;$('preview-send-mode').disabled=true;$('preview-send-date').disabled=true;}b.disabled=true;try{await fn();}catch(e){$(error).textContent=e.message;}finally{if(previewOperation){previewBusy=false;$('close-preview').disabled=false;$('preview-send-mode').disabled=false;$('preview-send-date').disabled=false;$('save-drafts').disabled=savedDrafts.length===previewRows.length;$('send-batch').disabled=id==='send-batch'||!configured||savedDrafts.some(m=>m.status!=='draft');}else b.disabled=false;}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
-$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();$('template-tools').close();$('signature-tools').close();templateEditor.clear();editor.clear();signatureEditor.clear();loadedSignatureKey=null;paintedSignature=null;$('compose-signature-content').replaceChildren();$('compose-signature-content').hidden=true;$('compose-signature-state').textContent='';$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
+$('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();resetComposeSearch(true);$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();$('template-tools').close();$('signature-tools').close();templateEditor.clear();editor.clear();signatureEditor.clear();loadedSignatureKey=null;paintedSignature=null;$('compose-signature-content').replaceChildren();$('compose-signature-content').hidden=true;$('compose-signature-state').textContent='';$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
 $('refresh').addEventListener('click',()=>{if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','crm-mail-search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
