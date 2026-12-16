@@ -1,3 +1,4 @@
+import {mailContactReady} from './mail-model.js';
 import {loadScopedCompanyMail} from './mail-selected-scope.js';
 const limit=200;
 export function permissionCandidates(companies,contacts,blocked=new Set()){
@@ -7,7 +8,7 @@ export function permissionCandidates(companies,contacts,blocked=new Set()){
   if(c.channel!=='邮箱'||!email||!names.has(c.company_id)||email.length>254)continue;
   const previous=rows.get(email);
   if(!previous||previous.status!=='有效'&&c.status==='有效')
-   rows.set(email,{id:c.id,email,status:c.status,allowed:c.email_allowed===true&&!blocked.has(email),company:names.get(c.company_id)});
+   rows.set(email,{id:c.id,email,status:c.status,allowed:mailContactReady(c)&&!blocked.has(email),company:names.get(c.company_id)});
  }
  return [...rows.values()].sort((a,b)=>a.company.localeCompare(b.company,'zh-CN')||a.email.localeCompare(b.email));
 }
@@ -32,7 +33,7 @@ export function installCrmMailBulkPermission({request,userId,selected,onSaved}){
   rowsEl.replaceChildren();
   for(const row of list){
    const label=document.createElement('label'),box=document.createElement('input'),title=document.createElement('span');
-   box.type='checkbox';box.value=row.email;title.textContent=row.email+' · '+row.company+' · '+row.status+' · '+(row.allowed?'允许联系':'不允许联系');
+   box.type='checkbox';box.value=row.email;title.textContent=row.email+' · '+row.company+' · '+(row.allowed?'允许发送':'未允许发送');
    box.onchange=()=>{box.checked?checked.add(row.email):checked.delete(row.email);invalidate();};
    label.append(box,title);rowsEl.append(label);
   }

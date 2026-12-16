@@ -9,6 +9,7 @@ import {openCrmInlineMail,installCrmInlineMail} from './crm-inline-mail.js';
 import {installDirectDevelopment,contactGapIndex,contactSource} from './crm-development.js';
 import {contactColumns} from './list-filters.js';
 import {installMailVerification} from './mail-verification.js';
+import {mailContactReason} from './mail-model.js';
 import {installCrmBulk} from './crm-bulk.js';
 import {installCrmMailBulkPermission} from './crm-mail-bulk-permission.js';
 import {createPager} from './pagination.js';
@@ -49,7 +50,7 @@ if(keyView){
 if(peerView){$('role-filter').value='同行';$('role-filter').disabled=true;document.querySelector('.heading h1').textContent='同行客户';document.title='同行客户 · 国际物流管理系统';document.querySelector('.heading p:last-child').textContent='统一维护货代、铁路、仓储、拖车及海外物流同行，筛选联系方式并记录跟进。';}
 let priorityView='',listIds=[],listTotal=0,stats=null,facets=null,statsRequest=0,loading=false,listController;
 const lowerPriority=c=>c._lower_priority===true;
-let statsLoading=false,statsLoadedAt=0,statsRetryAfter=0,verificationIds=new Set();let gaps=new Map();let size=30;let pendingOpen=new URLSearchParams(location.search).get('company');
+let statsLoading=false,statsLoadedAt=0,statsRetryAfter=0,verificationScope=null;let gaps=new Map();let size=30;let pendingOpen=new URLSearchParams(location.search).get('company');
 for(const id of ['stage-filter','company-stage']){if(id==='stage-filter')$(id).append(new Option('全部阶段',''));for(const value of developmentStages)$(id).append(new Option(value,value));}
 const pager=createPager('prev','next',(value,newSize)=>{page=value-0;size=newSize;load();},30);
 async function all(table,order='id.asc',columns='*'){
@@ -225,7 +226,7 @@ async function loadContactMailPermissions(companyId,detailVersion){
 function appendContactMailPermission(card,contact){
  const info=mailPermissions.get(contact.id);
  if(info){
-  const why=info.stopped?(info.stop_reason||bounceLabels[info.bounce_kind]||'未允许邮件联系'):contact.status==='待核实'?'邮箱待核实':contact.status==='失效'?'邮箱失效':'';
+  const why=info.stopped?(info.stop_reason||bounceLabels[info.bounce_kind]||'未允许发送'):mailContactReason(contact);
   if(why){
    const details=document.createElement('details'),summary=document.createElement('summary');
    summary.textContent='停止联系';details.append(summary,paragraph(why));card.append(details);
@@ -235,6 +236,7 @@ function appendContactMailPermission(card,contact){
    summary.textContent='最近退信 · '+(bounceLabels[info.bounce_kind]||'待核实');
    details.append(summary,paragraph(info.bounce_reason));card.append(details);
   }
+  if(contact.mail_dns_result==='invalid')card.append(paragraph('邮箱核实：格式或收信域名异常，请检查地址。'));
  }else card.append(paragraph(mailPermissionsError?'邮件联系状态读取失败，请重新打开客户档案。':'正在读取邮件联系状态…'));
  const edit=btn('修改邮件联系',()=>{
   mailPermissionContact={id:contact.id,companyId:selected,detailVersion:detailGeneration};
@@ -262,6 +264,9 @@ $('mail-permission-form').addEventListener('submit',async event=>{
   const allowed=$('mail-permission-value').value==='yes';
   await cloudRequest('rpc/freight_crm_set_mail_permission',{method:'POST',body:JSON.stringify({p_contact_id:contact.id,p_allowed:allowed,p_reason:allowed?null:$('mail-stop-reason').value.trim()})});
   $('mail-permission-editor').close();
+  const refreshed=await all('freight_contacts?company_id=eq.'+encodeURIComponent(contact.companyId));
+  if(contact.detailVersion!==detailGeneration||selected!==contact.companyId)return;
+  contacts=[...contacts.filter(c=>c.company_id!==contact.companyId),...refreshed];
   await loadContactMailPermissions(contact.companyId,contact.detailVersion);
   if(contact.detailVersion===detailGeneration&&contact.companyId===selected)void load();
  }catch(error){$('mail-permission-error').textContent=error.message;}
@@ -350,10 +355,24 @@ $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
 installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace});
 installCrmBulk({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,selected:selectedCompanies,applyCompanies:rows=>{const map=new Map(rows.map(r=>[r.id,r]));companies=companies.map(c=>map.get(c.id)||c);fillOwners();render();},applyFollowups:rows=>{followups.unshift(...rows);render();},render:refreshWorkspace});
-installMailVerification({buttonId:'bulk-email-verification',prepare:async()=>{const ids=await matchingIds();await ensureIds([...new Set([...ids,...selectedCompanies])]);verificationIds=new Set(ids);},getContacts:()=>contacts,getEpoch:()=>generation,getScopes:()=>{
- const scopeRows=ids=>contacts.filter(c=>ids.has(c.company_id)),scopes=[{value:'selected',label:'已选客户的邮箱',rows:scopeRows(selectedCompanies)}];
- scopes.push({value:'filtered',label:'全部筛选客户的邮箱',rows:scopeRows(verificationIds)});return scopes;
-},applyRows:rows=>{const map=new Map(rows.map(c=>[c.id,c]));contacts=contacts.map(c=>map.get(c.id)||c);},render:refreshWorkspace});
+installMailVerification({buttonId:'bulk-email-verification',extraButtons:{'verify-company-mail':'detail'},prepare:async mode=>{
+ const ids=mode==='detail'?[selected].filter(Boolean):selectedCompanies.size?[...selectedCompanies]:pageCompanies.map(c=>c.id);
+ if(!ids.length)throw Error('没有可核实的客户。');
+ if(ids.length>300)throw Error('每次最多选择 300 家客户核实，请缩小范围。');
+ const uid=currentUser()?.id,stamp=generation,scopeRows=[];
+ for(let i=0;i<ids.length;i+=50){
+  const filter=encodeURIComponent('('+ids.slice(i,i+50).map(id=>JSON.stringify(id)).join(',')+')');
+  const batch=await all('freight_contacts?channel=eq.'+encodeURIComponent('邮箱')+'&mail_dns_result=is.null&company_id=in.'+filter);
+  if(uid!==currentUser()?.id||stamp!==generation||mode==='detail'&&selected!==ids[0])throw Error('客户范围已变化，请重试。');
+  scopeRows.push(...batch);
+ }
+ verificationScope={value:'selected',label:mode==='detail'?'当前客户的邮箱':selectedCompanies.size?'已选客户的邮箱':'本页客户的邮箱',rows:scopeRows};
+},getContacts:()=>verificationScope?.rows||[],getEpoch:()=>generation+':'+(currentUser()?.id||''),
+getScopes:()=>verificationScope?[verificationScope]:[],notice:()=>$('detail').open?$('followup-error'):$('notice'),
+applyRows:rows=>{
+ const map=new Map(rows.map(r=>[r.id,r]));contacts=contacts.map(c=>map.get(c.id)||c);
+ verificationScope.rows=verificationScope.rows.map(c=>map.get(c.id)||c);
+},render:()=>{if($('detail').open)renderDetail();}});
 $('prev').addEventListener('click',()=>{page--;load();});$('next').addEventListener('click',()=>{page++;load();});render();authUI();if(currentUser())load();
 
 

@@ -442,7 +442,6 @@ function render(){
   details.className='mail-contact-disclosure';stateLabel.className=reason?'mail-state-stop':'mail-state-ok';
   stateLabel.textContent=reason?'停止联系':'可联系';details.append(stateLabel);
   if(reason){const note=document.createElement('small');note.textContent=reason;details.append(note);}
-  if(fullMode&&c.status==='待核实'&&validEmail(c.value)&&c.email_allowed===true&&!index.blocked.has(address))details.append(button('标记有效',async()=>{await updateContactRows([c.id],{status:'有效'});render();}));
   if(fullMode){
    const link=document.createElement('a');link.textContent='到客户档案处理';link.href='/workspace.html?page='+encodeURIComponent('/crm.html?company='+encodeURIComponent(c.company_id));link.target='_top';
    details.append(link);

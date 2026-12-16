@@ -3,7 +3,7 @@ import {deliveryContent} from './mail-delivery-content.js';
 import {mailAssetIds} from '../src/mail-content.js';
 import {mailAssetQuery,isMailAsset} from '../src/mail-asset-model.js';
 import {queueOptions} from '../src/mail-rules.js';
-import {validEmail,validateMail} from '../src/mail-model.js';
+import {mailContactReason,validEmail,validateMail} from '../src/mail-model.js';
 import {mailExclusionReason} from '../src/crm-model.js';
 const base='https://hcorkkudgicarsmexnqf.supabase.co';
 const key='sb_publishable_nB2eShVqNNkND-zOSHYSnQ_Pf2xtBgp';
@@ -26,7 +26,7 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
  }
  async function check(d,token){validateMail(d.subject,d.body);if(!validEmail(d.recipient))throw Error('收件邮箱格式无效。');
   if(d.purpose==='测试'){if(d.recipient.toLowerCase()!==sender)throw Error('测试邮件只允许发给发信邮箱自身。');}
-  else{await checkCompany(d.company_id,token);const c=await request('/rest/v1/freight_contacts?id=eq.'+encodeURIComponent(d.contact_id||'')+'&select=*',token);if(c.length!==1||c[0].company_id!==d.company_id||c[0].channel!=='邮箱'||c[0].status!=='有效'||!c[0].email_allowed||c[0].value.trim().toLowerCase()!==d.recipient.toLowerCase())throw Error('收件人尚未核实或已停止邮件联系。');
+  else{await checkCompany(d.company_id,token);const c=await request('/rest/v1/freight_contacts?id=eq.'+encodeURIComponent(d.contact_id||'')+'&select=*',token);if(c.length!==1||c[0].company_id!==d.company_id||mailContactReason(c[0])||c[0].value.trim().toLowerCase()!==d.recipient.toLowerCase())throw Error('收件人无效或不允许发送。');
    const banned=await request('/rest/v1/rpc/freight_mail_email_blocked',token,{method:'POST',body:JSON.stringify({p_email:d.recipient})});
    if(typeof banned!=='boolean')throw Error('无法确认邮箱停发状态。');
    if(banned)throw Error('该邮箱已停止邮件联系。');

@@ -2,7 +2,7 @@ import {mailTaskBatches,taskMatch} from './mail-task-model.js';
 import {createListFilters} from './list-filters.js';
 import {appRequest,cloudRequest} from './cloud.js';
 import {addPagerAfter} from './pagination.js';
-import {validEmail,validateMail} from './mail-model.js';
+import {mailContactReason,validEmail,validateMail} from './mail-model.js';
 import {mailContent} from './mail-content.js';
 import {hydrateLocalMailImages} from './mail-local-images.js';
 import {scheduleISO,chinaInput} from './mail-rules.js';
@@ -17,8 +17,7 @@ export function draftSendPlan(rows,contacts,companies=[]){
   else if(byCompany.size&&mailExclusionReason(byCompany.get(m.company_id)))reason=mailExclusionReason(byCompany.get(m.company_id));
   else if(!validEmail(email))reason='邮箱格式无效';
   else if(!contact||contact.company_id!==m.company_id||contact.channel!=='邮箱'||contact.value.trim().toLowerCase()!==email)reason='联系人不匹配';
-  else if(blocked.has(email)||contact.email_allowed!==true)reason='已停止联系';
-  else if(contact.status!=='有效')reason='邮箱尚未核实';
+  else if(mailContactReason(contact,blocked))reason=mailContactReason(contact,blocked);
   else if(seen.has(email))reason='重复邮箱';
   else{try{validateMail(m.subject,m.body);}catch(e){reason=e.message;}}
   if(reason)skipped.push({row:m,reason});else{seen.add(email);eligible.push(m);}

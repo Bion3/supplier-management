@@ -29,7 +29,7 @@ test('账号核对仅复用于一个服务实例，批次RPC一次传入所有�
 });
 test('草稿发送计划排除未核实、停止联系、已发送、重复及联系人不匹配',()=>{
  const contacts=[{id:'a',company_id:'c',channel:'邮箱',value:'a@example.com',status:'有效',email_allowed:true},{id:'b',company_id:'c',channel:'邮箱',value:'b@example.com',status:'待核实',email_allowed:true},{id:'x',company_id:'other',channel:'邮箱',value:'A@EXAMPLE.COM',status:'有效',email_allowed:false}],row={id:id(1),company_id:'c',contact_id:'a',recipient:'a@example.com',status:'draft',subject:'主题',body:'正文'};
- assert.equal(draftSendPlan([row],contacts).eligible.length,0);const plan=draftSendPlan([row,{...row,id:id(2)},{...row,id:id(3),status:'sent'},{...row,id:id(4),contact_id:'b',recipient:'b@example.com'},{...row,id:id(5),company_id:'other'}],contacts.slice(0,2));assert.equal(plan.eligible.length,1);assert.deepEqual(plan.skipped.map(x=>x.reason),['重复邮箱','不是待发送草稿','邮箱尚未核实','联系人不匹配']);
+ assert.equal(draftSendPlan([row],contacts).eligible.length,0);const plan=draftSendPlan([row,{...row,id:id(2)},{...row,id:id(3),status:'sent'},{...row,id:id(4),contact_id:'b',recipient:'b@example.com'},{...row,id:id(5),company_id:'other'}],contacts.slice(0,2));assert.equal(plan.eligible.length,1);assert.deepEqual(plan.skipped.map(x=>x.reason),['重复邮箱','不是待发送草稿','停发、退信或未允许联系','联系人不匹配']);
 });
 test('队列和发送记录快捷筛选完整覆盖状态',()=>{assert.equal(mailStateMatches('scheduled','queue'),true);assert.equal(mailStateMatches('sending','queue'),true);assert.equal(mailStateMatches('draft','queue'),false);assert.equal(mailStateMatches('sent','sent'),true);assert.equal(mailStateMatches('unknown','issues'),true);assert.equal(mailStateMatches('draft',''),true);});
 

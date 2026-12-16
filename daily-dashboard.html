@@ -9,7 +9,7 @@
 <section class="daily-panel daily-pending" aria-labelledby="daily-pending-title">
 <div class="daily-panel-head"><div><h2 id="daily-pending-title">待核实邮箱 <span id="daily-pending-total" aria-live="polite">—</span></h2><p>当前待办，不受日期筛选影响。核实结果与邮件联系权限分开。</p></div><button id="daily-pending-toggle" type="button" aria-expanded="false" aria-controls="daily-pending-panel">打开待办</button></div>
 <div id="daily-pending-panel" hidden>
- <div class="daily-pending-controls"><label>搜索邮箱<input id="daily-pending-search" type="search" maxlength="150" placeholder="输入邮箱地址或域名"></label><label>每批数量<select id="daily-pending-size"><option value="25">25 条</option><option value="50" selected>50 条</option><option value="100">100 条</option></select></label><button id="daily-pending-filter" type="button" class="secondary">查询</button></div>
+ <div class="daily-pending-controls"><label>搜索邮箱<input id="daily-pending-search" type="search" maxlength="150" placeholder="输入邮箱地址或域名"></label><label>每批数量<select id="daily-pending-size"><option value="50">50 条</option><option value="100" selected>100 条</option><option value="200">200 条</option><option value="300">300 条</option></select></label><button id="daily-pending-filter" type="button" class="secondary">查询</button></div>
  <p id="daily-pending-feedback" role="status" aria-live="polite"></p>
  <p id="daily-pending-notice" role="status" aria-live="polite">正在读取邮箱…</p>
  <div class="daily-pending-controls"><label class="daily-select-page"><input type="checkbox" id="daily-pending-select"> 全选本页</label><button id="daily-pending-verify" type="button" disabled>批量核实</button><span id="daily-pending-selected" aria-live="polite"></span></div>
