@@ -117,7 +117,7 @@ test('compose company-name search reads bounded names only and prefers exact and
   assert.equal(opts.signal,signal);
   const url=new URL(path,'https://example.test/');
   assert.equal(url.pathname,'/freight_companies');
-  assert.equal(url.searchParams.get('company_name'),'ilike."%jumbo%"');
+  assert.equal(url.searchParams.get('company_name'),'ilike.%jumbo%');
   assert.equal(url.searchParams.get('limit'),'16');
   assert.equal(url.searchParams.get('select'),'id,company_name,region');
   return rows;
@@ -128,4 +128,14 @@ test('compose search sends no request for a single character or wildcard',async(
  const forbidden=async()=>assert.fail('must not issue an unbounded name query');
  assert.deepEqual(await searchMailCompanies('中',forbidden),[]);
  await assert.rejects(searchMailCompanies('JUM%',forbidden),/通配符/);
+});
+
+test('compose search preserves full company names without adding literal quotes or query fields',async()=>{
+ const name='JUMBO S.A. (A&B), "进口部"';
+ await searchMailCompanies(name,async path=>{
+  const query=new URL(path,'https://example.test/').searchParams;
+  assert.equal(query.get('company_name'),'ilike.%'+name+'%');
+  assert.deepEqual([...query.keys()],['select','company_name','order','limit']);
+  return [];
+ });
 });

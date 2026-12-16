@@ -99,12 +99,16 @@ export async function loadNewCustomerDirectory(day,request,{signal}={}){
 export async function searchMailCompanies(value,request,{signal}={}){
  const name=String(value||'').trim().slice(0,100);
  if([...name].length<2)return [];
- // LIKE metacharacters are not accepted as search terms. Quote the PostgREST
- // value so names containing dots, commas, parentheses or quotes remain literal.
+ // PostgREST's simple column filter uses a raw pattern, not a quoted
+ // in-list item. Quoting the whole pattern matches literal quote characters.
  if(/[%_*\\\u0000-\u001f]/u.test(name))throw Error('请输入客户名称，不使用通配符。');
- const pattern='"%'+name.replaceAll('"','\\"')+'%"';
- const rows=await request('freight_companies?select=id,company_name,region&company_name=ilike.'+
-  encodeURIComponent(pattern)+'&order=company_name.asc,id.asc&limit=16',{signal});
+ const params=new URLSearchParams({
+  select:'id,company_name,region',
+  company_name:'ilike.%'+name+'%',
+  order:'company_name.asc,id.asc',
+  limit:'16',
+ });
+ const rows=await request('freight_companies?'+params,{signal});
  if(!Array.isArray(rows))throw Error('客户搜索结果异常，请重试。');
  const term=name.toLowerCase();
  const rank=row=>{const label=row.company_name.toLowerCase();return label===term?0:label.startsWith(term)?1:2;};
