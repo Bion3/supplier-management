@@ -88,7 +88,7 @@ async function loadStats(force=false){
  }catch(e){
   if(user!==currentUser()?.id||request!==statsRequest||statsKey!==key)return;
   statsRetryAfter=Date.now()+60000;
-  if(!stats&&!loading)$('notice').textContent='客户列表与筛选可正常使用；统计服务繁忙，请稍后刷新。';
+  if(!stats)renderStats();
  }finally{if(request===statsRequest){statsLoading=false;if(statsRefreshPending){statsRefreshPending=false;void loadStats(true);}}}
 }
 let facetRequest=null,facetsVersion=0,facetRetryAfter=0;
@@ -186,7 +186,7 @@ function paragraph(text){const el=document.createElement('p');el.textContent=tex
 function btn(text,action){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.addEventListener('click',action);return b;}
 function viewCompanies(){return peerView?companies.filter(c=>c.role==='同行'):companies;}
 function renderStats(){
- $('crm-stats-scope').textContent=statsKey==='recent'?'统计范围：近 30 天新建档客户；老客户待办点「查看全部待跟进」。':'统计范围：'+(customerView==='all'?'不限建档日期':'当前客户板块');
+ $('crm-stats-scope').textContent=!stats&&statsRetryAfter>Date.now()?'统计暂不可用，客户列表和筛选仍可使用。':statsKey==='recent'?'统计范围：近 30 天新建档客户；老客户待办点「查看全部待跟进」。':'统计范围：'+(customerView==='all'?'不限建档日期':'当前客户板块');
  renderQuickViews();
  $('development-count').textContent=stats?.stages?.['待开发']??'—';$('key-count').textContent=stats?.key??'—';$('total').textContent=stats?.total??'—';$('pending').textContent=stats?.pending??'—';$('due-count').textContent=stats?.due??'—';
 }
@@ -350,7 +350,7 @@ function syncCompanySelection(){
  for(const id of ['bulk-mail-permission','mail-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts'])$(id).disabled=!canBatch;
  $('bulk-email-verification').disabled=!listCurrent||selectRequest?.generation===generation||!listTotal;
 }
-$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;page=1;}
+$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;page=1;}
 $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
 installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace});
