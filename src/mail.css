@@ -140,3 +140,7 @@ html.workspace-embedded body>main{padding:18px clamp(16px,2vw,28px) 28px}
 .compose-current-recipients{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
 .compose-current-recipients li{display:inline-flex;align-items:center;gap:.35rem;max-width:100%;padding:.2rem .35rem;background:#eef4f4;border-radius:6px}
 .compose-current-recipients button{min-height:1.8rem;padding:.12rem .4rem}
+.mail-contact-disclosure{border:0;padding:0}
+.mail-contact-disclosure summary{cursor:pointer;border-radius:12px;padding:3px 8px;white-space:nowrap;width:max-content}
+.mail-state-stop{background:#fff0e8;color:#963f21}.mail-state-ok{background:#e6f4ed;color:#21674b}
+.mail-contact-disclosure a{display:block;margin-top:.3rem}

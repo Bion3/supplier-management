@@ -2,6 +2,14 @@ import {locationLabel} from './country-catalog.js';
 import {companyStage,companySourceTypes,companyGroups,mailExclusionReason} from './crm-model.js';
 import {mailContent} from './mail-content.js';
 export function validEmail(value){return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(String(value))&&String(value).length<=254;}
+export function mailContactReason(contact,blocked,excluded=''){
+ if(excluded)return excluded;
+ const email=String(contact?.value||'').trim().toLowerCase();
+ if(!validEmail(email)||contact.status==='失效')return '邮箱失效或格式无效';
+ if(contact.status!=='有效')return '邮箱待核实';
+ if(contact.email_allowed!==true||blocked?.has(email))return '停发、退信或未允许联系';
+ return '';
+}
 export function sentRecipientEmails(messages){return new Set(messages.filter(m=>m.status==='sent'&&m.purpose!=='测试').map(m=>String(m.recipient||'').trim().toLowerCase()).filter(Boolean));}
 export function eligibleContacts(contacts){const seen=new Set(),blocked=new Set(contacts.filter(c=>c.channel==='邮箱'&&c.email_allowed===false).map(c=>c.value.trim().toLowerCase()));return contacts.filter(c=>{const e=c.value?.trim().toLowerCase();if(c.channel!=='邮箱'||c.status!=='有效'||c.email_allowed!==true||blocked.has(e)||!validEmail(e)||seen.has(e))return false;seen.add(e);return true;});}
 export function personalise(text,company,contact){return String(text).replace(/\{\{(company|name|routes)\}\}/g,(_,key)=>({company:company?.company_name||'',name:contact?.name||'',routes:company?.current_routes||'您的运输线路'}[key]));}
@@ -44,6 +52,7 @@ export function prepareRecipientDirectory(contacts,companies){
    &&(!filters.group||(filters.group==='__ungrouped'?!groups.length:groups.includes(filters.group)))
    &&(!filters.sendStatus||(filters.sendStatus==='sent'?filters.sentEmails?.has(email):!filters.sentEmails?.has(email)))
    &&(!filters.sendable||(eligible.has(c.id)&&!excluded))
+   &&(!filters.stopped||!!mailContactReason(c,blocked,excluded))
    &&(!filters.selectedOnly||filters.selected?.has(c.id)))result.push(c);
  }
  return result;

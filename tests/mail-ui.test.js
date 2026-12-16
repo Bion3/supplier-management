@@ -18,3 +18,14 @@ test('sendable scope does not treat null permission as allowed or hide an allowe
  assert.deepEqual(filterRecipients([first,contacts[0]],companies,{sendable:true}).map(c=>c.id),['a1']);
  assert.deepEqual(filterRecipients([first,contacts[0]],companies,{allowed:'no'}).map(c=>c.id),['first']);
 });
+
+test('stopped filter includes unverified, invalid and globally blocked emails, without changing underlying flags',async()=>{
+ const {mailContactReason}=await import('../src/mail-model.js');
+ const backup={...contacts[0],id:'other',value:'A@EXAMPLE.COM',email_allowed:false};
+ const invalid={...contacts[0],id:'bad',value:'bad',status:'有效'};
+ assert.deepEqual(filterRecipients([...contacts,backup,invalid],companies,{stopped:true}).map(c=>c.id),['a1','b1','other','bad']);
+ assert.equal(mailContactReason(contacts[0],new Set()),'');
+ assert.equal(mailContactReason(contacts[1],new Set()),'邮箱待核实');
+ assert.equal(mailContactReason(invalid,new Set()),'邮箱失效或格式无效');
+ assert.equal(backup.email_allowed,false);
+});

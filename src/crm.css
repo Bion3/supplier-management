@@ -71,3 +71,4 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 #crm-mail-bulk-rows>label{display:flex;align-items:flex-start;gap:.55rem;padding:.35rem 0;border-bottom:1px solid #e1e9eb}
 #crm-mail-bulk-rows input{width:1rem;height:1rem;flex:none}
 #crm-mail-bulk-result:not(:empty){padding:.4rem 0;color:#76541d}
+.crm-mail-stop-badge{display:block;margin-top:.25rem;padding:.18rem .45rem;background:#fff0e8;color:#963f21;font-size:.75rem;white-space:nowrap}
