@@ -70,3 +70,13 @@ test('monthly current view honors validity windows, not creation time or drafts'
  assert.deepEqual(currentMonthlyRates(i,'2026-12-08'),[r]);
  assert.deepEqual(currentMonthlyRates({...i,task:{paused:true}},'2026-12-08'),[]);
 });
+
+test('bulk mail permission lists only scoped email addresses and deduplicates by normalized address',async()=>{
+ const {permissionCandidates}=await import('../src/crm-mail-bulk-permission.js');
+ assert.deepEqual(permissionCandidates([{id:'a',company_name:'Jumbo'},{id:'b',company_name:'Other'}],[
+ {id:'a1',company_id:'a',channel:'邮箱',value:' OPS@example.test ',status:'待核实'},
+ {id:'b1',company_id:'b',channel:'邮箱',value:'ops@example.test',status:'有效'},
+ {id:'a2',company_id:'a',channel:'电话',value:'555',status:'有效'},
+ {id:'x',company_id:'not-selected',channel:'邮箱',value:'offscope@example.test',status:'有效'}
+ ]),[{id:'b1',email:'ops@example.test',status:'有效',allowed:false,company:'Other'}]);
+});
