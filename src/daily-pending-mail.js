@@ -45,7 +45,7 @@ export function installDailyPendingMail(){
    total=found;page=Math.min(page,Math.max(0,Math.ceil(total/size)-1));
    const result=total?await cloudRequest(scope+'&order=id.asc&limit='+size+'&offset='+page*size):[];
    if(generation!==epoch||uid!==currentUser()?.id)return;
-   rows=result;status(rows.length?'自动检查仅验证格式和收信域名；地址可用需另外确认。':'没有匹配的待核实邮箱。');
+   rows=result;status(rows.length?'自动核实邮箱格式和收信域名，保留已有联系限制。':'没有匹配的待核实邮箱。');
   }catch(error){if(generation===epoch)status('读取失败：'+error.message);}
   finally{if(generation===epoch){busy=false;render();}}
  }
@@ -60,7 +60,7 @@ export function installDailyPendingMail(){
  installMailVerification({
   buttonId:'daily-pending-verify',getEpoch:()=>epoch+':'+(currentUser()?.id||''),getContacts:()=>rows,
   getScopes:()=>[{value:'selected',label:'所选本批待核实邮箱',rows:rows.filter(row=>selected.has(row.id))}],
-  notice:()=>$('feedback'),onlyPending:true,applyRows:changed=>{const map=new Map(changed.map(r=>[r.id,r]));rows=rows.map(row=>map.get(row.id)||row);},
+  notice:()=>$('feedback'),applyRows:changed=>{const map=new Map(changed.map(r=>[r.id,r]));rows=rows.map(row=>map.get(row.id)||row);},
   render:()=>{void refreshCount();void load();}
  });
  return {refreshCount};

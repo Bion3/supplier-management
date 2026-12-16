@@ -1,3 +1,4 @@
+import {verifyPendingContacts} from './mail-contact-verification.js';
 import {deliveryContent} from './mail-delivery-content.js';
 import {mailAssetIds} from '../src/mail-content.js';
 import {mailAssetQuery,isMailAsset} from '../src/mail-asset-model.js';
@@ -79,5 +80,6 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   try{await patch(id,{status:'sent',sent_at:new Date().toISOString(),message_id:info.messageId,error:null},token,row.attempt_id);}catch{throw Error('服务器已接受邮件，但发送记录更新失败。请检查飞书邮件，勿重复发送。');}
   return {status:'sent',message_id:info.messageId};
  }
- return {authorize,send,schedule,prepareBatch,restoreBatch,cancel,rules,configured:!!password};
+ async function verifyContacts(entries,token){await authorize(token);return verifyPendingContacts(entries,(path,options)=>request(path,token,options));}
+ return {authorize,verifyContacts,send,schedule,prepareBatch,restoreBatch,cancel,rules,configured:!!password};
 }

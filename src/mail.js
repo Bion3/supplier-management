@@ -423,16 +423,20 @@ function render(){
  renderRecipientState(rows.length);
  const pages=Math.max(1,Math.ceil(rows.length/pager.size));page=Math.min(Math.max(1,page),pages);$('recipient-count').textContent=`筛选 ${rows.length} 条 / 已选 ${selected.size}`;$('page').textContent=`${page} / ${pages}`;$('prev').disabled=page===1;$('next').disabled=page===pages;
  const plan=currentPlan(),ready=plan.rows.length;
- const rejected=new Map(inlineMode?inlinePlan(contacts).skipped.map(x=>[x.contact.id,x.reason]):[]);
+ const rejected=inlineMode?new Map(inlinePlan(contacts).skipped.map(x=>[x.contact.id,x.reason])):null;
  $('composer-summary').textContent=selected.size?`已选 ${selected.size} 条 · 可发送 ${ready} 个不同邮箱`:'可以先写信；选好收件人后再预览发送。';
  $('selection-summary').textContent=`已选 ${selected.size} 条 · 可发送 ${ready} 个不同邮箱 · 跳过 ${plan.skipped.length} 条`;
  $('prepare-send').disabled=ready===0||recipientLoadState!=='ready';
  setPreviewReady(recipientLoadState==='ready');
  $('clear-selection').disabled=selected.size===0;
  pager.update(rows.length,page);
- const pageRows=rows.slice((page-1)*pager.size,page*pager.size),checkState=selectionState(selected,pageRows.filter(c=>!rejected.has(c.id)));Object.assign($('select-all-page'),checkState);if(recipientLoadState!=='ready')$('select-all-page').disabled=true;
+ const pageRows=rows.slice((page-1)*pager.size,page*pager.size),
+  canPick=c=>!recipientChoiceReason(c,index,rejected);
+ const checkState=selectionState(selected,pageRows.filter(canPick));Object.assign($('select-all-page'),checkState);
+ $('select-filtered').disabled=recipientLoadState!=='ready'||!rows.some(canPick);
+ if(recipientLoadState!=='ready')$('select-all-page').disabled=true;
  $('recipients').replaceChildren();for(const c of pageRows){
-  const co=company.get(c.company_id),tr=document.createElement('tr'),choose=cell(''),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=selected.has(c.id);checkbox.disabled=rejected.has(c.id);checkbox.setAttribute('aria-label','选择 '+c.value);checkbox.addEventListener('change',()=>{if(filterTimer){checkbox.checked=selected.has(c.id);return;}if(checkbox.checked)selected.add(c.id);else selected.delete(c.id);render();});choose.append(checkbox);if(selected.has(c.id))tr.className='recipient-selected';
+  const co=company.get(c.company_id),tr=document.createElement('tr'),choose=cell(''),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=selected.has(c.id);checkbox.disabled=!checkbox.checked&&!canPick(c);checkbox.setAttribute('aria-label','选择 '+c.value);checkbox.addEventListener('change',()=>{if(filterTimer){checkbox.checked=selected.has(c.id);return;}if(checkbox.checked)selected.add(c.id);else selected.delete(c.id);render();});choose.append(checkbox);if(selected.has(c.id))tr.className='recipient-selected';
   const mailState=cell(''),details=document.createElement('details'),stateLabel=document.createElement('summary');
   const address=c.value.trim().toLowerCase(),reason=mailContactReason(c,index.blocked,index.companyFacts.get(c.company_id)?.excluded)|| (inlineBlocked.has(address)?'停发、退信或未允许联系':'');
   details.className='mail-contact-disclosure';stateLabel.className=reason?'mail-state-stop':'mail-state-ok';
@@ -445,7 +449,7 @@ function render(){
   }
   mailState.append(details);
   const region=index.companyFacts.get(c.company_id)?.region||regionInfo(co),location=cell(region.value);if(region.inferred){const note=document.createElement('small');note.className='region-inferred';note.textContent='地区按地址推断';location.append(note);}
-  const email=cell(c.value),sendState=cell(''),badge=document.createElement('span');badge.className=sentEmails.has(c.value.trim().toLowerCase())?'mail-sent-badge':'mail-unsent-badge';badge.textContent=sentEmails.has(c.value.trim().toLowerCase())?'已发送':'无发送记录';sendState.append(badge);if(inlineMode&&rejected.has(c.id)){const reason=document.createElement('small');reason.className='crm-mail-ineligible';reason.textContent=rejected.get(c.id);sendState.append(reason);}
+  const email=cell(c.value),sendState=cell(''),badge=document.createElement('span');badge.className=sentEmails.has(c.value.trim().toLowerCase())?'mail-sent-badge':'mail-unsent-badge';badge.textContent=sentEmails.has(c.value.trim().toLowerCase())?'已发送':'无发送记录';sendState.append(badge);if(inlineMode&&rejected?.has(c.id)){const reason=document.createElement('small');reason.className='crm-mail-ineligible';reason.textContent=rejected.get(c.id);sendState.append(reason);}
   const groups=cell('');for(const group of c.mail_groups||[]){const groupBadge=document.createElement('span');groupBadge.className='mail-group-badge';groupBadge.textContent=group;groups.append(groupBadge);}
   tr.append(choose,cell(co?.company_name||'—'),cell(c.name||'姓名待补充'),location,cell(co?.role||'待核实'),email,sendState,groups,mailState);$('recipients').append(tr);
  }
@@ -794,8 +798,17 @@ $('import-new-customers').addEventListener('click',async()=>{
 });
 $('compose-preview').addEventListener('click',()=>{try{preparePreview();}catch(e){$('notice').textContent=e.message;}});
 $('clear-selection').addEventListener('click',()=>{selected.clear();render();});
-$('select-filtered').addEventListener('click',()=>{if(filterTimer||recipientLoadState!=='ready')return;const rows=filtered();const allowed=inlineMode?new Set(inlinePlan(contacts).rows.map(c=>c.id)):null;selected=selectRows(selected,allowed?rows.filter(c=>allowed.has(c.id)):rows);render();});
-$('select-all-page').addEventListener('change',()=>{if(filterTimer||recipientLoadState!=='ready'){render();return;}const rows=filtered().slice((page-1)*pager.size,page*pager.size),allowed=inlineMode?new Set(inlinePlan(contacts).rows.map(c=>c.id)):null;selected=selectRows(selected,allowed?rows.filter(c=>allowed.has(c.id)):rows,$('select-all-page').checked);render();});
+function recipientChoiceReason(c,index,inlineReasons){
+ const email=c.value.trim().toLowerCase();
+ return inlineReasons?.get(c.id)||mailContactReason(c,index.blocked,index.companyFacts.get(c.company_id)?.excluded)
+  ||(inlineBlocked.has(email)?'停发、退信或未允许联系':'');
+}
+function eligibleVisibleSelection(rows){
+ const index=directory(),inlineReasons=inlineMode?new Map(inlinePlan(contacts).skipped.map(s=>[s.contact.id,s.reason])):null;
+ return rows.filter(c=>!recipientChoiceReason(c,index,inlineReasons));
+}
+$('select-filtered').addEventListener('click',()=>{if(filterTimer||recipientLoadState!=='ready')return;selected=selectRows(selected,eligibleVisibleSelection(filtered()));render();});
+$('select-all-page').addEventListener('change',()=>{if(filterTimer||recipientLoadState!=='ready'){render();return;}const rows=filtered().slice((page-1)*pager.size,page*pager.size),check=$('select-all-page').checked;selected=selectRows(selected,check?eligibleVisibleSelection(rows):rows,check);render();});
 
 $('add-groups').addEventListener('click',()=>guarded('add-groups',()=>editGroups(false)));$('remove-groups').addEventListener('click',()=>guarded('remove-groups',()=>editGroups(true)));
 $('classify-selected').addEventListener('click',()=>guarded('classify-selected',async()=>{const rows=requireSelected(),ids=[...new Set(rows.map(c=>c.company_id))],data={},region=$('region-value').value.trim(),role=$('role-value').value;if(region)data.region=region;if(role)data.role=role;if(!Object.keys(data).length)throw Error('请填写地区或选择客户类型。');for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100),saved=await cloudRequest('freight_companies?id=in.'+encodeURIComponent('('+batch.join(',')+')'),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});const map=new Map(saved.map(c=>[c.id,c]));companies=companies.map(c=>map.get(c.id)||c);if(saved.length!==batch.length)throw Error('部分公司未保存，请刷新核对。');}renderFilterOptions();render();$('notice').textContent=`已更新 ${ids.length} 家公司的地区/类型。`;}));

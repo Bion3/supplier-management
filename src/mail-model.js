@@ -5,7 +5,7 @@ export function validEmail(value){return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z
 export function mailContactReason(contact,blocked,excluded=''){
  if(excluded)return excluded;
  const email=String(contact?.value||'').trim().toLowerCase();
- if(!validEmail(email)||contact.status==='失效')return '邮箱失效或格式无效';
+ if(contact?.channel!=='邮箱'||!validEmail(email)||contact.status==='失效')return '邮箱失效或格式无效';
  if(contact.status!=='有效')return '邮箱待核实';
  if(contact.email_allowed!==true||blocked?.has(email))return '停发、退信或未允许联系';
  return '';

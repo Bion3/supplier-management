@@ -1,4 +1,4 @@
-import {validEmail} from './mail-model.js';
+import {mailContactReason} from './mail-model.js';
 import {mailExclusionReason} from './crm-model.js';
 const address=value=>String(value||'').trim().toLowerCase();
 // A preview plan only: server-side permission and contact checks remain authoritative.
@@ -9,15 +9,13 @@ export function outreachPlan(chosen,contacts,messages=[],{onePerCompany=false,re
  const active=new Set(),recent=new Set();
  for(const m of messages){const email=address(m.recipient);if(['scheduled','sending','unknown'].includes(m.status))active.add(email);if(m.status==='sent'&&Date.parse(m.sent_at||m.created_at)>now-recentDays*86400000)recent.add(email);}
  const emails=new Set(),companies=new Set(),rows=[],skipped=[];
- for(const c of chosen){const email=address(c.value);let reason='';
-  if(companyMap.size&&mailExclusionReason(companyMap.get(c.company_id)))reason=mailExclusionReason(companyMap.get(c.company_id));
-  else if(c.channel!=='邮箱'||!validEmail(email))reason='邮箱格式无效';
-  else if(blocked.has(email)||c.email_allowed!==true)reason='停止联系或未允许联系';
-  else if(c.status!=='有效')reason='邮箱待核实或已失效';
-  else if(active.has(email))reason='正在排队或发送结果待核查';
-  else if(recentDays>0&&recent.has(email))reason='近期已联系';
-  else if(emails.has(email))reason='重复邮箱';
-  else if(onePerCompany&&c.company_id&&companies.has(c.company_id))reason='同公司其他邮箱';
+ for(const c of chosen){
+  const email=address(c.value);
+  let reason=mailContactReason(c,blocked,mailExclusionReason(companyMap.get(c.company_id)));
+  if(!reason&&active.has(email))reason='正在排队或发送结果待核查';
+  else if(!reason&&recentDays>0&&recent.has(email))reason='近期已联系';
+  else if(!reason&&emails.has(email))reason='重复邮箱';
+  else if(!reason&&onePerCompany&&c.company_id&&companies.has(c.company_id))reason='同公司其他邮箱';
   if(reason)skipped.push({contact:c,reason});else{rows.push(c);emails.add(email);if(c.company_id)companies.add(c.company_id);}
  }
  return {rows,skipped};

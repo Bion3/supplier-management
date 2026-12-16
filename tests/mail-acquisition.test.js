@@ -16,7 +16,7 @@ test('preview additions respect duplicate addresses, company limits, outreach hi
 test('outreach independently skips blocked, unverified, duplicate and other company mailboxes',()=>{
  const chosen=[contact('a'),contact('b','a'),contact('dup','x',{value:' A@EXAMPLE.COM '}),contact('c','c',{status:'待核实'}),contact('d')];
  const result=outreachPlan(chosen,[...chosen,contact('ban','z',{value:'D@example.com',email_allowed:false})],[],{now,onePerCompany:true});
- assert.deepEqual(result.rows.map(c=>c.id),['a']);assert.deepEqual(result.skipped.map(x=>x.reason),['同公司其他邮箱','重复邮箱','邮箱待核实或已失效','停止联系或未允许联系']);
+ assert.deepEqual(result.rows.map(c=>c.id),['a']);assert.deepEqual(result.skipped.map(x=>x.reason),['同公司其他邮箱','重复邮箱','邮箱待核实','停发、退信或未允许联系']);
  assert.equal(outreachPlan(chosen,chosen,[],{onePerCompany:false,now}).rows.length,3);
 });
 test('recent sends may be explicitly followed up but queued and uncertain emails always skip',()=>{
@@ -80,5 +80,5 @@ test('selected company mail blocks a normalized opted-out address outside the sc
  const c={id:'1',company_id:'a',channel:'邮箱',status:'有效',email_allowed:true,value:' Stop@Example.Test '};
  const plan=outreachPlan([c],[c],[],{blockedEmails:new Set(['stop@example.test'])});
  assert.equal(plan.rows.length,0);
- assert.match(plan.skipped[0].reason,/停止联系/);
+ assert.match(plan.skipped[0].reason,/停发/);
 });
