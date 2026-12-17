@@ -1,3 +1,4 @@
+import { mountCrmRegionOptions } from './crm-region-options.js';
 import {loadCountryCatalog} from './country-loader.js';
 import {countryCatalog,locationLabel} from './country-catalog.js';
 const countriesRequest=loadCountryCatalog();
@@ -322,6 +323,7 @@ $('company-all-dates').onclick=()=>{companyDateScope='all';page=1;load();};
 $('company-all-due').onclick=()=>{clearAllFilters();$('due').value='due';page=1;load();};
 $('apply-filters').onclick=()=>{page=1;load();};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=1;load();}});
+mountCrmRegionOptions($('crm-region-options'));
 for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
 $('contact-added-filter').addEventListener('change',()=>{$('contact-added-date-label').hidden=$('contact-added-filter').value!=='date';if($('contact-added-filter').value==='date'&&!$('contact-added-date').value)$('contact-added-date').value=chinaDate();});
 function fillGroups(){

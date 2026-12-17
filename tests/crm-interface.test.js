@@ -80,3 +80,19 @@ test('bulk mail permission lists only scoped email addresses and deduplicates by
  {id:'x',company_id:'not-selected',channel:'邮箱',value:'offscope@example.test',status:'有效'}
  ]),[{id:'b1',email:'ops@example.test',status:'有效',allowed:false,company:'Other'}]);
 });
+
+test('CRM region suggestions and server aliases share the same bilingual entries',async()=>{
+ const {CRM_REGIONS,crmRegionLabel,mountCrmRegionOptions}=await import('../src/crm-region-options.js');
+ const sql=read('supabase/migrations/20261217072434_crm_bilingual_region_filter.sql');
+ const list={ownerDocument:{createElement:()=>({})},replaceChildren(...options){this.options=options;}};
+ mountCrmRegionOptions(list);
+ assert.equal(list.options[0].value,'汉堡 / Hamburg');
+ assert.equal(new Set(list.options.map(o=>o.value)).size,CRM_REGIONS.length);
+ for(const region of CRM_REGIONS){
+  const expected=[...region,crmRegionLabel(region)].map(s=>"'"+s.toLowerCase().replaceAll("'","''")+"'").join(',');
+  assert.ok(sql.includes('array['+expected+']'),crmRegionLabel(region));
+ }
+ const html=read('crm.html');
+ assert.match(html,/<input id="region-filter" list="crm-region-options"/);
+ assert.match(html,/<datalist id="crm-region-options">/);
+});
