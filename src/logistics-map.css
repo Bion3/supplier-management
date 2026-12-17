@@ -18,3 +18,17 @@
 @keyframes logistics-route-flow{to{stroke-dashoffset:-80}}
 @media(prefers-reduced-motion:reduce){.route[data-route-kind="land"]{animation:none;stroke-dasharray:none}}
 @media(max-width:600px){.corridor-tools label{flex:1 1 42%;min-width:0}.corridor-tools label:has(#station-search){flex-basis:100%}.corridor-tools select,.corridor-tools input{min-width:0;width:100%}.map-caption #node-count{display:inline}}
+
+.corridor-layout{align-items:start;grid-template-columns:minmax(0,1fr) minmax(280px,340px)}
+#corridor-detail{min-width:0}
+.map-suppliers h3{margin:.75rem 0 .2rem;font-size:15px}
+#corridor-detail .map-suppliers p{margin:.2rem 0 .6rem;font-size:13px;color:#52696d}
+#corridor-detail .map-supplier-list{max-height:430px;overflow:auto;padding:0;margin:0 0 .5rem;list-style:none}
+.map-supplier-list li{overflow-wrap:anywhere;padding:6px 3px;border-top:1px solid #e6efee}
+.map-supplier-list li>a{color:#135d56}
+.map-supplier-list small{display:block;color:#52696d}
+.map-supplier-state{display:inline-block;border-radius:8px;padding:0 5px;background:#fff1d8;color:#774a06}
+.map-supplier-state.active{background:#dcefe7;color:#1f6252}
+.station-routes{margin-top:12px;font-size:13px}
+.station-routes summary{cursor:pointer}
+@media(max-width:1050px){.corridor-layout{grid-template-columns:minmax(0,1fr)}}

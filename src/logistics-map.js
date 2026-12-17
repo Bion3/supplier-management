@@ -1,3 +1,4 @@
+import {stationSupplierPanel} from './map-station-suppliers.js';
 import {stationNamesEn,mapTerms,corridorEnglish} from './logistics-map-locale.js';
 import {regions} from './logistics-regions.js';
 import {corridors,sharedRouteColor} from './logistics-corridors.js';
@@ -66,7 +67,18 @@ function renderStations(){
  const label=el('text',{x:box.x,y:box.y,class:'station-label'},markers);label.style.fontSize=font+'px';label.style.strokeWidth=2.8*scale+'px';label.textContent=stationName(h);
  }
 }
-function showStation(id){focusedStation=id;const h=nodes[id],detail=$('corridor-detail');detail.replaceChildren();const title=document.createElement('h2');title.textContent=stationName(h);detail.append(title);const related=corridors.filter(c=>c.segments.some(s=>s.nodes.includes(id)));const p=document.createElement('p');p.textContent=tr(related.length?'关联物流通道':'区域参考节点，尚未关联通道');detail.append(p);for(const c of related){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});detail.append(b);}}
+function showStation(id){
+ focusedStation=id;
+ const h=nodes[id],detail=$('corridor-detail');detail.replaceChildren();
+ const title=document.createElement('h2');title.textContent=stationName(h);detail.append(title,stationSupplierPanel(id,language));
+ const related=corridors.filter(c=>c.segments.some(s=>s.nodes.includes(id)));
+ if(related.length){
+  const links=document.createElement('details');links.className='station-routes';
+  const summary=document.createElement('summary');summary.textContent=tr('关联物流通道');links.append(summary);
+  for(const c of related){const b=document.createElement('button');b.className='secondary station-route';b.textContent=cName(c);b.onclick=()=>select(c.id,{fit:true});links.append(b);}
+  detail.append(links);
+ }
+}
 
 function showShared(edge){
  focusedStation=null;
@@ -101,6 +113,7 @@ function fitStations(ids){
 }
 function locateStation(id){
  stationFilter=id;draw();fitStations([id]);showStation(id);
+ if(matchMedia('(max-width:1050px)').matches)$('corridor-detail').scrollIntoView({block:'nearest'});
 }
 function fitRegion(){
  if(regionId==='all'){setView(routeOverviewView);return;}
