@@ -1,6 +1,12 @@
 import {routes as networkLinks} from './logistics-base-network.js';
 
 export const extraHubs = [
+  {id:'absheronport',label:'阿布歇隆物流港',en:'Absheron Port',lon:49.75416,lat:40.32385,aliases:['Abşeron','Lokbatan']},
+  {id:'alyatstation',label:'阿拉特站',en:'Alyat Station',lon:49.40764,lat:39.97679,aliases:['Alat Station','Ələt']},
+  {id:'akhalkalaki',label:'阿哈尔卡拉基',en:'Akhalkalaki',lon:43.56,lat:41.33},
+  {id:'tatvan',label:'塔特万',en:'Tatvan',lon:42.2972,lat:38.5135},
+  {id:'van',label:'凡城',en:'Van',lon:43.3085,lat:38.517,aliases:['凡湖','Lake Van']},
+  {id:'kapikoy',label:'卡珀柯伊口岸',en:'Kapıköy',lon:44.29524,lat:38.51010,aliases:['卡皮柯伊','Kapikoy']},
   {
     "id": "astrakhan",
     "label": "阿斯特拉罕",
@@ -261,6 +267,7 @@ const featuredCorridors = [
         "nodes": [
           "baku",
           "tbilisi",
+          "akhalkalaki",
           "kars",
           "istanbul"
         ],
@@ -332,6 +339,7 @@ const featuredCorridors = [
           "astrakhan",
           "makhachkala",
           "baku",
+          "alyatstation",
           "astara"
         ],
         "kind": "land"
@@ -449,6 +457,7 @@ const featuredCorridors = [
         "nodes": [
           "baku",
           "tbilisi",
+          "akhalkalaki",
           "kars",
           "istanbul"
         ],
@@ -630,11 +639,33 @@ const networkFamilies=[
   ],extraSegments:[{nodes:['kunming','guiyang','huaihua','zhuzhou','wuhan'],kind:'land'}],
   accepts:r=>r.kind==='feeder'},
 ];
+const tehranConnections=[
+ {
+  id:17,name:'阿塞拜疆—伊朗（经阿斯塔拉）',en:'Azerbaijan–Iran via Astara',color:'#bc3048',status:'铁路＋公路衔接',
+  note:'阿斯塔拉—拉什特铁路尚未贯通，此段按公路接驳示意；全线不代表直达班列或可订舱。',
+  sources:[
+   {label:'Absheron Logistics Center',url:'https://absheronport.az/en/page/haqqimizda/about-the-center'},
+   {label:'阿塞拜疆总统府 · 南北走廊 / Azerbaijan · North–South Corridor',url:'https://president.az/en/pages/view/azerbaijan/silkroad'}
+  ],
+  segments:[{nodes:['absheronport','baku','alyatstation','astara'],kind:'land'},{nodes:['astara','rasht'],kind:'road'},{nodes:['rasht','tehran'],kind:'land'}]
+ },
+ {
+  id:18,name:'巴库—德黑兰（经格鲁吉亚、土耳其）',en:'Baku–Tehran via Georgia & Türkiye',color:'#007c93',status:'铁路＋公路＋铁路渡轮',
+  note:'卡尔斯—塔特万按公路接驳示意；塔特万—凡城为凡湖铁路渡轮，经卡珀柯伊口岸衔接伊朗铁路。不代表直达班列或可订舱。',
+  sources:[
+   {label:'阿塞拜疆总统府 · 巴库—第比利斯—卡尔斯铁路 / Baku–Tbilisi–Kars Railway',url:'https://president.az/en/articles/view/25639'},
+   {label:'TCDD · 土耳其铁路网 / Turkish railway network',url:'https://static.tcdd.gov.tr/webfiles/userfiles/files/sebekebildirimi/2026/321101.pdf#page=4'},
+   {label:'TCDD · 凡湖铁路渡轮 / Lake Van rail ferry',url:'https://static.tcdd.gov.tr/webfiles/userfiles/files/ingilizce/sebekebildirimi/2024/6358i.pdf'}
+  ],
+  segments:[{nodes:['baku','tbilisi','akhalkalaki','kars'],kind:'land'},{nodes:['kars','tatvan'],kind:'road'},{nodes:['tatvan','van'],kind:'sea'},{nodes:['van','kapikoy','tehran'],kind:'land'}]
+ }
+];
+
 export const corridors=[...featuredCorridors,...networkFamilies.map(({accepts,extraSegments=[],...family})=>({
  ...family,overviewSummary:false,
  segments:[...networkLinks.filter(r=>!Object.hasOwn(supersededNetworkLinks,r.id)&&accepts(r))
    .map(r=>({nodes:r.points,via:r.via,kind:r.mode==='multimodal'?'sea':'land',networkId:r.id})),...extraSegments]
-}))];
+})),...tehranConnections];
 
 export function corridorNodeIds(selected='all') {
   return [...new Set(corridors.filter(c=>selected==='all'||String(c.id)===String(selected)).flatMap(c=>c.segments.flatMap(s=>s.nodes)))];
@@ -646,7 +677,7 @@ export const sharedRouteColor='#516b76';
 export function corridorEdges(catalog=corridors){
  const edges=new Map();
  for(const corridor of catalog)for(const segment of corridor.segments){
-  const kind=segment.kind==='road'?'land':segment.kind;
+  const {kind}=segment;
   for(let i=1;i<segment.nodes.length;i++){
    const [a,b]=[segment.nodes[i-1],segment.nodes[i]].sort();
    if(a===b)continue;

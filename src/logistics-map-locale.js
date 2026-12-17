@@ -48,6 +48,8 @@ export const mapTerms={
   "区域点位仅供定位，未标注连线不代表已开通运输服务。": "Regional nodes are location references only; they do not imply an operating transport service."
 };
 export const corridorEnglish={
+  17:{name:'Azerbaijan–Iran via Astara',status:'Rail and road connection',note:'The Astara–Rasht railway is not complete, so this segment is shown as a road connection. This is not a direct train or a booking commitment.'},
+  18:{name:'Baku–Tehran via Georgia & Türkiye',status:'Rail, road and rail ferry',note:'Kars–Tatvan is shown as a road connection. The Lake Van rail ferry links Tatvan and Van; the route connects to the Iranian railway via Kapıköy. This is not a direct train or a booking commitment.'},
   13:{name:'China–Europe rail connections',status:'Rail network schematic',note:'Western border gateways connect to the European trunk and distribution network. The map does not guarantee border access, departure dates or bookings.'},
   14:{name:'China–Russia rail corridors',status:'Rail network schematic',note:'The Manzhouli and Erenhot directions connect to Russia’s inland railway network. Operations and border status must be confirmed for each shipment.'},
   15:{name:'Central Asia and Caspian connections',status:'Multimodal network schematic',note:'Connections between western China, Central Asian hubs and Caspian interchange points. Land and Caspian legs need separate confirmation.'},
@@ -103,4 +105,4 @@ export const corridorEnglish={
     "note": "Kashgar–Kyrgyzstan–Uzbekistan, with potential connections to the Middle Corridor and Iran corridor."
   }
 };
-export const normalizeSearch=value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").toLowerCase();
+export const normalizeSearch=value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").replace(/ı/g,"i").toLowerCase();

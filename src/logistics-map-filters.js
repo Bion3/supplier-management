@@ -9,7 +9,7 @@ const corridorIds=new Set(corridors.map(c=>String(c.id)));
 const regionIds=new Set(regions.map(r=>r.id));
 const normalize=value=>normalizeSearch(String(value??'').trim().slice(0,100));
 const stationIndex=Object.values(nodes).map(node=>{
- const names=[node.label,node.id,node.en||stationNamesEn[node.id]].filter(Boolean).map(normalize);
+ const names=[node.label,node.id,node.en||stationNamesEn[node.id],...(node.aliases||[])].filter(Boolean).map(normalize);
  return {node,names};
 });
 

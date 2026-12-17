@@ -24,6 +24,7 @@ function queueStations(){
 }
 const path=coords=>coords.map((p,i)=>(i?'L':'M')+project(p).join(',')).join(' ');
 const edgePaths=new WeakMap();
+const modeDash={land:'none',sea:'2 6',road:'5 4',planned:'10 6'};
 function draw(){
  scope=mapScope(selected,regionId,stationFilter);
  stationFilter=scope.focus;
@@ -33,8 +34,8 @@ function draw(){
   const color=chosen?.color||(shared?sharedRouteColor:edge.corridors[0].color);
   if(!edgePaths.has(edge))edgePaths.set(edge,routeEdgePath(edge,nodes));
   const d=edgePaths.get(edge);
-  el('path',{d,class:'route-base',stroke:color,'stroke-dasharray':edge.kind==='land'?'none':edge.kind==='sea'?'2 6':'9 6','aria-hidden':'true'},lines);
-  el('path',{d,class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2',opacity:'.9','stroke-dasharray':edge.kind==='sea'?'2 6':edge.kind==='planned'?'9 6':'none','data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
+  el('path',{d,class:'route-base',stroke:color,'stroke-dasharray':modeDash[edge.kind],'aria-hidden':'true'},lines);
+  el('path',{d,class:'route'+(shared?' shared-route':''),stroke:color,'stroke-width':'2',opacity:'.9','stroke-dasharray':modeDash[edge.kind],'data-corridor-edge':edge.corridors.map(c=>c.id).join(','),'data-route-kind':edge.kind},lines);
   const hit=el('path',{d,class:'route route-hit',stroke:'transparent','stroke-width':'13'},lines);
   const t=el('title',{},hit);t.textContent=edge.corridors.map(cName).join(' / ');
   const openEdge=()=>{if(chosen)select(chosen.id,{fit:true});else if(shared&&!stationFilter)showShared(edge);else select(edge.corridors[0].id,{fit:true});};
@@ -108,7 +109,8 @@ function select(id,{fit=false}={}){
 function fitStations(ids){
  const points=ids.map(id=>project([nodes[id].lon,nodes[id].lat]));
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
- const w=Math.max(170,(maxX-minX)*1.22),h=Math.max(135,(maxY-minY)*1.32,w*.53);
+ const local=selected==='17'||selected==='18'||ids.length===1;
+ const w=Math.max(local?54:170,(maxX-minX)*1.3),h=Math.max(local?50:135,(maxY-minY)*1.38,w*.53);
  setView([(minX+maxX-w)/2,(minY+maxY-h)/2,w,h]);
 }
 function locateStation(id){
@@ -133,7 +135,7 @@ $('full-view').onclick=()=>{
  regionId='all';$('map-region').value='all';$('station-browser').open=false;select('all',{fit:true});
 };
 $('caspian-view').onclick=()=>regionView('caspian');
-function zoom(f){const w=Math.max(160,Math.min(1400,view[2]*f)),h=w*view[3]/view[2];setView([view[0]+(view[2]-w)/2,view[1]+(view[3]-h)/2,w,h]);}
+function zoom(f){const w=Math.max(38,Math.min(1400,view[2]*f)),h=w*view[3]/view[2];setView([view[0]+(view[2]-w)/2,view[1]+(view[3]-h)/2,w,h]);}
 $('zoom-in').onclick=()=>zoom(.8);$('zoom-out').onclick=()=>zoom(1.25);svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9);},{passive:false});
 let drag;svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,v:[...view]};if(!e.target.classList.contains('route')&&!e.target.classList.contains('station'))svg.setPointerCapture(e.pointerId);});svg.addEventListener('pointermove',e=>{if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;const r=svg.getBoundingClientRect(),scale=Math.max(view[2]/r.width,view[3]/r.height);setView([drag.v[0]-(e.clientX-drag.x)*scale,drag.v[1]-(e.clientY-drag.y)*scale,view[2],view[3]]);});svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);svg.addEventListener('pointerleave',()=>drag=null);
 function renderSearch(){

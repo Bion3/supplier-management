@@ -32,3 +32,5 @@
 .station-routes{margin-top:12px;font-size:13px}
 .station-routes summary{cursor:pointer}
 @media(max-width:1050px){.corridor-layout{grid-template-columns:minmax(0,1fr)}}
+
+.corridor-legend .road{border:0;height:3px;background:repeating-linear-gradient(90deg,#647681 0 5px,transparent 5px 9px)}

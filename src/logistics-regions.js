@@ -26,7 +26,7 @@ russia:'moscow stpetersburg zabaikalsk chita irkutsk novosibirsk yekaterinburg n
 china:'guiyang huaihua zhuzhou xian zhengzhou wuhan yiwu shenzhen alashankou khorgos suzhou nanjing chengdu manzhouli erlian xuzhou shijiazhuang jinan shenyang changchun harbin kashgar shanghai ningbo kunming nanning mohan',
 central:'almaty tashkent aktau dostyk altynkol ashgabat mary atyrau beineu bereket turkmenbashi bukhara sarakhs termez kyrgyz andijan kuryk astana bishkek dushanbe samarkand shymkent saryagash',
 southeast:'vientiane luangprabang bangkok laemchabang hanoi haiphong hochiminh phnompenh sihanoukville yangon kualalumpur portklang singapore jakarta surabaya manila boten',
-westasia:'baku tehran istanbul incheh astara rasht anzali abbas tbilisi kars poti jebel riyadh jordan haifa faw baghdad mosul alat',
+westasia:'absheronport alyatstation akhalkalaki tatvan van kapikoy baku tehran istanbul incheh astara rasht anzali abbas tbilisi kars poti jebel riyadh jordan haifa faw baghdad mosul alat',
 southasia:'mumbai torghundi mazar kharlachi karachi islamabad gwadar herat'
 };
 export function nodeInRegion(node,region){
