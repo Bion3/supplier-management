@@ -1,6 +1,6 @@
-import { mountCrmRegionOptions } from './crm-region-options.js';
+import {crmLocationFilters,installCrmLocationFilter} from './crm-location-filter.js';
 import {loadCountryCatalog} from './country-loader.js';
-import {countryCatalog,locationLabel} from './country-catalog.js';
+import {countryCatalog,locationLabel,onCountryChange} from './country-catalog.js';
 const countriesRequest=loadCountryCatalog();
 import {contactAddedRange,contactAddedLabel} from './crm-contact-dates.js';
 import {companyDirectoryTypes} from './crm-directories.js';
@@ -59,7 +59,7 @@ async function all(table,order='id.asc',columns='*'){
  for(let offset=0;;offset+=500){const rows=await cloudRequest(`${table}${table.includes('?')?'&':'?'}select=${columns}&order=${order}&limit=500&offset=${offset}`);result.push(...rows);if(rows.length<500)return result;}
 }
 function authUI(){syncAuthShell();}
-function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));const scoped=crmViewFilters(customerView,{...value,priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});return {...scoped,...(crmRecentScope(customerView,companyDateScope,scoped)?{_recent:true}:{})};}
+function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));const scoped=crmViewFilters(customerView,{...value,...crmLocationFilters($('region-country-filter').value,$('region-filter').value),priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});return {...scoped,...(crmRecentScope(customerView,companyDateScope,scoped)?{_recent:true}:{})};}
 const rpcPage=(body,signal)=>{
  const {_recent,...actual}=body.p_filters||{};
  return cloudRequest('rpc/'+(_recent?'freight_crm_recent_workspace':'freight_crm_page'),{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(actual)}),signal});
@@ -323,8 +323,9 @@ $('company-all-dates').onclick=()=>{companyDateScope='all';page=1;load();};
 $('company-all-due').onclick=()=>{clearAllFilters();$('due').value='due';page=1;load();};
 $('apply-filters').onclick=()=>{page=1;load();};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=1;load();}});
-mountCrmRegionOptions($('crm-region-options'));
-for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
+const locationFilter=installCrmLocationFilter({country:$('region-country-filter'),city:$('region-filter'),list:$('crm-region-options'),catalog:countryCatalog,loadCities:p_country=>cloudRequest('rpc/freight_crm_city_options',{method:'POST',body:JSON.stringify({p_country})})});
+onCountryChange(locationFilter.updateCountries);
+for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
 $('contact-added-filter').addEventListener('change',()=>{$('contact-added-date-label').hidden=$('contact-added-filter').value!=='date';if($('contact-added-filter').value==='date'&&!$('contact-added-date').value)$('contact-added-date').value=chinaDate();});
 function fillGroups(){
  const select=$('group-filter'),previous=select.value,options=(facets?.groups||[]).map(r=>({...r,isBatch:/^[A-Z][A-Z0-9-]*-\d{8}$/.test(r.name)}));
@@ -352,7 +353,7 @@ function syncCompanySelection(){
  for(const id of ['bulk-mail-permission','mail-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts'])$(id).disabled=!canBatch;
  $('bulk-email-verification').disabled=!listCurrent||selectRequest?.generation===generation||!listTotal;
 }
-$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;page=1;}
+$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
 $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
 installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace});

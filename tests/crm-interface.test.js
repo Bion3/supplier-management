@@ -9,7 +9,7 @@ test('CRM keeps four primary filters and one batch-stage editor',()=>{
  const html=read('crm.html'),ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
  const primary=html.slice(html.indexOf('<div class="toolbar">'),html.indexOf('<details class="crm-filters">'));
- assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-filter','due']);
+ assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-country-filter','region-filter','due']);
  assert.match(primary,/id="clear-filters"/);
  for(const id of ['source-filter','directory-filter','contact-filter','mail-group-filter']) assert.match(html,new RegExp('id="'+id+'"'));
  assert.doesNotMatch(html,/id="(?:bulk-stage|apply-bulk-stage)"/);
@@ -95,4 +95,13 @@ test('CRM region suggestions and server aliases share the same bilingual entries
  const html=read('crm.html');
  assert.match(html,/<input id="region-filter" list="crm-region-options"/);
  assert.match(html,/<datalist id="crm-region-options">/);
+});
+
+test('CRM builds a country-only or country-plus-city filter, never an unscoped city',async()=>{
+ const {crmLocationFilters}=await import('../src/crm-location-filter.js');
+ assert.deepEqual(crmLocationFilters('','汉堡'),{});
+ assert.deepEqual(crmLocationFilters('DE',' '),{region_country:'DE'});
+ assert.deepEqual(crmLocationFilters('DE',' 汉堡 / Hamburg '),{region_country:'DE',region_city:'汉堡 / Hamburg'});
+ assert.match(read('crm.html'),/<select id="region-country-filter">/);
+ assert.match(read('crm.html'),/<input id="region-filter"[^>]+disabled>/);
 });

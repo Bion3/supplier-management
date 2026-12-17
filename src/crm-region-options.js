@@ -20,9 +20,9 @@ export const CRM_REGIONS = [
  ['郑州','Zhengzhou','郑州市','鄭州'],['重庆','Chongqing','重庆市','重慶'],
  ['成都','Chengdu','成都市'],['义乌','Yiwu','义乌市','義烏']
 ];
-export const crmRegionLabel = ([zh,en]) => zh+' / '+en;
-export function mountCrmRegionOptions(list){
- list.replaceChildren(...CRM_REGIONS.map(region=>{
+export const crmRegionLabel = ([zh,en]) => en ? zh+' / '+en : zh;
+export function mountCrmRegionOptions(list,regions=CRM_REGIONS){
+ list.replaceChildren(...regions.map(region=>{
   const item=list.ownerDocument.createElement('option');
   item.value=crmRegionLabel(region);
   return item;
