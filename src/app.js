@@ -1,9 +1,11 @@
+import {installEnterpriseGroup} from './enterprise-group.js';
 import {loadCountryCatalog} from './country-loader.js';
 await loadCountryCatalog();
 import {regions,countries,countryInfo,countryLabel,normalizeCountry,supplierRegion} from './supplier-geography.js';
 import {addPagerAfter} from './pagination.js';
 import {login,logout,currentUser,supplierPage,supplierSummary,saveSupplier,syncAuthShell} from './cloud.js';
 import {categories,validateSupplier,statuses} from './suppliers.js';
+const openEnterpriseGroup=installEnterpriseGroup();
 const $ = id => document.getElementById(id);
 const linkedSupplier=new URLSearchParams(location.search).get('supplier');
 let supplierFocus=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linkedSupplier||'')?linkedSupplier:'';
@@ -106,7 +108,7 @@ async function loadPage(){
   const last=Math.max(1,Math.ceil(result.total/pager.size));
   if(page>last){page=last;return loadPage();}
   suppliers=result.rows;total=result.total;hasPage=true;
-  render();$('add').disabled=false;$('notice').textContent=supplierFocus?'站点关联供应商。点击清除筛选返回全部。':'供应商列表已更新。';
+  render();$('add').disabled=false;$('notice').textContent=supplierFocus?'已定位指定供应商。点击清除筛选返回全部。':'供应商列表已更新。';
  }catch(error){
   if(id!==requestId||currentUser()?.id!==user)return;
   $('notice').textContent=(hasPage?'刷新失败，保留上次列表。':'读取失败。')+error.message+' 请点击刷新重试。';
@@ -150,6 +152,7 @@ function render() {
     if(s.phone) {const link=document.createElement('a');link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');phone.replaceChildren(link);}
     const status = cell(''), badge = document.createElement('span'); badge.className = `badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`; badge.textContent = s.status; status.append(badge);
     const action = cell(''), button = document.createElement('button'); button.className = 'secondary'; button.textContent = '编辑'; button.setAttribute('aria-label', `编辑 ${s.name}`); button.addEventListener('click', () => openEditor(s)); action.append(button);
+    const groupButton=document.createElement('button');groupButton.type='button';groupButton.className='secondary';groupButton.textContent='关联企业';groupButton.addEventListener('click',()=>openEnterpriseGroup('supplier',s.id,s.name));action.append(groupButton);
     const category=cell(''),categoryBadge=document.createElement('span');categoryBadge.className='category-badge';categoryBadge.textContent=s.category||'其他';category.append(categoryBadge);
     const location=cell(countryLabel(s.country)||'—');if(s.city?.trim()){const city=document.createElement('small');city.textContent=s.city.trim();location.append(city);}
     tr.append(name,category,cell(supplierRegion(s)||'未分类'),location,contact,phone,email,status,action); $('rows').append(tr);

@@ -47,3 +47,14 @@ html.workspace-embedded body>main{width:100%;margin:0;max-width:none}
 .workflow-status--warning{background:#fff0cf;color:#754506}
 .workflow-status--danger{background:#fce8e8;color:#8f2630}
 .workflow-status--neutral{background:#edf2f4;color:#40515b}
+
+.enterprise-group-dialog{max-width:620px;overflow-wrap:anywhere}
+.enterprise-group-dialog .dialog-heading{gap:12px;margin-bottom:12px}
+.enterprise-group-dialog .dialog-heading button{flex-shrink:0}
+.enterprise-group-dialog h2{font-size:19px}
+.enterprise-group-dialog ul{padding-inline-start:20px}
+.enterprise-group-dialog li{padding:5px 0}
+.enterprise-group-dialog a{color:#176c63}
+.enterprise-group-dialog details,.enterprise-group-dialog form{margin:12px 0}
+.enterprise-group-dialog label{margin:8px 0}
+.enterprise-group-dialog button+button{margin-inline-start:6px}
