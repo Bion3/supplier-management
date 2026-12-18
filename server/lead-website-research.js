@@ -55,7 +55,7 @@ function decode(s){return s.replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(+n)).
 function getContactLinks(html,base){
  const links=[];const rx=/<a\b[^>]*href\s*=\s*["']([^"'<>]{1,400})["'][^>]*>/gi;let m;
  while((m=rx.exec(html))&&links.length<8){
-  try{const u=new URL(decode(m[1]),base);if(u.origin!==base.origin||!/contact|kontakt|impressum|about|ueber-uns|über-uns|team|legal/i.test(u.pathname)||!websiteUrl(u.href))continue;
+  try{const u=new URL(decode(m[1]),base);if(u.origin!==base.origin||!/contact|kontakt|kontakty|impressum|about|ueber-uns|über-uns|team|legal|contatti|contacto|iletisim|联系我们|联络|контакт/i.test(decodeURIComponent(u.pathname))||!websiteUrl(u.href))continue;
    if(!links.some(x=>x.href===u.href))links.push(u);
   }catch{}
  }
@@ -77,7 +77,7 @@ function extract(html,url){
  }
  for(const match of decode(html).matchAll(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi))add('email',match[0]);
  for(const match of html.matchAll(/href\s*=\s*["']tel:([^"'<>]+)["']/gi)){
-  try{add('phone',decodeURIComponent(match[1]));}catch{add('phone',match[1]);}
+  try{add('phone',decodeURIComponent(match[1]),'official_website_tel_link');}catch{add('phone',match[1],'official_website_tel_link');}
  }
  // Schema.org JSON-LD Organization/LocalBusiness can carry official published contacts.
  // Parse only objects from the same page, never follow third-party URLs embedded in JSON-LD.
@@ -104,14 +104,14 @@ export function extractWebsiteContactsForTest(html,website){
  return extract(String(html),new URL(website));
 }
 
-export async function researchWebsite(website){
+export async function researchWebsite(website,{requestRead=fetchSafe}={}){
  const home=websiteUrl(website);if(!home)throw Error('目前只支持正常的 HTTPS 企业官网');
  // Reduce scope to public homepage and at most two linked pages, same origin only.
  const root=new URL('/',home),pages=[home];const seen=new Set(),contacts=[],evidence=[],errors=[];
  for(let i=0;i<pages.length&&seen.size<3;i++){
   const url=pages[i];if(seen.has(url.href))continue;seen.add(url.href);
   try{
-   const html=await fetchSafe(url),items=extract(html,url);evidence.push({url:url.href,found:items.length,checked_at:new Date().toISOString()});
+   const html=await requestRead(url),items=extract(html,url);evidence.push({url:url.href,found:items.length,checked_at:new Date().toISOString()});
    for(const item of items)if(!contacts.some(x=>x.type===item.type&&x.value.toLowerCase()===item.value.toLowerCase()))contacts.push(item);
    if(i===0||(url.pathname==='/'&&seen.size<=2)){
     const linked=getContactLinks(html,url).slice(0,2);

@@ -1,3 +1,4 @@
+import {createCrmWebsitePreview} from '../server/crm-website-preview.js';
 import {classifyWebsiteError} from '../src/lead-enrich-outcomes.js';
 import {contactAlreadyChecked,contactClueKey} from '../server/contact-check.js';
 import {createExhibitorContactCompletion} from '../server/exhibitor-contact-completion.js';
@@ -10,6 +11,7 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 export async function POST(request){
  try{
   const probe=await request.clone().json().catch(()=>({}));
+  if(probe?.action==='preview-crm-website')return createCrmWebsitePreview()(request,probe);
   if(probe?.action==='drain')return createContactDrain()(request);
   if(probe?.action==='start-map-job')return createMapDispatcher()(request);
   if(probe?.action==='enrich-exhibitor')return createExhibitorContactCompletion()(request);
