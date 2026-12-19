@@ -14,6 +14,7 @@ export function draftSendPlan(rows,contacts,companies=[]){
  for(const m of rows){
   const email=String(m.recipient||'').trim().toLowerCase(),contact=byId.get(m.contact_id);let reason='';
   if(m.status!=='draft')reason='不是待发送草稿';
+  else if(m.supplier_id)reason='供应商邮件请逐封查看并发送';
   else if(byCompany.size&&mailExclusionReason(byCompany.get(m.company_id)))reason=mailExclusionReason(byCompany.get(m.company_id));
   else if(!validEmail(email))reason='邮箱格式无效';
   else if(!contact||contact.company_id!==m.company_id||contact.channel!=='邮箱'||contact.value.trim().toLowerCase()!==email)reason='联系人不匹配';
@@ -161,7 +162,7 @@ export function installDraftBulk(ctx){
    const stages={preparing:'准备正文，尚未提交',submitting:'已进入 SMTP 提交阶段',accepted:'SMTP 已接受',reviewed_sent:'人工核实已发'};
    const details=[stages[m.send_stage],m.sender_address,m.error].filter(Boolean).join(' · ');
    const time=td(new Date(m.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}));if(m.sent_at){const sent=document.createElement('small');sent.style.display='block';sent.textContent='发送 · '+chinaInput(m.sent_at).replace('T',' ');time.append(sent);}
-   tr.append(selectCell,time,td(m.recipient),td(m.subject),deliveryCell(m),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(details||'—'),reply,action);$('history').append(tr);
+   tr.append(selectCell,time,td(m.recipient),td(m.supplier_id?'供应商 · '+m.subject:m.subject),deliveryCell(m),td(m.scheduled_at?chinaInput(m.scheduled_at).replace('T',' '):'—'),td(details||'—'),reply,action);$('history').append(tr);
   }
   const selection=reviewActions?reviewChosen:chosen,selectable=pageRows.filter(m=>reviewActions?reviewable(m):m.status==='draft'),count=selectable.filter(m=>selection.has(m.id)).length;
   $('draft-select-page').setAttribute('aria-label',reviewActions?'选择本页可处理邮件':'选择当前页草稿');

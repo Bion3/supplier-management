@@ -58,3 +58,5 @@ html.workspace-embedded body>main{width:100%;margin:0;max-width:none}
 .enterprise-group-dialog details,.enterprise-group-dialog form{margin:12px 0}
 .enterprise-group-dialog label{margin:8px 0}
 .enterprise-group-dialog button+button{margin-inline-start:6px}
+
+.supplier-compose-link{display:inline-block;border-radius:6px;text-decoration:none;white-space:nowrap;margin-inline:2px;padding:5px 8px}

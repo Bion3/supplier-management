@@ -1,3 +1,5 @@
+import {supplierMailURL} from './supplier-mail.js';
+import {validEmail} from './mail-model.js';
 import {installEnterpriseGroup} from './enterprise-group.js';
 import {loadCountryCatalog} from './country-loader.js';
 await loadCountryCatalog();
@@ -148,11 +150,17 @@ function render() {
     const tr = document.createElement('tr');
     const name = cell(s.name); if(s.routes?.trim()){const route=document.createElement('small');route.textContent=s.routes;name.append(route);}
     const contact=cell(s.contact||'—'), phone=cell(s.phone||'—'), email=cell(s.email||'—');
-    if(s.email) {const link=document.createElement('a');link.textContent=s.email;link.href='mailto:'+s.email;email.replaceChildren(link);}
+    const mailURL=supplierMailURL(s.id);
+    if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
+      const link=document.createElement('a');link.textContent=s.email;link.href=mailURL;link.setAttribute('aria-label','给 '+s.name+' 写邮件');email.replaceChildren(link);
+    }
     if(s.phone) {const link=document.createElement('a');link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');phone.replaceChildren(link);}
     const status = cell(''), badge = document.createElement('span'); badge.className = `badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`; badge.textContent = s.status; status.append(badge);
     const action = cell(''), button = document.createElement('button'); button.className = 'secondary'; button.textContent = '编辑'; button.setAttribute('aria-label', `编辑 ${s.name}`); button.addEventListener('click', () => openEditor(s)); action.append(button);
     const groupButton=document.createElement('button');groupButton.type='button';groupButton.className='secondary';groupButton.textContent='关联企业';groupButton.addEventListener('click',()=>openEnterpriseGroup('supplier',s.id,s.name));action.append(groupButton);
+    if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
+      const link=document.createElement('a');link.className='secondary supplier-compose-link';link.textContent='写邮件';link.href=mailURL;action.append(link);
+    }
     const category=cell(''),categoryBadge=document.createElement('span');categoryBadge.className='category-badge';categoryBadge.textContent=s.category||'其他';category.append(categoryBadge);
     const location=cell(countryLabel(s.country)||'—');if(s.city?.trim()){const city=document.createElement('small');city.textContent=s.city.trim();location.append(city);}
     tr.append(name,category,cell(supplierRegion(s)||'未分类'),location,contact,phone,email,status,action); $('rows').append(tr);

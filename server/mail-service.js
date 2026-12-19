@@ -1,3 +1,4 @@
+import {isSupplierPurpose,validateSupplierMail} from '../src/supplier-mail.js';
 import {verifyPendingContacts} from './mail-contact-verification.js';
 import {deliveryContent} from './mail-delivery-content.js';
 import {mailAssetIds} from '../src/mail-content.js';
@@ -24,7 +25,7 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   if(rows.length!==1)throw Error('客户公司资料不存在。');
   const reason=mailExclusionReason(rows[0]);if(reason)throw Error(reason);
  }
- async function check(d,token){validateMail(d.subject,d.body);if(!validEmail(d.recipient))throw Error('收件邮箱格式无效。');
+ async function check(d,token){if(d.supplier_id||isSupplierPurpose(d.purpose))throw Error('供应商邮件请通过后台队列提交。');validateMail(d.subject,d.body);if(!validEmail(d.recipient))throw Error('收件邮箱格式无效。');
   if(d.purpose==='测试'){if(d.recipient.toLowerCase()!==sender)throw Error('测试邮件只允许发给发信邮箱自身。');}
   else{await checkCompany(d.company_id,token);const c=await request('/rest/v1/freight_contacts?id=eq.'+encodeURIComponent(d.contact_id||'')+'&select=*',token);if(c.length!==1||c[0].company_id!==d.company_id||mailContactReason(c[0])||c[0].value.trim().toLowerCase()!==d.recipient.toLowerCase())throw Error('收件人无效或不允许发送。');
    const banned=await request('/rest/v1/rpc/freight_mail_email_blocked',token,{method:'POST',body:JSON.stringify({p_email:d.recipient})});
@@ -43,15 +44,18 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   return {status:'scheduled',scheduled_at};
  }
  async function prepareBatch(ids,date,token){await authorize(token);if(!password||!workerSecret)throw Error('定时发信配置尚未完成');
-  const companies=new Set(), checkedAssets=new Set();for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&status=eq.draft&select=id,company_id,purpose,subject,recipient,body',token);
+  const companies=new Set(), checkedAssets=new Set();for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&status=eq.draft&select=id,company_id,supplier_id,purpose,subject,recipient,body',token);
    for(const draft of drafts){
     try{
-     validateMail(draft.subject,draft.body);
+     if(draft.supplier_id||isSupplierPurpose(draft.purpose)){
+      if(ids.length!==1||!draft.supplier_id||!isSupplierPurpose(draft.purpose))throw Error('供应商邮件必须逐封提交。');
+      validateSupplierMail(draft.subject,draft.body);
+     }else validateMail(draft.subject,draft.body);
      if(!validEmail(draft.recipient))throw Error('收件邮箱格式无效。');
     }catch(error){
      throw Error('批量预检失败：草稿 '+draft.id+'，'+error.message+' 本批尚未入队。');
     }
-    if(draft.purpose!=='测试')companies.add(draft.company_id);
+    if(draft.purpose!=='测试'&&!draft.supplier_id)companies.add(draft.company_id);
     const missing=mailAssetIds(draft.body).filter(id=>!checkedAssets.has(id));
     if(!missing.length)continue;
     const assets=await request('/rest/v1/'+mailAssetQuery(missing),token);
