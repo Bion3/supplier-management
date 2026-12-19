@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 const root = resolve(process.argv[2] || '.'), port = Number(process.env.PORT || 3000);
-const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.geojson':'application/geo+json'};
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.geojson':'application/geo+json','.json':'application/json; charset=utf-8'};
 createServer(async(req,res) => {
   try {
     const path = decodeURIComponent(new URL(req.url,'http://localhost').pathname);
