@@ -128,7 +128,6 @@ body[data-density=daily] .dense-help>summary{padding:8px 10px}
    keep room. Select by table identity so dialogs are unaffected. */
 body[data-density=crm] #workspace table:has(> #rows){min-width:990px}
 body[data-density=crm] #workspace table:has(> #rows) tr>:is(:nth-child(5),:nth-child(7)){width:72px;min-width:60px;max-width:86px;overflow-wrap:anywhere}
-body[data-density=suppliers] .supplier-list-panel table:has(> #rows) tr>:is(:nth-child(2),:nth-child(3),:nth-child(8)){width:83px;min-width:65px;max-width:105px;overflow-wrap:anywhere}
 body[data-density=mail] table:has(> #recipients) tr>:is(:nth-child(4),:nth-child(5),:nth-child(9)){width:78px;min-width:65px;max-width:96px;overflow-wrap:anywhere}
 body[data-density=mail] #draft-panel table:has(> #history) tr>:is(:nth-child(5),:nth-child(8)){width:78px;min-width:65px;max-width:96px;overflow-wrap:anywhere}
 body[data-density=tracking] #transit table tr>:is(:nth-child(4),:nth-child(8),:nth-child(9)){width:72px;min-width:55px;white-space:nowrap}

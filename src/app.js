@@ -147,23 +147,30 @@ function render() {
   $('rows').replaceChildren();
   pager.update(total,page);
   for (const s of suppliers) {
-    const tr = document.createElement('tr');
-    const name = cell(s.name); if(s.routes?.trim()){const route=document.createElement('small');route.textContent=s.routes;name.append(route);}
-    const contact=cell(s.contact||'—'), phone=cell(s.phone||'—'), email=cell(s.email||'—');
+    const tr = document.createElement('tr');tr.setAttribute('role','row');
+    const name = cell(s.name);name.className='supplier-name';
+    if(s.routes?.trim()){const route=document.createElement('small');route.textContent=s.routes.trim();route.title=s.routes.trim();name.append(route);}
+    const contact=cell(s.contact||(!s.phone?'—':'')),email=cell(s.email||'—');
+    contact.className='supplier-contact';email.className='supplier-email';email.title=s.email||'';
     const mailURL=supplierMailURL(s.id);
     if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
-      const link=document.createElement('a');link.textContent=s.email;link.href=mailURL;link.setAttribute('aria-label','给 '+s.name+' 写邮件');email.replaceChildren(link);
+      const link=document.createElement('a');link.textContent=s.email;link.href=mailURL;link.setAttribute('aria-label',s.email+'，给 '+s.name+' 写邮件');email.replaceChildren(link);
     }
-    if(s.phone) {const link=document.createElement('a');link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');phone.replaceChildren(link);}
-    const status = cell(''), badge = document.createElement('span'); badge.className = `badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`; badge.textContent = s.status; status.append(badge);
-    const action = cell(''), button = document.createElement('button'); button.className = 'secondary'; button.textContent = '编辑'; button.setAttribute('aria-label', `编辑 ${s.name}`); button.addEventListener('click', () => openEditor(s)); action.append(button);
-    const groupButton=document.createElement('button');groupButton.type='button';groupButton.className='secondary';groupButton.textContent='关联企业';groupButton.addEventListener('click',()=>openEnterpriseGroup('supplier',s.id,s.name));action.append(groupButton);
+    if(s.phone){const link=document.createElement('a');link.className='supplier-phone';link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');contact.append(link);}
+    const status=cell(''),badge=document.createElement('span');status.className='supplier-state';badge.className=`badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`;badge.textContent=s.status;status.append(badge);
+    const action=cell(''),actions=document.createElement('div');action.className='supplier-action-cell';actions.className='supplier-row-actions';action.append(actions);
     if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
-      const link=document.createElement('a');link.className='secondary supplier-compose-link';link.textContent='写邮件';link.href=mailURL;action.append(link);
+      const link=document.createElement('a');link.className='secondary supplier-compose-link';link.textContent='写邮件';link.href=mailURL;link.setAttribute('aria-label','给 '+s.name+' 写邮件');actions.append(link);
     }
-    const category=cell(''),categoryBadge=document.createElement('span');categoryBadge.className='category-badge';categoryBadge.textContent=s.category||'其他';category.append(categoryBadge);
-    const location=cell(countryLabel(s.country)||'—');if(s.city?.trim()){const city=document.createElement('small');city.textContent=s.city.trim();location.append(city);}
-    tr.append(name,category,cell(supplierRegion(s)||'未分类'),location,contact,phone,email,status,action); $('rows').append(tr);
+    const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='编辑';button.setAttribute('aria-label','编辑 '+s.name);button.addEventListener('click',()=>openEditor(s));actions.append(button);
+    const groupButton=document.createElement('button');groupButton.type='button';groupButton.className='secondary supplier-association';groupButton.textContent='关联';groupButton.title='关联企业';groupButton.setAttribute('aria-label','关联企业 '+s.name);groupButton.addEventListener('click',()=>openEnterpriseGroup('supplier',s.id,s.name));actions.append(groupButton);
+    const category=cell(''),categoryBadge=document.createElement('span');category.className='supplier-category-cell';categoryBadge.className='category-badge';categoryBadge.textContent=s.category||'其他';category.append(categoryBadge);
+    const country=countryLabel(s.country),city=s.city?.trim(),region=supplierRegion(s);
+    const location=cell([country,city].filter(Boolean).join(' · ')||region||'—');
+    location.className='supplier-place';
+    if(region&&(country||city)){const meta=document.createElement('small');meta.textContent=region;location.append(meta);}
+    const cells=[name,category,location,contact,email,status,action];for(const td of cells)td.setAttribute('role','cell');
+    tr.append(...cells);$('rows').append(tr);
   }
   $('empty').hidden = !hasPage || suppliers.length > 0;
   $('empty').textContent = summary.length || !hasSummary ? '没有匹配的供应商，请调整搜索条件。' : '暂无供应商，点击“新增供应商”开始录入。';
