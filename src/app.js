@@ -1,3 +1,4 @@
+import {installSupplierInlineMail,openSupplierInlineMail,updateSupplierMailBar,supplierMailSelected,setSupplierMailSelected,clearSupplierMailSelection} from './supplier-inline-mail.js';
 import {supplierMailURL} from './supplier-mail.js';
 import {validEmail} from './mail-model.js';
 import {installEnterpriseGroup} from './enterprise-group.js';
@@ -133,9 +134,18 @@ async function loadCloud(){
 }
 function authUI() {syncAuthShell();}
 $('login-form').addEventListener('submit',async event=>{event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;try {await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await loadCloud();}catch(error){$('login-error').textContent=error.message;}finally{button.disabled=false;}});
-$('logout').addEventListener('click',async()=>{++requestId;++summaryId;clearTimeout(searchTimer);try{await logout();}catch{}suppliers=[];summary=[];total=0;hasPage=false;hasSummary=false;render();authUI();});
+$('logout').addEventListener('click',async()=>{++requestId;++summaryId;clearTimeout(searchTimer);try{await logout();}catch{}suppliers=[];summary=[];total=0;hasPage=false;hasSummary=false;clearSupplierMailSelection();render();authUI();});
 $('refresh').addEventListener('click',loadCloud);
 function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
+function selectableSupplier(s){return !!supplierMailURL(s.id)&&validEmail(s.email)&&s.status!=='暂停合作';}
+const selectablePage=()=>suppliers.filter(selectableSupplier).map(s=>s.id);
+function linkSupplierMail(link,id){
+ link.addEventListener('click',event=>{
+  if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  try{openSupplierInlineMail([id]);}catch(error){$('notice').textContent=error.message;}
+ });
+}
 function render() {
   $('total').textContent=hasSummary?summary.length:'—';
   $('active').textContent=hasSummary?summary.filter(s=>s.status==='合作中').length:'—';
@@ -145,22 +155,28 @@ function render() {
   const filters=[activeCategory,$('region-filter').value,$('country-filter').selectedOptions[0]?.textContent,$('city-filter').selectedOptions[0]?.textContent,$('filter').value,$('search').value&&`搜索“${$('search').value}”`].filter(value=>value&&!String(value).startsWith('全部'));
   $('filter-summary').textContent=filters.length?filters.join(' · '):'全部供应商';
   $('rows').replaceChildren();
-  pager.update(total,page);
+  pager.update(total,page);updateSupplierMailBar(selectablePage());
   for (const s of suppliers) {
     const tr = document.createElement('tr');tr.setAttribute('role','row');
-    const name = cell(s.name);name.className='supplier-name';
+    const name = cell('');name.className='supplier-name';
+    const identity=document.createElement('div');identity.className='supplier-identity';
+    if(selectableSupplier(s)){
+      const box=document.createElement('input');box.type='checkbox';box.checked=supplierMailSelected(s.id);box.setAttribute('aria-label','选择 '+s.name);
+      box.addEventListener('change',()=>{try{setSupplierMailSelected(s.id,box.checked);}catch(error){box.checked=false;$('notice').textContent=error.message;}updateSupplierMailBar(selectablePage());});identity.append(box);
+    }
+    const nameLabel=document.createElement('span');nameLabel.textContent=s.name;identity.append(nameLabel);name.append(identity);
     if(s.routes?.trim()){const route=document.createElement('small');route.textContent=s.routes.trim();route.title=s.routes.trim();name.append(route);}
     const contact=cell(s.contact||(!s.phone?'—':'')),email=cell(s.email||'—');
     contact.className='supplier-contact';email.className='supplier-email';email.title=s.email||'';
     const mailURL=supplierMailURL(s.id);
     if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
-      const link=document.createElement('a');link.textContent=s.email;link.href=mailURL;link.setAttribute('aria-label',s.email+'，给 '+s.name+' 写邮件');email.replaceChildren(link);
+      const link=document.createElement('a');link.textContent=s.email;link.href=mailURL;linkSupplierMail(link,s.id);link.setAttribute('aria-label',s.email+'，给 '+s.name+' 写邮件');email.replaceChildren(link);
     }
     if(s.phone){const link=document.createElement('a');link.className='supplier-phone';link.textContent=s.phone;link.href='tel:'+s.phone.replace(/[^+0-9]/g,'');contact.append(link);}
     const status=cell(''),badge=document.createElement('span');status.className='supplier-state';badge.className=`badge supplier-status ${{'合作中':'active','待评估':'pending','暂停合作':'paused'}[s.status]||'paused'}`;badge.textContent=s.status;status.append(badge);
     const action=cell(''),actions=document.createElement('div');action.className='supplier-action-cell';actions.className='supplier-row-actions';action.append(actions);
     if(mailURL&&validEmail(s.email)&&s.status!=='暂停合作'){
-      const link=document.createElement('a');link.className='secondary supplier-compose-link';link.textContent='写邮件';link.href=mailURL;link.setAttribute('aria-label','给 '+s.name+' 写邮件');actions.append(link);
+      const link=document.createElement('a');link.className='secondary supplier-compose-link';link.textContent='写邮件';link.href=mailURL;linkSupplierMail(link,s.id);link.setAttribute('aria-label','给 '+s.name+' 写邮件');actions.append(link);
     }
     const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='编辑';button.setAttribute('aria-label','编辑 '+s.name);button.addEventListener('click',()=>openEditor(s));actions.append(button);
     const groupButton=document.createElement('button');groupButton.type='button';groupButton.className='secondary supplier-association';groupButton.textContent='关联';groupButton.title='关联企业';groupButton.setAttribute('aria-label','关联企业 '+s.name);groupButton.addEventListener('click',()=>openEnterpriseGroup('supplier',s.id,s.name));actions.append(groupButton);
@@ -196,4 +212,4 @@ $('supplier-form').addEventListener('submit', async event => {
   $('editor').close();await loadCloud();
  } catch(error) {$('form-error').textContent=error.message;} finally {button.disabled=false;}
 });
-render();authUI();if(currentUser())loadCloud();
+installSupplierInlineMail(render,selectablePage);render();authUI();if(currentUser())loadCloud();

@@ -97,3 +97,12 @@ html.workspace-embedded body>main{width:100%;margin:0;max-width:none}
  .supplier-action-cell{grid-column:1/-1}
  #workspace .supplier-row-actions :is(button,a){min-height:36px;padding-inline:8px}
 }
+.supplier-mail-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 8px;border-bottom:1px solid #e7edef;font-size:12px}
+.supplier-mail-bar label,.supplier-identity{display:flex;align-items:center;gap:5px}
+.supplier-mail-bar :is(button,input[type=checkbox]),.supplier-identity input[type=checkbox]{margin:0}
+.supplier-mail-bar button{padding:5px 8px;font-size:12px}
+.supplier-identity input[type=checkbox],.supplier-mail-bar input[type=checkbox]{width:16px;height:16px;flex:0 0 auto}
+#supplier-mail-dialog{width:min(1000px,calc(100% - 20px));max-width:none;padding:9px 12px}
+#supplier-mail-dialog .dialog-heading{margin:0 0 5px}
+#supplier-mail-status:empty{display:none}
+#supplier-mail-frame iframe{display:block;width:100%;height:min(75vh,730px);border:0}

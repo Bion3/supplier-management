@@ -1,4 +1,4 @@
-import {isSupplierPurpose,validateSupplierMail} from '../src/supplier-mail.js';
+import {isSupplierPurpose,validateSupplierMail,supplierBatchLimit} from '../src/supplier-mail.js';
 import {verifyPendingContacts} from './mail-contact-verification.js';
 import {deliveryContent} from './mail-delivery-content.js';
 import {mailAssetIds} from '../src/mail-content.js';
@@ -44,11 +44,12 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
   return {status:'scheduled',scheduled_at};
  }
  async function prepareBatch(ids,date,token){await authorize(token);if(!password||!workerSecret)throw Error('定时发信配置尚未完成');
-  const companies=new Set(), checkedAssets=new Set();for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&status=eq.draft&select=id,company_id,supplier_id,purpose,subject,recipient,body',token);
+  const companies=new Set(), checkedAssets=new Set();let supplierDrafts=0;for(let i=0;i<ids.length;i+=100){const drafts=await request('/rest/v1/freight_mail_messages?id=in.'+encodeURIComponent('('+ids.slice(i,i+100).join(',')+')')+'&status=eq.draft&select=id,company_id,supplier_id,purpose,subject,recipient,body',token);
    for(const draft of drafts){
     try{
      if(draft.supplier_id||isSupplierPurpose(draft.purpose)){
-      if(ids.length!==1||!draft.supplier_id||!isSupplierPurpose(draft.purpose))throw Error('供应商邮件必须逐封提交。');
+      if(ids.length>supplierBatchLimit||!draft.supplier_id||!isSupplierPurpose(draft.purpose))throw Error('无效的供应商批次或超过每批上限。');
+      supplierDrafts++;
       validateSupplierMail(draft.subject,draft.body);
      }else validateMail(draft.subject,draft.body);
      if(!validEmail(draft.recipient))throw Error('收件邮箱格式无效。');
@@ -66,8 +67,9 @@ export function makeService({fetcher=fetch,createTransport,password=process.env.
     }
    }
   }
+  if(supplierDrafts&&supplierDrafts!==ids.length)throw Error('供应商邮件不能与客户邮件混合提交；请检查草稿状态。');
   const companyIds=[...companies];for(let i=0;i<companyIds.length;i+=100){const batch=companyIds.slice(i,i+100),rows=await request('/rest/v1/freight_companies?id=in.'+encodeURIComponent('('+batch.join(',')+')')+'&select=id,development_stage,source_refs',token);if(rows.length!==batch.length)throw Error('部分客户公司资料不存在。');for(const row of rows){const reason=mailExclusionReason(row);if(reason)throw Error(reason);}}
-  return request('/rest/v1/rpc/freight_mail_prepare_batch',token,{method:'POST',body:JSON.stringify({p_ids:ids,p_scheduled_at:date})});}
+  return request('/rest/v1/rpc/'+(supplierDrafts?'freight_supplier_mail_prepare_batch':'freight_mail_prepare_batch'),token,{method:'POST',body:JSON.stringify({p_ids:ids,p_scheduled_at:date})});}
  async function restoreBatch(ids,date,token){await authorize(token);return request('/rest/v1/rpc/freight_mail_restore_batch',token,{method:'POST',body:JSON.stringify({p_ids:ids,p_scheduled_at:date})});}
  async function cancel(id,token){await authorize(token);const rows=await request('/rest/v1/freight_mail_messages?id=eq.'+encodeURIComponent(id)+'&status=eq.scheduled',token,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'draft',scheduled_at:null})});if(rows.length!==1)throw Error('邮件已开始处理或定时任务已取消。');return {status:'draft'};}
  async function send(id,token){
