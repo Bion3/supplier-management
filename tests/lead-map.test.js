@@ -112,7 +112,7 @@ test('mapped acquisition can create regional tasks outside Hamburg',async()=>{
  const {readFile}=await import('node:fs/promises');
  const js=await readFile(new URL('../src/lead-map.js',import.meta.url),'utf8');
  assert.match(js,/city:city.name,source:'overture'/);
- assert.match(js,/task_id:task.id,city:city.name/);
+ assert.match(js,/task_id:task.id,city:jobCity/);
  assert.doesNotMatch(js,/自动采集试点仅支持 Hamburg/);
 });
 

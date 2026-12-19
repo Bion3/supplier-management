@@ -1,3 +1,4 @@
+import {createMapPlaceLookup,mapTaskLocationMatches,standardMapPoint} from './lead-map-location.js';
 import {MAP_LEAD_FIELDS,mapJobLeadQuery,inMapJobArea,mapJobMatches,jobResultSnapshot,jobProgressText} from './lead-map-collection.js';
 import {contactOutcomeLabels} from './lead-enrich-outcomes.js';
 import {openAcquisitionMail} from './mail-acquisition.js';
@@ -13,10 +14,55 @@ function mapProgressResult(result){for(const r of result.results||[])contactProg
 const CITIES={hamburg:{name:'Hamburg',country:'Germany',center:[53.5511,9.9937]},rotterdam:{name:'Rotterdam',country:'Netherlands',center:[51.9244,4.4777]},duisburg:{name:'Duisburg',country:'Germany',center:[51.4344,6.7623]},warsaw:{name:'Warsaw',country:'Poland',center:[52.2297,21.0122]},budapest:{name:'Budapest',country:'Hungary',center:[47.4979,19.0402]}};
 let center=CITIES.hamburg.center.slice(),radius=50,dbRows=[],fileRows=[],rows=[],page=1,activeId=null,taskCountry='Germany',taskCity='Hamburg';
 const chosen=new Set(),selectedVerify=new Set(),PAGE_SIZE=20;
-let knownTasks=[],customPointSelected=false;
+let knownTasks=[],mapPointLocation=null,locationRequest=0,collectionSubmitting=false;
+const lookupMapPlace=createMapPlaceLookup(),citySelect=$('map-custom-city');
+function currentMapPlace(){
+ const preset=CITIES[$('map-city').value];
+ if(preset)return preset;
+ if(!mapPointLocation||!citySelect.value)return null;
+ const city=mapPointLocation.nearby[Number(citySelect.value)];
+ if(!city)return null;
+ const country=mapPointLocation.country;
+ return {name:city.city,country:country.canonical_name||country.name_en,countryCode:country.iso2,region:city.region};
+}
+function syncMapCollect(){ $('map-collect').disabled=collectionSubmitting||!currentMapPlace(); }
+function setPointLocation(country,nearby=[],message=''){
+ mapPointLocation=country?{country,nearby}:null;
+ citySelect.replaceChildren();
+ for(const [i,city] of nearby.entries())citySelect.append(new Option(city.city+(city.km>=1?' · '+Math.round(city.km)+' km':''),String(i)));
+ if(!nearby.length)citySelect.append(new Option('暂无可选城市',''));
+ citySelect.disabled=!nearby.length;
+ $('map-custom-country').textContent=country?country.name_zh+' / '+country.name_en:'未识别';
+ $('map-location-status').textContent=message;
+ showLocationDetails();
+ syncMapCollect();
+}
+function showLocationDetails(){
+ const current=currentMapPlace(),country=mapPointLocation?.country;
+ if(country&&current)$('map-custom-country').textContent=[country.name_zh+' / '+country.name_en,current.region].filter(Boolean).join(' · ');
+}
+async function chooseMapPoint(lat,lng){
+ const point=standardMapPoint(lat,lng);if(!point)return;
+ const request=++locationRequest;
+ center=point;$('map-city').value='custom';showCustomLocation();
+ setPointLocation(null,[],'正在识别选点所在国家和附近城市…');
+ $('map-custom-country').textContent='识别中…';
+ void searchRegion();
+ try{
+  const {country,nearby}=await lookupMapPlace(...point);
+  if(request!==locationRequest||$('map-city').value!=='custom')return;
+  setPointLocation(country,nearby,nearby.length?'城市按选点附近匹配，可点选其他候选。点击地图不会启动采集。':country?'附近没有可识别城市，请改点附近城区或使用上方城市选择。':'未识别到国家或地区，请在陆地城市附近重选。');
+  void loadMapJobs();
+ }catch(error){
+  if(request===locationRequest&&$('map-city').value==='custom')setPointLocation(null,[],'地点暂时无法识别。可重选地图点，或使用上方的常用城市。');
+ }
+}
+citySelect.addEventListener('change',()=>{showLocationDetails();syncMapCollect();showJobResults=false;search();void loadMapJobs();});
 let activeCollectionId=null,activeJob=null,jobRows=[],showJobResults=false,collectionSnapshot='',readingMapJobs=false,jobResultRequest=0;
+const existingMapTask=place=>place&&knownTasks.find(t=>t.source==='overture'&&mapTaskLocationMatches(t,place));
+const mapTaskCity=place=>existingMapTask(place)?.city||place?.name||'';
 const collectionScope=()=>({
- city:CITIES[$('map-city').value]?.name||$('map-custom-city').value.trim(),
+ city:mapTaskCity(currentMapPlace()),
  center_lat:center[0],center_lng:center[1],radius_km:Number($('map-radius').value),
  keyword:$('map-keyword').value,customer_type:$('map-type').value||'all'
 });
@@ -61,12 +107,13 @@ function ensureMap(){
  if(!window.L){$('map-search-status').textContent='地图组件加载失败。请检查网络访问；表格仍可用于筛选。';return null;}
  const m=L.map('lead-map',{zoomControl:true}).setView(center,10);
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors',crossOrigin:true}).addTo(m);
- m.on('click',ev=>{center=[ev.latlng.lat,ev.latlng.lng];customPointSelected=true;$('map-city').value='custom';showCustomLocation();void searchCompanies();});
+ m.on('click',ev=>void chooseMapPoint(ev.latlng.lat,ev.latlng.lng));
  return m;
 }
 const map=ensureMap(),markers=map?L.layerGroup().addTo(map):null;
 let circle=map?L.circle(center,{radius:radius*1000,color:'#2a82c5',weight:2,fillOpacity:.09}).addTo(map):null;
 if(map){
+ map.attributionControl.addAttribution('Places: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0)');
  const target=$('lead-map');
  // Sidebar transition, font layout and browser zoom may change the map size after first paint.
  const refreshSize=()=>{map.invalidateSize({pan:false,animate:false});};
@@ -183,13 +230,13 @@ async function loadSavedLists(){
 $('map-save-list').onclick=async()=>{
  const ids=[...selectedVerify];
  if(!ids.length)return;
- const initial=(CITIES[$('map-city').value]?.name||'多区域')+'-'+new Date().toISOString().slice(0,10);
+ const initial=(currentMapPlace()?.name||'多区域')+'-'+new Date().toISOString().slice(0,10);
  const name=prompt('给这 '+ids.length+' 家企业命名并保存到 CRM 名单：',initial);
  if(!name)return;
  const normalized=name.trim();if(normalized.length<2||normalized.length>100){$('map-contact-status').textContent='名单名称需要 2–100 个字符。';return;}
  const button=$('map-save-list');button.disabled=true;
  try{
-  await cloudRequest('lead_saved_lists',{method:'POST',body:JSON.stringify({name:normalized,lead_ids:ids,city:CITIES[$('map-city').value]?.name||'Multiple'})});
+  await cloudRequest('lead_saved_lists',{method:'POST',body:JSON.stringify({name:normalized,lead_ids:ids,city:currentMapPlace()?.name||'Multiple'})});
   $('map-contact-status').textContent='已保存名单「'+normalized+'」：'+ids.length+' 家。点击「已保存名单」可恢复或删除名单。';
   $('map-saved-panel').hidden=false;await loadSavedLists();
  }catch(e){$('map-contact-status').textContent='保存名单失败：'+e.message;}
@@ -264,8 +311,7 @@ async function loadMapJobs(){
  const list=$('map-job-list');if(!list||readingMapJobs)return;
  readingMapJobs=true;
  try{
-  const activeCity=CITIES[$('map-city').value];
-  const cityName=activeCity?.name||$('map-custom-city').value.trim(),scope=collectionScope();
+  const scope=collectionScope(),cityName=scope.city;
   const cityQuery=cityName?'&city=eq.'+encodeURIComponent(cityName):'';
   const jobs=await cloudRequest('lead_map_search_jobs?select=id,task_id,city,center_lat,center_lng,radius_km,keyword,customer_type,status,processed,inserted,located_existing,skipped,error_message,created_at&order=created_at.desc&limit=12'+cityQuery);
   if(!cityName){collectionStatus('');return;}
@@ -303,19 +349,19 @@ $('map-refresh-jobs').onclick=async()=>{await loadMapJobs();await loadDb();};
 const normalizeSearchTerm=term=>term.trim().toLowerCase();
 async function submitRegionCollection(){
  if($('map-collect').disabled)return false;
- const status=$('map-search-status'),button=$('map-collect');
- const cityKey=$('map-city').value,km=Number($('map-radius').value),term=normalizeSearchTerm($('map-keyword').value);
- const city=CITIES[cityKey]||{name:$('map-custom-city').value.trim(),country:$('map-custom-country').value.trim()};
+ const status=$('map-search-status');
+ const km=Number($('map-radius').value),term=normalizeSearchTerm($('map-keyword').value);
+ const city=currentMapPlace();
  const [lat,lng]=center,type=$('map-type').value||'all';
- if(!city.name||!city.country||(cityKey==='custom'&&!customPointSelected)){
-  status.textContent='请在地图上选择采集中心，并填写国家或地区与城市名称。';return false;
+ if(!city?.name||!city.country){
+  status.textContent='请从地图定位国家和附近城市后再采集。';return false;
  }
  if(km>50){status.textContent='100 公里自动采集尚未开放，请先选择 10、25 或 50 公里。';return false;}
  if(term.length<2||term.length>80){status.textContent='请输入 2–80 字的行业关键词，例如 logistics、import、wholesale。';return false;}
- button.disabled=true;
+ collectionSubmitting=true;syncMapCollect();
  try{
   // Reuse a same-city Overture task when one exists; create it when exploring a new city.
-  let task=knownTasks.find(t=>t.source==='overture'&&t.city.toLowerCase()===city.name.toLowerCase()&&t.country.toLowerCase()===city.country.toLowerCase());
+  let task=existingMapTask(city);
   if(!task){
    const created=await cloudRequest('lead_discovery_tasks',{method:'POST',
     headers:{Prefer:'return=representation'},body:JSON.stringify({
@@ -324,13 +370,14 @@ async function submitRegionCollection(){
    if(!task?.id)throw Error('城市任务创建失败');
    knownTasks.push(task);
   }
-  const recent=await cloudRequest('lead_map_search_jobs?select=id,task_id,status,city,center_lat,center_lng,radius_km,keyword,customer_type,created_at,processed,inserted,located_existing,skipped&city=eq.'+encodeURIComponent(city.name)+'&status=in.(queued,running)&radius_km=eq.'+km+'&keyword=eq.'+encodeURIComponent(term)+'&customer_type=eq.'+encodeURIComponent(type)+'&order=created_at.asc&limit=50');
-  const duplicate=recent.find(j=>mapJobMatches(j,{city:city.name,center_lat:lat,center_lng:lng,radius_km:km,keyword:term,customer_type:type}));
+  const jobCity=task.city||city.name;
+  const recent=await cloudRequest('lead_map_search_jobs?select=id,task_id,status,city,center_lat,center_lng,radius_km,keyword,customer_type,created_at,processed,inserted,located_existing,skipped&city=eq.'+encodeURIComponent(jobCity)+'&status=in.(queued,running)&radius_km=eq.'+km+'&keyword=eq.'+encodeURIComponent(term)+'&customer_type=eq.'+encodeURIComponent(type)+'&order=created_at.asc&limit=50');
+  const duplicate=recent.find(j=>mapJobMatches(j,{city:jobCity,center_lat:lat,center_lng:lng,radius_km:km,keyword:term,customer_type:type}));
   let job=duplicate;
   if(!duplicate){
    const created=await cloudRequest('lead_map_search_jobs',{method:'POST',
      headers:{Prefer:'return=representation'},body:JSON.stringify({
-     task_id:task.id,city:city.name,center_lat:lat,center_lng:lng,
+     task_id:task.id,city:jobCity,center_lat:lat,center_lng:lng,
      radius_km:km,keyword:term,customer_type:type,status:'queued'})});
    job=Array.isArray(created)?created[0]:created;
    if(!job?.id)throw Error('任务保存成功状态未知，请刷新采集任务后重试');
@@ -345,7 +392,7 @@ async function submitRegionCollection(){
   }
   await loadMapJobs();return true;
  }catch(e){status.textContent='提交采集失败：'+e.message;return false;}
- finally{button.disabled=false;}
+ finally{collectionSubmitting=false;syncMapCollect();}
 }
 $('map-collect').onclick=()=>navigator.locks?.request
  ? navigator.locks.request('map-lead-submit',{ifAvailable:true},lock=>lock?submitRegionCollection():false)
@@ -361,10 +408,10 @@ let keywordTimer;
 $('map-keyword').addEventListener('input',()=>{clearTimeout(keywordTimer);keywordTimer=setTimeout(searchRegion,250);});
 function showCustomLocation(){
  const custom=$('map-city').value==='custom';
- for(const id of ['map-custom-country-label','map-custom-city-label'])$(id).hidden=!custom;
+ for(const id of ['map-custom-country-label','map-custom-city-label','map-location-status'])$(id).hidden=!custom;
 }
-$('map-city').onchange=()=>{showCustomLocation();const val=$('map-city').value;if(CITIES[val]){customPointSelected=false;center=CITIES[val].center.slice();void searchCompanies();}else $('map-search-status').textContent='请在地图上点击设置搜索中心。';};
-$('map-reset').onclick=()=>{showJobResults=false;activeCollectionId=null;activeJob=null;jobRows=[];collectionSnapshot='';++jobResultRequest;collectionStatus('');$('map-city').value='hamburg';showCustomLocation();customPointSelected=false;center=CITIES.hamburg.center.slice();$('map-radius').value='50';$('map-type').value='';$('map-keyword').value='';$('map-contact-filter').value='any';$('map-hide-no-contact').checked=false;$('map-sort').value='contact';void searchCompanies();};
+$('map-city').onchange=()=>{++locationRequest;showCustomLocation();const val=$('map-city').value;setPointLocation(null,[],'请在地图上选点，自动带入国家和附近城市。');if(CITIES[val]){center=CITIES[val].center.slice();void searchRegion();}else $('map-custom-country').textContent='请在地图上选点';};
+$('map-reset').onclick=()=>{showJobResults=false;activeCollectionId=null;activeJob=null;jobRows=[];collectionSnapshot='';++jobResultRequest;collectionStatus('');$('map-city').value='hamburg';++locationRequest;showCustomLocation();setPointLocation(null);center=CITIES.hamburg.center.slice();$('map-radius').value='50';$('map-type').value='';$('map-keyword').value='';$('map-contact-filter').value='any';$('map-hide-no-contact').checked=false;$('map-sort').value='contact';void searchCompanies();};
 $('map-prev').onclick=()=>{page=Math.max(1,page-1);render();};
 $('map-next').onclick=()=>{page++;render();};
 $('map-select-all').onclick=()=>{for(const r of rows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE))if(r.source==='file')chosen.add(r.id);else if(r.dbId)selectedVerify.add(r.dbId);render();};
@@ -471,7 +518,7 @@ async function loadDb(){
    loadRegion(true),
    cloudRequest('lead_discovery_tasks?select=id,country,city,source&source=eq.overture&order=created_at.desc&limit=100')]);
   const sel=$('map-task');sel.replaceChildren(new Option('请选择对应城市的 Overture 任务',''));for(const t of tasks)sel.append(new Option(t.country+' / '+t.city+' · '+t.id.slice(0,8),t.id));
-  knownTasks=tasks;const active=CITIES[$('map-city').value];const match=tasks.find(t=>t.city.toLowerCase()===active?.name.toLowerCase());if(match)sel.value=match.id;
+  knownTasks=tasks;const active=currentMapPlace();const match=active&&tasks.find(t=>mapTaskLocationMatches(t,active));if(match)sel.value=match.id;
   await searchCompanies();
   await loadMapJobs();
   if(!dbRows.length)$('map-save-status').textContent='现有候选记录暂无地理坐标。请上传新版 Overture 地区文件生成点位并保存，之后地图会自动从数据库读取。';
