@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {supplierPurposes,supplierMailURL,supplierMailReason,buildSupplierMessage} from '../src/supplier-mail.js';
+import {supplierPurposes,supplierMailURL,supplierMailReason,buildSupplierMessage,parseSupplierIds,supplierScopeKey,readSupplierScope,planSupplierRecipients,loadSupplierScope} from '../src/supplier-mail.js';
 import {supplierReferenceTemplates} from '../src/supplier-mail-templates.js';
 import {templatePool} from '../src/mail-templates.js';
 import {createDraftSavePlan} from '../src/mail-draft-save.js';
@@ -45,20 +45,63 @@ test('preview personalises recipient, keeps signature singular and saves a suppl
  assert.deepEqual([draft.supplier_id,draft.company_id,draft.contact_id,draft.status],[id,null,null,'draft']);
  assert.equal(draftSendPlan([draft],[]).eligible.length,0);
 });
-test('server accepts one supplier draft through the queue RPC, never through direct SMTP or a bulk batch',async()=>{
+test('server queues a supplier-only batch, never direct SMTP or a batch mixed with customers',async()=>{
  let prepared=0;
+ const id2='12345678-1234-1234-1234-123456789013';
  const draft={id,supplier_id:id,purpose:'供应商询价',subject:'Rail quote',body:'Please quote the route.',recipient:'ops@example.test',status:'draft'};
- const make=(row=draft)=>makeService({password:'fixture',workerSecret:'fixture',createTransport:()=>assert.fail('SMTP must not run'),fetcher:async url=>{
+ const second={...draft,id:id2,recipient:'next@example.test'};
+ const make=(rows=[draft])=>makeService({password:'fixture',workerSecret:'fixture',createTransport:()=>assert.fail('SMTP must not run'),fetcher:async (url,opts)=>{
   const path=new URL(url).pathname.split('/').at(-1);
   if(path==='user')return Response.json({id:'person'});
   if(path==='freight_mail_access')return Response.json([{user_id:'person'}]);
-  if(path==='freight_mail_messages')return Response.json([row]);
-  assert.equal(path,'freight_mail_prepare_batch');
-  prepared++;return Response.json([{id,status:'scheduled'}]);
+  if(path==='freight_mail_messages')return Response.json(rows);
+  assert.equal(path,'freight_supplier_mail_prepare_batch');
+  prepared++;return Response.json(JSON.parse(opts.body).p_ids.map(id=>({id,status:'scheduled'})));
  }});
  assert.equal((await make().prepareBatch([id],new Date().toISOString(),'test'))[0].status,'scheduled');
+ assert.equal((await make([draft,second]).prepareBatch([id,id2],new Date().toISOString(),'test')).length,2);
  await assert.rejects(make().send(id,'test'),/后台队列/);
- await assert.rejects(make().prepareBatch([id,'12345678-1234-1234-1234-123456789013'],new Date().toISOString(),'test'),/逐封/);
- await assert.rejects(make({...draft,body:'[Fill in: route]'}).prepareBatch([id],new Date().toISOString(),'test'),/标出/);
- assert.equal(prepared,1);
+ await assert.rejects(make([draft,{...second,supplier_id:null,purpose:'维护客户'}]).prepareBatch([id,id2],new Date().toISOString(),'test'),/混合提交/);
+ await assert.rejects(make([{...draft,body:'[Fill in: route]'}]).prepareBatch([id],new Date().toISOString(),'test'),/标出/);
+ assert.equal(prepared,2);
+});
+
+test('selected suppliers are bounded, expire and stay tied to the same user',async()=>{
+ const key=supplierScopeKey(id),now=1800000,userId='fixture';
+ const storage=new Map([[key,JSON.stringify({ids:[id,id],createdAt:now,userId})]]);
+ const adapter={getItem:k=>storage.get(k)};
+ assert.deepEqual(readSupplierScope(id,adapter,userId,now),[id]);
+ assert.equal(readSupplierScope(id,adapter,'different',now),null);
+ assert.equal(readSupplierScope(id,adapter,userId,now+1800001),null);
+ assert.throws(()=>parseSupplierIds(Array.from({length:31},(_,i)=>id.slice(0,-2)+String(i).padStart(2,'0'))),/30/);
+ let calls=0;
+ await loadSupplierScope([id,id],async (path,options)=>{
+  calls++;assert.equal(path,'rpc/freight_supplier_mail_scope');assert.deepEqual(JSON.parse(options.body),{p_ids:[id]});return [];
+ });
+ assert.equal(calls,1);
+});
+test('de-duplicate recipient emails and block stopped, excluded and moved addresses',()=>{
+ const ids=Array.from({length:6},(_,i)=>id.slice(0,-1)+i);
+ const rows=ids.slice(0,-1).map((id,index)=>({...supplier,id,reason:'',company_name:'Supplier '+index}));
+ rows[2].email='other@example.test';
+ rows[2].reason='永久退信';
+ rows[3].status='inactive';
+ rows[4].email='new@example.test';
+ const initial=planSupplierRecipients(ids,rows);
+ assert.deepEqual(initial.ready.map(r=>r.id),[ids[0],ids[4]]);
+ assert.deepEqual(initial.skipped.map(r=>r.reason),['与本批其他供应商邮箱相同。','永久退信','该供应商已暂停合作或被列入黑名单。','供应商不存在或无法读取。']);
+ const selected=new Map(initial.ready.map(r=>[r.id,r.email.toLowerCase()]));
+ const current=planSupplierRecipients(ids,rows.map((r,i)=>i===4?{...r,email:'changed@example.test'}:r),selected);
+ assert.deepEqual(current.ready.map(r=>r.id),[ids[0]]);
+ assert.match(current.skipped.find(r=>r.id===ids[4]).reason,/邮箱已变更/);
+ assert.throws(()=>planSupplierRecipients([ids[0]],[rows[0],rows[1]]),/不完整/);
+});
+test('supplier page keeps both single and batch compose in the embedded frame',()=>{
+ const app=readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+ const inline=readFileSync(new URL('../src/supplier-inline-mail.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(app,/openSupplierInlineMail\(\[id\]\)/);
+ assert.match(inline,/supplier_inline=/);
+ assert.match(inline,/dialog.showModal\(\)/);
+ assert.match(html,/id="supplier-mail-write"/);
 });

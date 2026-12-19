@@ -1,5 +1,5 @@
 import {supplierReferenceTemplates} from './supplier-mail-templates.js';
-import {supplierPurposes,isSupplierPurpose,supplierIdValid,supplierMailColumns,supplierMailReason,validateSupplierMail,buildSupplierMessage} from './supplier-mail.js';
+import {supplierPurposes,isSupplierPurpose,supplierIdValid,validateSupplierMail,buildSupplierMessage,readSupplierScope,loadSupplierScope,planSupplierRecipients} from './supplier-mail.js';
 import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
@@ -23,13 +23,15 @@ import {login,logout,currentUser,cloudRequest,cloudCount,appRequest,syncAuthShel
 import {personalise,validateMail,validEmail,prepareRecipientDirectory,regionInfo,groupNames,selectRows,selectionState,emailContactScope,sentRecipientEmails,mailContactReason} from './mail-model.js';
 const $=id=>document.getElementById(id);
 const selectedTemplates=new Set();
-const supplierKey=new URLSearchParams(location.search).get('supplier'),supplierMode=supplierKey!==null;
-let supplier=null,supplierBlock='';
-const inlineNonce=new URLSearchParams(location.search).get('crm_inline'),inlineMode=!supplierMode&&inlineNonce!==null;
+const mailQuery=new URLSearchParams(location.search);
+const supplierKey=mailQuery.get('supplier'),supplierNonce=mailQuery.get('supplier_inline'),supplierInline=supplierNonce!==null;
+const supplierMode=supplierKey!==null||supplierInline;
+let supplierRows=[],supplierIds=[],supplierAdmission=new Map(),supplierPlan={ready:[],skipped:[]};
+const inlineNonce=mailQuery.get('crm_inline'),inlineMode=!supplierMode&&inlineNonce!==null;
 let inlineBlocked=new Set(),inlineDirty=false;
-if(inlineMode){
+if(inlineMode||supplierInline){
  document.documentElement.classList.add('crm-inline-mail');
- window.crmMailDialogState=()=>({busy:previewBusy||editor.busy()||signatureEditor.busy(),dirty:inlineDirty});
+ window.crmMailDialogState=()=>({busy:previewBusy||editor.busy()||signatureEditor.busy()||templateSaving,dirty:inlineDirty});
 }
 let draftBulk=null,mailView="recipients";
 try{const saved=inlineMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts"].includes(saved))mailView=saved;}catch{}
@@ -247,7 +249,7 @@ function readHandoff(){
  try{return JSON.parse(sessionStorage.getItem('mail-acquisition-selection')||'null');}catch{return null;}
 }
 function setPreviewReady(ready){
- $('compose-preview').disabled=!ready||(supplierMode?!supplier||!!supplierBlock:!currentPlan().rows.length);
+ $('compose-preview').disabled=!ready||(supplierMode?!supplierPlan.ready.length:!currentPlan().rows.length);
 }
 function showSelectedWhileLoading(batch,{companies:earlyCompanies,contacts:earlyContacts}){
  const byId=new Map(earlyCompanies.map(c=>[c.id,c])),emailCounts=new Map(),examples=new Map();
@@ -320,26 +322,33 @@ function updateSettings(settings){
 async function checkSupplierRecipient(id,email){
  return cloudRequest('rpc/freight_supplier_mail_reason',{method:'POST',body:JSON.stringify({p_supplier:id,p_email:email})});
 }
+function showSupplierPlan(plan){
+ const description=$('compose-supplier'),label=$('supplier-selection-summary'),list=$('supplier-selection-rows');
+ description.textContent='';
+ const summary=document.createElement('strong');
+ summary.textContent='已选 '+supplierIds.length+' 家 · 可发送 '+plan.ready.length+' 封 · 跳过 '+plan.skipped.length+' 家';
+ description.append(summary);
+ label.textContent='查看收件人'+(plan.skipped.length?'及跳过原因':'');
+ const entries=[...plan.ready.map(row=>row.company_name+' · '+row.email),...plan.skipped.map(row=>row.name+' · '+row.reason)];
+ list.replaceChildren(...entries.map(text=>{const node=document.createElement('li');node.textContent=text;return node;}));
+ $('supplier-selection-details').hidden=!entries.length;
+}
 async function loadSupplierMail(){
  const e=++epoch,userId=currentUser()?.id;
  if(!userId)return;
- recipientLoadState='loading';supplier=null;supplierBlock='';
- $('compose-supplier').textContent='正在核对供应商邮箱…';
+ recipientLoadState='loading';supplierRows=[];supplierIds=[];supplierPlan={ready:[],skipped:[]};
+ $('compose-supplier').textContent='正在核对供应商邮箱…';$('supplier-selection-details').hidden=true;
  setPreviewReady(false);
  try{
-  if(!supplierIdValid(supplierKey))throw Error('供应商编号无效。');
-  const [rows]=await Promise.all([cloudRequest('suppliers?id=eq.'+encodeURIComponent(supplierKey)+'&select='+supplierMailColumns+'&limit=1'),loadQuickMetadata()]);
+  supplierIds=supplierInline?readSupplierScope(supplierNonce,sessionStorage,userId):(supplierIdValid(supplierKey)?[supplierKey]:null);
+  if(!supplierIds)throw Error('选中的供应商已过期，请返回供应商档案重新选择。');
+  const [rows]=await Promise.all([loadSupplierScope(supplierIds,cloudRequest),loadQuickMetadata()]);
   if(e!==epoch||userId!==currentUser()?.id)return;
-  const found=rows[0],reason=supplierMailReason(found);
-  if(reason)throw Error(reason);
-  const blocked=await checkSupplierRecipient(found.id,found.email);
-  if(e!==epoch||userId!==currentUser()?.id)return;
-  if(typeof blocked!=='string')throw Error('无法确认供应商发送状态。');
-  supplier=found;supplierBlock=blocked;
-  $('template-language').value=/^(中国|China|CN|中华人民共和国)$/i.test(found.country?.trim()||'')?'zh':'en';
+  supplierRows=rows;supplierPlan=planSupplierRecipients(supplierIds,rows);
+  supplierAdmission=new Map(supplierPlan.ready.map(row=>[row.id,row.email.trim().toLowerCase()]));
+  $('template-language').value=supplierPlan.ready.length&&supplierPlan.ready.every(row=>/^(中国|China|CN|中华人民共和国)$/i.test(row.country?.trim()||''))?'zh':'en';
   $('signature-language').value=$('template-language').value;loadSignature();renderTemplates();
-  $('compose-supplier').textContent=found.company_name+' · '+found.email+(blocked?' · '+blocked:'');
-  recipientLoadState='ready';setPreviewReady(true);
+  showSupplierPlan(supplierPlan);recipientLoadState='ready';setPreviewReady(true);
  }catch(error){if(e===epoch){recipientLoadState='error';$('compose-supplier').textContent=error.message;setPreviewReady(false);}}
 }
 function startMail(){
@@ -427,7 +436,7 @@ function applyMailView(){
  $('recipient-panel').hidden=mailView!=='recipients';$('compose-panel').hidden=mailView!=='compose';$('draft-panel').hidden=mailView!=='drafts';$('recipient-actions').hidden=mailView!=='recipients';
  $('prepare-send').hidden=mailView!=='recipients';
  for(const button of document.querySelectorAll('[data-mail-view]')){button.setAttribute('aria-pressed',String(button.dataset.mailView===mailView));}
- $('compose-supplier').hidden=!supplierMode;
+ $('compose-supplier').hidden=!supplierMode;if(!supplierMode)$('supplier-selection-details').hidden=true;
  if(mailView==='compose'&&currentUser()){loadSignature();renderComposeSignature();}
 }
 function setMailView(view){
@@ -456,7 +465,7 @@ function render(){
  const pages=Math.max(1,Math.ceil(rows.length/pager.size));page=Math.min(Math.max(1,page),pages);$('recipient-count').textContent=`筛选 ${rows.length} 条 / 已选 ${selected.size}`;$('page').textContent=`${page} / ${pages}`;$('prev').disabled=page===1;$('next').disabled=page===pages;
  const plan=currentPlan(),ready=plan.rows.length;
  const rejected=inlineMode?new Map(inlinePlan(contacts).skipped.map(x=>[x.contact.id,x.reason])):null;
- $('composer-summary').textContent=supplierMode?'供应商邮件 · 单封发送':selected.size?`已选 ${selected.size} 条 · 可发送 ${ready} 个不同邮箱`:'可以先写信；选好收件人后再预览发送。';
+ $('composer-summary').textContent=supplierMode?'供应商邮件 · 每家单独发一封':selected.size?`已选 ${selected.size} 条 · 可发送 ${ready} 个不同邮箱`:'可以先写信；选好收件人后再预览发送。';
  $('selection-summary').textContent=`已选 ${selected.size} 条 · 可发送 ${ready} 个不同邮箱 · 跳过 ${plan.skipped.length} 条`;
  $('prepare-send').disabled=ready===0||recipientLoadState!=='ready';
  setPreviewReady(recipientLoadState==='ready');
@@ -582,7 +591,7 @@ function renderPreviewRows(){
   card.className='preview-recipient';
   if(row.contact_id)details.dataset.contactId=row.contact_id;
   details.open=!collapsed.has(row.contact_id);
-  summary.textContent=[previewAdjustment?.templateNames.get(row.contact_id),(row.supplier_id&&supplier?.id===row.supplier_id?supplier.company_name:companyMap.get(row.company_id)?.company_name),row.recipient,row.subject].filter(Boolean).join(' · ');
+  summary.textContent=[previewAdjustment?.templateNames.get(row.contact_id),(row.supplier_id?supplierRows.find(s=>row.supplier_id===s.id)?.company_name:companyMap.get(row.company_id)?.company_name),row.recipient,row.subject].filter(Boolean).join(' · ');
   const content=mailContent(row.body);
   if(content.html){pre.style.whiteSpace='normal';pre.innerHTML=content.html;}else pre.textContent=content.text;
   details.append(summary,pre);if(content.html)hydrateLocalMailImages(details,{lazy:true});
@@ -732,7 +741,7 @@ async function sendBatch(){
    if(errors.length)throw Error(errors.length+' 封未提交，保留草稿：'+errors[0]);
   }
   deliveryProgress(savedDrafts);startProgressPolling();
- }catch(error){if(e===epoch){try{if(inlineMode){await loadInlineMail();if(selected.size)setMailView('compose');}else mailSafety=await loadMailSafety();}catch{}}throw error;}
+ }catch(error){if(e===epoch){try{if(inlineMode){await loadInlineMail();if(selected.size)setMailView('compose');}else if(!supplierMode)mailSafety=await loadMailSafety();}catch{}}throw error;}
  finally{if(e===epoch){render();$('notice').textContent=`已确认提交 ${submitted} 封；后台任务可在“发送任务”查看。其余请核对草稿。`;$('preview-count').textContent=`已确认提交 ${submitted} 封`;if(submitted&&savedDrafts.some(m=>m.status==='draft'))deliveryProgress(savedDrafts);}}
 }
 async function updateContactRows(ids,data){
@@ -744,12 +753,19 @@ async function preparePreview(){
  if(editor.busy()||signatureEditor.busy())throw Error('请等待本地图片插入完成。');
  if(recipientLoadState!=='ready')throw Error('请等待发信记录和联系状态核对完成。');
  if(supplierMode){
-  if(!supplier||supplierBlock)throw Error(supplierBlock||'请先核对供应商邮箱。');
-  const e=epoch,active=supplier;
-  const reason=await checkSupplierRecipient(active.id,active.email);
-  if(e!==epoch||active!==supplier||mailView!=='compose')return;
-  if(typeof reason!=='string'||reason)throw Error(reason||'无法确认供应商发送状态。');
-  showPreview([buildSupplierMessage(active,$('purpose').value,$('subject').value,editor.get(),outgoingSignature(),$('template-language').value)],[]);
+  const e=epoch,user=currentUser()?.id,ids=supplierIds;
+  const rows=await loadSupplierScope(ids,cloudRequest);
+  if(e!==epoch||ids!==supplierIds||user!==currentUser()?.id||mailView!=='compose')return;
+  supplierRows=rows;supplierPlan=planSupplierRecipients(ids,rows,supplierAdmission);showSupplierPlan(supplierPlan);
+  if(!supplierPlan.ready.length)throw Error('没有可发送的供应商邮箱，请查看跳过原因。');
+  const signature=outgoingSignature(),subject=$('subject').value,body=editor.get(),purpose=$('purpose').value;
+  const preview=supplierPlan.ready.map(row=>buildSupplierMessage(row,purpose,subject,body,signature,$('template-language').value));
+  showPreview(preview,[]);
+  if(supplierPlan.skipped.length){
+   $('skip-summary').textContent='跳过 '+supplierPlan.skipped.length+' 家（展开原因）';
+   $('skip-rows').replaceChildren(...supplierPlan.skipped.map(row=>{const p=document.createElement('p');p.textContent=row.name+'：'+row.reason;return p;}));
+   $('preview-skips').hidden=false;
+  }
   return;
  }
  const map=names(),batch=currentPlan();
@@ -959,7 +975,7 @@ if(!inlineMode&&entry.get('view')==='drafts'){mailView='drafts';const state=entr
 for(const purpose of supplierPurposes)$('manage-template-purpose').append(new Option(purpose,purpose));
 if(supplierMode){
  mailView='compose';
- $('composer-summary').textContent='供应商邮件 · 单封发送';
+ $('composer-summary').textContent='供应商邮件 · 每家单独发一封';
  $('purpose').replaceChildren(...supplierPurposes.map(p=>new Option(p,p)));
  $('compose-customer').hidden=true;
  $('back-recipients').hidden=true;
@@ -968,7 +984,7 @@ if(supplierMode){
  $('template-mode').value='single';
  $('template-mode').closest('label').hidden=true;
 }else if(inlineMode)mailView='recipients';
-if(inlineMode)for(const event of ['input','change'])$('compose-panel').addEventListener(event,()=>{inlineDirty=true;});
+if(inlineMode||supplierInline)for(const event of ['input','change'])$('compose-panel').addEventListener(event,()=>{inlineDirty=true;});
 applyMailView();authUI();if(currentUser())startMail();
 
 
