@@ -1,3 +1,4 @@
+import {supplierReferenceTemplates} from './supplier-mail-templates.js';
 import {mailContent,readRich,packRich} from './mail-content.js';
 export const referenceTemplates=[
  {id:'reference-outreach-en',name:'参考 · English · 中欧铁路开发',purpose:'开发客户',language:'en',subject:'China–Europe rail freight for {{company}}',body:'Hello {{name}},\n\nWe are Eurasiago. We arrange full-container and less-than-container rail freight between China and Europe, with collection and delivery options.\n\nIf {{company}} has an upcoming shipment, please share the origin, destination, cargo type, weight and volume. We can check the available route and quotation.\n\nWould this be relevant to your team?'},
@@ -6,7 +7,7 @@ export const referenceTemplates=[
  {id:'reference-followup-zh',name:'参考 · 中文 · 客户跟进',purpose:'维护客户',language:'zh',subject:'{{company}} 近期运输计划跟进',body:'您好 {{name}}，\n\n想跟进一下贵司近期的中欧运输计划。如有新的出货需求，欢迎提供预计货好时间及货物信息，我们为您查询合适的方案。'}
 ];
 export function templateLanguage(t){return t.language||(/^\[EN\]/i.test(t.name)?'en':/^\[中文\]/.test(t.name)?'zh':/[\u3400-\u9fff]/.test(t.subject||'')?'zh':'en');}
-export function templatePool(saved,purpose,language=''){return [...saved,...referenceTemplates].filter(t=>t.purpose===purpose&&(!language||templateLanguage(t)===language)).map(t=>({...t,body:withoutLegacyTemplateSignature(t.body)}));}
+export function templatePool(saved,purpose,language=''){return [...saved,...referenceTemplates,...supplierReferenceTemplates].filter(t=>t.purpose===purpose&&(!language||templateLanguage(t)===language)).map(t=>({...t,body:withoutLegacyTemplateSignature(t.body)}));}
 export function assignTemplates(recipients,pool,random=Math.random){
  if(!pool.length)throw Error('请至少勾选一个随机发送模板。');
  return recipients.map(contact=>({contact,template:pool[Math.min(pool.length-1,Math.floor(Math.max(0,random())*pool.length))]}));
