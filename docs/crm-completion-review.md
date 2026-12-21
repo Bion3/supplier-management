@@ -12,7 +12,7 @@
 
 Six runtime regression cases cover preparation locking, account changes during a request, filter changes, selection changes, preparation errors, and single-customer refresh/skip reporting. These cases run in the production build test command.
 
-Related CRM suite: 21 passed. Syntax checks and the production build passed.
+Related CRM suite: 22 passed after integrating the latest business-region filter change. Syntax checks and the production build passed.
 
 Full-suite comparison against unmodified commit `8503dfe72a00bca664237ca010eb4868f6aff09c` reproduces nine existing failures in both versions: three in cost-matching, two in cost-unified, two in linehaul-density, one in pickup-template, and one in workspace. These are unresolved test failures; their production impact has not yet been established. One pre-existing CRM workspace integration test is skipped by the default Node invocation.
 
