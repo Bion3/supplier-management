@@ -5,11 +5,11 @@ import {mailStateMatches} from '../src/mail-drafts.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
-test('CRM keeps four primary filters and one batch-stage editor',()=>{
+test('CRM keeps the business region alongside location and other primary filters and one batch-stage editor',()=>{
  const html=read('crm.html'),ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
  const primary=html.slice(html.indexOf('<div class="toolbar">'),html.indexOf('<details class="crm-filters">'));
- assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-country-filter','region-filter','due']);
+ assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-country-filter','region-filter','business-region-filter','due']);
  assert.match(primary,/id="clear-filters"/);
  for(const id of ['source-filter','directory-filter','contact-filter','mail-group-filter']) assert.match(html,new RegExp('id="'+id+'"'));
  assert.doesNotMatch(html,/id="(?:bulk-stage|apply-bulk-stage)"/);
@@ -104,4 +104,15 @@ test('CRM builds a country-only or country-plus-city filter, never an unscoped c
  assert.deepEqual(crmLocationFilters('DE',' 汉堡 / Hamburg '),{region_country:'DE',region_city:'汉堡 / Hamburg'});
  assert.match(read('crm.html'),/<select id="region-country-filter">/);
  assert.match(read('crm.html'),/<input id="region-filter"[^>]+disabled>/);
+});
+
+
+test('business region can be combined with company location across all dates',async()=>{
+ const {crmFilterFields,crmViewFilters,crmRecentScope,compactCrmFilters}=await import('../src/crm-page-model.js');
+ assert.equal(crmFilterFields.business_region,'business-region-filter');
+ const scoped=crmViewFilters('all',{business_region:'IR',region_country:'CN',region_city:'Shanghai'});
+ assert.equal(crmRecentScope('all','recent',scoped),false);
+ assert.deepEqual(compactCrmFilters(scoped),{business_region:'IR',region_country:'CN',region_city:'Shanghai'});
+ assert.equal(crmRecentScope('all','recent',{business_region:''}),true);
+ assert.match(read('src/crm.js'),/actual\.business_region\?'freight_crm_business_page'/);
 });
