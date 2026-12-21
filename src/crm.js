@@ -67,11 +67,11 @@ function authUI(){syncAuthShell();}
 function filters(){const value=Object.fromEntries(Object.entries(crmFilterFields).map(([key,id])=>[key,$(id).value.trim()]));const scoped=crmViewFilters(customerView,{...value,...crmLocationFilters($('region-country-filter').value,$('region-filter').value),priority:priorityView,...contactAddedRange($('contact-added-filter').value,$('contact-added-date').value)});return {...scoped,...(crmRecentScope(customerView,companyDateScope,scoped)?{_recent:true}:{})};}
 const rpcPage=(body,signal)=>{
  const {_recent,...actual}=body.p_filters||{};
- return cloudRequest('rpc/'+(_recent?'freight_crm_recent_workspace':'freight_crm_page'),{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(actual)}),signal});
+ return cloudRequest('rpc/'+(actual.business_region?'freight_crm_business_page':_recent?'freight_crm_recent_workspace':'freight_crm_page'),{method:'POST',body:JSON.stringify({...body,p_filters:compactCrmFilters(actual)}),signal});
 };
 function syncTimeScope(current){
  if(customerView!=='all')return;
- const forcesAll=Boolean(current.query||current.due||current.contact_added_from||current.contact_added_to);
+ const forcesAll=Boolean(current.query||current.business_region||current.due||current.contact_added_from||current.contact_added_to);
  $('company-recent').setAttribute('aria-pressed',String(!!current._recent));
  $('company-recent').disabled=forcesAll;
  $('company-all-dates').setAttribute('aria-pressed',String(!current._recent));
@@ -330,7 +330,7 @@ $('apply-filters').onclick=()=>{page=1;load();};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=1;load();}});
 const locationFilter=installCrmLocationFilter({country:$('region-country-filter'),city:$('region-filter'),list:$('crm-region-options'),catalog:countryCatalog,loadCities:p_country=>cloudRequest('rpc/freight_crm_city_options',{method:'POST',body:JSON.stringify({p_country})})});
 onCountryChange(locationFilter.updateCountries);
-for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
+for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','business-region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).addEventListener(['search','region-filter','industry-filter'].includes(id)?'input':'change',()=>{page=1;markFiltersPending();});
 $('contact-added-filter').addEventListener('change',()=>{$('contact-added-date-label').hidden=$('contact-added-filter').value!=='date';if($('contact-added-filter').value==='date'&&!$('contact-added-date').value)$('contact-added-date').value=chinaDate();});
 function fillGroups(){
  const select=$('group-filter'),previous=select.value,options=(facets?.groups||[]).map(r=>({...r,isBatch:/^[A-Z][A-Z0-9-]*-\d{8}$/.test(r.name)}));
@@ -358,7 +358,7 @@ function syncCompanySelection(){
  for(const id of ['bulk-mail-permission','mail-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts','crm-website-preview-selected'])$(id).disabled=!canBatch;
  $('bulk-email-verification').disabled=!listCurrent||selectRequest?.generation===generation||!listTotal;
 }
-$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
+$('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','business-region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
 $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
 installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace});
