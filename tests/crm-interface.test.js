@@ -260,3 +260,24 @@ test('after a mail-status mutation CRM clears stale selections and re-queries th
  assert.match(bulk,/状态已保存，但列表刷新失败/);
  assert.match(bulk,/if\(skipped\)\{/);
 });
+
+test('bulk mail status RPC aggregates selected addresses once, preserves block guards, and updates by primary key',()=>{
+ const sql=read('supabase/migrations/20261223073000_crm_mail_batch_save_performance.sql');
+ assert.match(sql,/security invoker/);
+ assert.match(sql,/p_contacts\) not between 1 and 200/);
+ assert.match(sql,/p_preview boolean default true/);
+ assert.match(sql,/where c.channel='邮箱' and lower\(btrim\(c.value\)\)=any\(valid_emails\)/);
+ assert.match(sql,/order by c.id for update of c/);
+ assert.match(sql,/address_rows as materialized/);
+ assert.match(sql,/from address_rows group by email/);
+ assert.match(sql,/where scope\.found/);
+ assert.match(sql,/p_mode<>'stop' and f\.protected/);
+ assert.match(sql,/reply_status='拒绝联系'/);
+ assert.match(sql,/mail_kind like 'bounce%' /);
+ assert.match(sql,/where not p_preview and r.reason is null and a.needs_change/);
+ assert.match(sql,/where c.id=r.id and c.channel='邮箱'/);
+ assert.match(sql,/coalesce\(nullif\(btrim\(c.mail_stop_reason\),''\),btrim\(p_reason\)\)/);
+ assert.match(sql,/freight_crm_bulk_mail_permission\(/);
+ assert.match(sql,/freight_crm_bulk_mail_pending\(/);
+ assert.doesNotMatch(sql,/security definer|alter role|statement_timeout/i);
+});
