@@ -10,20 +10,17 @@ test('daily cron rejects missing authorization without database access',async()=
   assert.equal((await handler(request('Bearer wrong'))).status,401);
 });
 
-test('daily cron queues only scheduled rows and passes worker secret to preparation',async()=>{
-  const ids=['a2c6a76e-c610-41ee-b4ae-341e1b16e793','766956f3-f630-4bb0-b060-1779660bba62'];
-  const calls=[];
-  const handler=createDailyHandler({env,now:()=>Date.parse('2026-11-17T01:00:00Z'),
-    fetcher:async(_url,options)=>{
-      assert.equal(JSON.parse(options.body).p_secret,'worker-token');
-      return Response.json([{id:ids[0],status:'scheduled',scheduled_at:'2026-11-17T01:00:00Z'},
-        {id:ids[1],status:'sent',scheduled_at:'2026-11-17T01:06:00Z'}]);
-    },send:async(topic,payload)=>calls.push([topic,payload])});
-  assert.deepEqual(await (await handler(request('Bearer cron-token'))).json(),{prepared:2,queued:1});
-  assert.deepEqual(calls,[['freight-mail',{id:ids[0]}]]);
+test('daily preparation never queues mail',async()=>{
+ const handler=createDailyHandler({env,fetcher:async(url,options)=>{
+   assert.ok(url.endsWith('/rpc/freight_marketing_daily'));
+   assert.deepEqual(JSON.parse(options.body),{p_secret:'worker-token'});
+   return Response.json(10);
+ }});
+ assert.deepEqual(await (await handler(request('Bearer cron-token'))).json(),{prepared:10,queued:0});
 });
-
-test('daily cron fails visibly when queuing fails so a retry can repair it',async()=>{
-  const handler=createDailyHandler({env,fetcher:async()=>Response.json([{id:'a2c6a76e-c610-41ee-b4ae-341e1b16e793',status:'scheduled',scheduled_at:'2026-11-17T01:00:00Z'}]),send:async()=>{throw Error('queue unavailable');}});
-  assert.equal((await handler(request('Bearer cron-token'))).status,500);
+test('reject legacy scheduled results and oversized batches',async()=>{
+ for(const result of [[{status:'scheduled'}],1001]){
+   const handler=createDailyHandler({env,fetcher:async()=>Response.json(result)});
+   assert.equal((await handler(request('Bearer cron-token'))).status,500);
+ }
 });

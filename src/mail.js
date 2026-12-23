@@ -1092,3 +1092,81 @@ $('test-signature').addEventListener('click',()=>guarded('test-signature',async(
  $('signature-tools').close();showPreview([row]);
 },'signature-feedback'));
 $('template-language').addEventListener('change',()=>{if($('template-language').value){$('signature-language').value=$('template-language').value;loadSignature();}renderTemplates();});
+
+// Marketing never calls a send endpoint. Drafts use the usual review and quota checks.
+if(!supplierMode&&!inlineMode){
+ const panel=$('marketing'),status=$('marketing-status'),list=$('marketing-results'),approve=$('marketing-approve');
+ panel.hidden=false;
+ let snapshot=null;
+ function resetMarketing(){
+  snapshot=null;
+  list.replaceChildren();
+  status.textContent='';
+  approve.hidden=true;
+  $('marketing-source').value='';
+ }
+ $('logout').addEventListener('click',resetMarketing);
+ const cap=$('marketing-cap');
+ panel.addEventListener('toggle',async()=>{
+  if(!panel.open)return;
+  const session=epoch;
+  cap.disabled=true;
+  try{
+   const settings=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify({p_action:'settings'})});
+   if(session===epoch)cap.value=settings.limit;
+  }catch(error){status.textContent=error.message;}
+  finally{cap.disabled=false;}
+ });
+ for(const action of ['preview','history','add','remove','approve','limit']){
+  $('marketing-'+action).onclick=async()=>{
+   const session=epoch;
+   const body={p_action:action};
+   const buttons=panel.querySelectorAll('button');
+   try{
+    if(action==='add'||action==='remove'){
+     body.p_ids=requireSelected().map(c=>c.id);
+     if(action==='add'){
+      body.p_lane=$('marketing-lane').value;
+      body.p_evidence=$('marketing-source').value.trim();
+      if(body.p_evidence.length<4)throw Error('请填写营销许可来源、日期与范围。');
+     }
+     if(!confirm((action==='add'?'确认已核实所选邮箱具有该线路营销资格，登记':'确认移出')+body.p_ids.length+' 个邮箱？'))return;
+    }
+    if(action==='limit'){
+     if(cap.disabled||!cap.reportValidity())return;
+     body.p_limit=cap.valueAsNumber;
+    }
+    if(action==='approve')body.p_snapshot=snapshot;
+    buttons.forEach(b=>b.disabled=true);
+    approve.hidden=true;
+    list.replaceChildren();
+    status.textContent='正在核对名单…';
+    const data=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify(body)});
+    if(session!==epoch)return;
+    if(action==='history'){
+     status.textContent=data.length?'按日和线路统计，已发送不代表送达。':'暂无营销草稿记录。';
+     for(const row of data){
+      const li=document.createElement('li');
+      li.textContent=`${row.run_day} · ${row.lane}　生成 ${row.total}　已发送 ${row.sent}　失败或不明 ${row.errors}　回复 ${row.replies}`;
+      list.append(li);
+     }
+     return;
+    }
+    cap.value=data.limit;
+    snapshot=data.items;
+    const count=snapshot.filter(row=>!row.reason).length;
+    approve.hidden=data.approved||!count;
+    const change=action==='limit'?'每日额度已保存为 '+data.limit+' 封。':action==='remove'?'已移出。':action==='add'?'已登记。':'';
+    status.textContent=change+data.day+' · 入选 '+count+' 家，排除 '+(snapshot.length-count)+' 条。'+
+     (data.approved?'以下为确认时的名单。请在发送任务中复核草稿。':'确认只生成英文线路询价草稿，不会发信。');
+    for(const row of snapshot){
+     const li=document.createElement('li');
+     li.textContent=[row.lane,row.company,row.recipient,row.reason||'入选'].join(' · ');
+     list.append(li);
+    }
+    if(action==='approve')setMailView('drafts');
+   }catch(error){if(session===epoch)status.textContent=error.message;}
+   finally{buttons.forEach(b=>b.disabled=false);}
+  };
+ }
+}
