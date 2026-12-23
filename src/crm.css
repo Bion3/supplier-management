@@ -83,3 +83,9 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 #crm-completion-notice{margin:8px 0 0;color:#285b55;font-size:12px}
 #crm-completion-notice:empty{display:none}
 @media(max-width:800px){.crm-page #workspace .crm-views{flex-wrap:wrap}.crm-status-menu[open]{flex:0 0 100%}.crm-status-panel{position:static;width:100%;box-sizing:border-box;box-shadow:none}}
+#workspace td .crm-mail-state-badge,.crm-mail-state-badge{display:inline-block;margin-top:.2rem;padding:.17rem .42rem;border-radius:5px;background:#edf1f4;color:#465564;font-size:.72rem;white-space:nowrap}
+#workspace td .crm-mail-state-badge[data-state="可联系"],.crm-mail-state-badge[data-state="可联系"]{background:#e4f5eb;color:#14603d}
+#workspace td .crm-mail-state-badge[data-state="待确认"],.crm-mail-state-badge[data-state="待确认"]{background:#fff2cb;color:#805400}
+#workspace td .crm-mail-state-badge[data-state="邮箱异常"],.crm-mail-state-badge[data-state="邮箱异常"]{background:#fde7e3;color:#962e1d}
+#workspace td .crm-mail-state-badge[data-state="停止联系"],.crm-mail-state-badge[data-state="停止联系"]{background:#f5e5ed;color:#842749}
+#workspace td .crm-mail-state-badge[data-state="暂不开发"],.crm-mail-state-badge[data-state="暂不开发"]{background:#e8edf9;color:#39518d}

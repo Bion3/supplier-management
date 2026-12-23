@@ -1,4 +1,4 @@
-export const crmFilterFields={query:'search',business_region:'business-region-filter',stage:'stage-filter',source:'source-filter',directory:'directory-filter',group:'group-filter',mail_permission:'mail-permission-filter',mail_group:'mail-group-filter',mail_sent:'mail-sent-filter',status:'status',due:'due',role:'role-filter',industry:'industry-filter',owner:'owner-filter',contact:'contact-filter',enrichment:'enrichment-filter'};
+export const crmFilterFields={query:'search',business_region:'business-region-filter',stage:'stage-filter',source:'source-filter',directory:'directory-filter',group:'group-filter',mail_state:'mail-permission-filter',mail_group:'mail-group-filter',mail_sent:'mail-sent-filter',status:'status',due:'due',role:'role-filter',industry:'industry-filter',owner:'owner-filter',contact:'contact-filter',enrichment:'enrichment-filter'};
 export function crmViewFilters(view, filters = {}) {
  if (view === 'key') return {focus:'key'};
  if (view === 'peers') return {...filters,role:'同行'};
@@ -13,5 +13,5 @@ export function compactCrmFilters(filters={}){return Object.fromEntries(Object.e
 
 // Follow-up and contact activity dates are independent of company creation.
 export function crmRecentScope(view,mode,filters={}){
- return view==='all'&&mode==='recent'&&!filters.query&&!filters.business_region&&!filters.due&&!filters.contact_added_from&&!filters.contact_added_to;
+ return view==='all'&&mode==='recent'&&!filters.query&&!filters.business_region&&!filters.mail_state&&!filters.mail_sent&&!filters.due&&!filters.contact_added_from&&!filters.contact_added_to;
 }
