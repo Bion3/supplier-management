@@ -41,3 +41,31 @@ await assert.rejects(db.exec("update freight_mail_messages set status='sending' 
 await db.exec("select freight_marketing('limit',p_limit=>10); update freight_contacts set email_allowed=false;");
 await assert.rejects(db.exec("update freight_mail_messages set status='sending' where status='scheduled'"),/阻止/);
 console.log('passed');
+
+// Install the weekly upgrade over the previous day's workflow.
+await db.exec(`alter table freight_mail_messages add column scheduled_at timestamptz, add column error text;
+create table freight_mail_rules as select 1 id,200 daily_limit;
+truncate mail_private.marketing_drafts,freight_mail_messages;
+update freight_contacts set email_allowed=true;`);
+await db.exec(fs.readFileSync('supabase/migrations/20261224110000_week_dispatch.sql','utf8'));
+const dispatch=()=>run("select freight_week_dispatch('token') v");
+assert.deepEqual(await dispatch(),[]);
+await run("select freight_marketing('limit',p_limit=>2) v");
+assert.ok((await run("select freight_marketing('candidates',p_lane=>'欧洲') v")).length>0);
+assert.deepEqual(await dispatch(),[]);
+const week=await run("select freight_marketing('add',array['7','8','9'],'欧洲','test evidence') v");
+assert.equal(week.items.length,3);
+assert.deepEqual(await dispatch(),[]);
+const enable=items=>db.query("select freight_marketing('enable_week',p_snapshot=>$1)",[JSON.stringify(items)]);
+await enable(week.items);
+await assert.rejects(enable(week.items),/变化/);
+const batch=await dispatch();
+assert.equal(batch.length,2);
+assert.deepEqual(await dispatch(),batch);
+await db.exec("update freight_mail_messages set status='sending' where contact_id='7'");
+await run("select freight_marketing('pause') v");
+assert.deepEqual(await dispatch(),[]);
+await assert.rejects(db.exec("update freight_mail_messages set status='sending' where contact_id='8'"),/阻止/);
+await db.exec("update mail_private.marketing_members set week_of=week_of-7,enabled_by=auth.uid()");
+assert.deepEqual((await run("select freight_marketing('preview') v")).items,[]);
+console.log('weekly dispatch passed');

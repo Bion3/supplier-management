@@ -1110,21 +1110,43 @@ if(!supplierMode&&!inlineMode){
  }
  $('logout').addEventListener('click',resetMarketing);
  const cap=$('marketing-cap');
- panel.addEventListener('activate',async()=>{
-  const session=epoch;
-  cap.disabled=true;
+ const candidates=$('marketing-candidates'),summary=$('marketing-candidate-status');
+ let revision=0;
+ async function syncContacts(){
+  const version=++revision,session=epoch;
+  candidates.replaceChildren();
+  summary.textContent='正在同步客户资源…';
   try{
-   const settings=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify({p_action:'settings'})});
-   if(session===epoch)cap.value=settings.limit;
-  }catch(error){status.textContent=error.message;}
-  finally{cap.disabled=false;}
- });
- for(const action of ['preview','history','add','remove','approve','limit']){
+   const rows=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify({p_action:'candidates',p_lane:$('marketing-lane').value})});
+   if(version!==revision||session!==epoch)return;
+   summary.textContent='客户资源 · '+$('marketing-lane').value+' · '+rows.length+' 家候选，点击核实';
+   for(const row of rows){
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.value=row.id;
+    label.append(box,[row.region,row.company_name,row.recipient].join(' · '));
+    candidates.append(label);
+   }
+  }catch(error){if(version===revision)summary.textContent='同步失败，点击重试 · '+error.message;}
+ }
+ $('marketing-lane').onchange=syncContacts;
+ $('marketing-reload').onclick=syncContacts;
+ $('logout').addEventListener('click',()=>{revision++;candidates.replaceChildren();});
+ panel.addEventListener('activate',()=>{$('marketing-preview').click();void syncContacts();});
+ for(const action of ['preview','history','add','remove','approve','limit','pause','sync']){
   $('marketing-'+action).onclick=async()=>{
    const session=epoch;
    const body={p_action:action};
    const buttons=panel.querySelectorAll('button');
    try{
+    if(action==='sync'){
+     body.p_action='add';
+     body.p_ids=[...candidates.querySelectorAll('input:checked')].map(el=>el.value);
+     if(!body.p_ids.length)throw Error('请勾选已核实许可的候选邮箱。');
+     body.p_lane=$('marketing-lane').value;
+     body.p_evidence=$('marketing-source').value.trim();
+     if(body.p_evidence.length<4)throw Error('请填写营销许可来源、日期与范围。');
+     if(!confirm('确认已核实这 '+body.p_ids.length+' 个邮箱的线路营销许可？'))return;
+    }
     if(action==='add'||action==='remove'){
      body.p_ids=requireSelected().map(c=>c.id);
      if(action==='add'){
@@ -1138,7 +1160,13 @@ if(!supplierMode&&!inlineMode){
      if(cap.disabled||!cap.reportValidity())return;
      body.p_limit=cap.valueAsNumber;
     }
-    if(action==='approve')body.p_snapshot=snapshot;
+    if(action==='pause'&&!confirm('暂停本周未发送的邮件？已开始发送的邮件无法撤回。'))return;
+    if(action==='approve'){
+     const n=snapshot.filter(row=>!row.enabled&&!row.reason).length;
+     if(!confirm('确认已核对邮件正文和清单，为 '+n+' 个邮箱开启本周每日自动发送？每天 09:00 按已保存额度执行，无需再次审核。'))return;
+     body.p_action='enable_week';
+     body.p_snapshot=snapshot;
+    }
     buttons.forEach(b=>b.disabled=true);
     approve.hidden=true;
     list.replaceChildren();
@@ -1146,7 +1174,7 @@ if(!supplierMode&&!inlineMode){
     const data=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify(body)});
     if(session!==epoch)return;
     if(action==='history'){
-     status.textContent=data.length?'按日和线路统计，已发送不代表送达。':'暂无营销草稿记录。';
+     status.textContent=data.length?'按日和线路统计，已发送不代表送达。':'暂无营销发送记录。';
      for(const row of data){
       const li=document.createElement('li');
       li.textContent=`${row.run_day} · ${row.lane}　生成 ${row.total}　已发送 ${row.sent}　失败或不明 ${row.errors}　回复 ${row.replies}`;
@@ -1154,19 +1182,21 @@ if(!supplierMode&&!inlineMode){
      }
      return;
     }
+    if(['sync','add','remove'].includes(action))void syncContacts();
     cap.value=data.limit;
     snapshot=data.items;
     const count=snapshot.filter(row=>!row.reason).length;
-    approve.hidden=data.approved||!count;
+    const active=snapshot.filter(row=>row.enabled&&!row.reason).length;
+    approve.hidden=count===active;
     const change=action==='limit'?'每日额度已保存为 '+data.limit+' 封。':action==='remove'?'已移出。':action==='add'?'已登记。':'';
-    status.textContent=change+data.day+' · 入选 '+count+' 家，排除 '+(snapshot.length-count)+' 条。'+
-     (data.approved?'以下为确认时的名单。请在发送任务中复核草稿。':'确认只生成英文线路询价草稿，不会发信。');
+    status.textContent=change+data.week+' 开始的一周 · 已开启 '+active+'，待确认 '+(count-active)+'，已处理或排除 '+(snapshot.length-count)+'。'+
+     (action==='pause'?'已暂停。':!snapshot.length?'清单为空，不会发送。':'仅已开启的邮箱会在下一次定时任务中参与发送。');
     for(const row of snapshot){
      const li=document.createElement('li');
-     li.textContent=[row.lane,row.company,row.recipient,row.reason||'入选'].join(' · ');
+     li.textContent=[row.lane,row.company,row.recipient,row.reason||(row.enabled?'已开启':'待确认')].join(' · ');
      list.append(li);
     }
-    if(action==='approve')setMailView('drafts');
+
    }catch(error){if(session===epoch)status.textContent=error.message;}
    finally{buttons.forEach(b=>b.disabled=false);}
   };

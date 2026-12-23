@@ -10,13 +10,15 @@ test('daily cron rejects missing authorization without database access',async()=
   assert.equal((await handler(request('Bearer wrong'))).status,401);
 });
 
-test('daily preparation never queues mail',async()=>{
- const handler=createDailyHandler({env,fetcher:async(url,options)=>{
-   assert.ok(url.endsWith('/rpc/freight_marketing_daily'));
+test('daily cron only queues weekly dispatch results',async()=>{
+ const calls=[],id='766956f3-f630-4bb0-b060-1779660bba62';
+ const handler=createDailyHandler({env,enqueue:async(...args)=>calls.push(args),fetcher:async(url,options)=>{
+   assert.ok(url.endsWith('/rpc/freight_week_dispatch'));
    assert.deepEqual(JSON.parse(options.body),{p_secret:'worker-token'});
-   return Response.json(10);
+   return Response.json([{id,scheduled_at:new Date().toISOString()}]);
  }});
- assert.deepEqual(await (await handler(request('Bearer cron-token'))).json(),{prepared:10,queued:0});
+ assert.deepEqual(await (await handler(request('Bearer cron-token'))).json(),{prepared:1,queued:1});
+ assert.deepEqual(calls[0].slice(0,2),['freight-mail',{id}]);
 });
 test('reject legacy scheduled results and oversized batches',async()=>{
  for(const result of [[{status:'scheduled'}],1001]){

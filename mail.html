@@ -6,17 +6,24 @@
 
 <nav class="mail-workspace-nav" aria-label="邮件功能区"><button type="button" data-mail-view="recipients" aria-controls="recipient-panel" aria-pressed="false">选收件人</button><button type="button" data-mail-view="compose" aria-controls="compose-panel" aria-pressed="false">写邮件</button><button type="button" data-mail-view="drafts" aria-controls="draft-panel" aria-pressed="true">发送任务</button><button type="button" id="marketing-tab" data-mail-view="marketing" aria-controls="marketing" aria-pressed="false" hidden>营销计划</button><button type="button" id="open-template-tools" aria-controls="template-tools" aria-haspopup="dialog">邮件模板</button><button type="button" id="open-signature-tools" aria-controls="signature-tools" aria-haspopup="dialog">签名</button></nav><div id="recipient-actions" class="top-mail-actions"><strong id="selection-summary">已选0个邮箱</strong><button id="prepare-send" class="mail-action-primary">下一步：编辑邮件</button><button id="clear-selection" class="secondary">清空选择</button></div>
 <section id="marketing" class="panel mail-work-panel" aria-labelledby="marketing-heading" hidden>
- <h2 id="marketing-heading">营销计划</h2><p>每天 09:00（北京时间）生成名单，审核后保存草稿。</p>
+ <h2 id="marketing-heading">营销计划</h2><p>每周手选或同步客户资源，确认后每天 09:00（北京时间）自动发送。本周日结束后清单失效，未发完的邮箱不顺延。</p>
  <div class="heading-actions"><label>团队每日营销额度（封）<input id="marketing-cap" type="number" min="1" max="1000" required></label>
  <button id="marketing-limit">保存每日额度</button></div>
  <p><strong id="marketing-count"></strong> 请在「选收件人」勾选已核实资格的邮箱。欧洲和中亚合计每天默认最多 10 家，30 天内不重复推广。其他地区另行审核。</p>
  <div class="heading-actions">
  <select id="marketing-lane" aria-label="推广线路"><option>欧洲</option><option>中亚</option></select>
  <input id="marketing-source" placeholder="营销许可来源、日期与范围" aria-label="营销许可依据" maxlength="300">
- <button id="marketing-add">登记所选邮箱</button><button class="secondary" id="marketing-remove">移出所选邮箱</button>
+ <button id="marketing-add">加入手选邮箱</button><button class="secondary" id="marketing-remove">移出所选邮箱</button>
  </div>
- <div class="heading-actions"><button id="marketing-preview">今日名单</button><button class="secondary" id="marketing-history">历史效果</button>
- <button id="marketing-approve" hidden>确认生成草稿</button></div>
+ <details class="marketing-candidates"><summary id="marketing-candidate-status">客户资源 · 自动同步候选邮箱</summary>
+ <p>按上方线路实时匹配，最多显示 70 家。核实许可后勾选并填写上方依据，加入清单后仍需确认开启。</p>
+ <div id="marketing-candidates"></div>
+ <button id="marketing-sync">将勾选的候选邮箱加入本周清单</button>
+ <button class="secondary" id="marketing-reload">重新同步</button></details>
+ <div class="heading-actions"><button id="marketing-preview">本周清单</button><button class="secondary" id="marketing-history">历史效果</button>
+ <button id="marketing-approve" hidden>确认开启每日发送</button><button id="marketing-pause" class="secondary">暂停本周发送</button></div>
+ <details><summary>查看自动发送的英文邮件</summary><p>按线路使用 Europe 或 Central Asia。</p><p>Rail freight from China to [线路]</p>
+ <p>Hello,</p><p>Do you have an upcoming shipment from China to [线路]? Please share the origin, destination, cargo volume and ready date so we can check rail options.</p><p>Best regards,<br>Eurasiago Logistics</p><p>To stop receiving these updates, please reply "unsubscribe".</p></details>
  <p id="marketing-status" role="status"></p><ol id="marketing-results" style="max-height:20rem;overflow:auto"></ol>
 </section>
 <section id="compose-panel" class="panel compose" hidden><div class="dialog-heading"><div><h2>写邮件</h2><p id="composer-summary"></p></div><div class="compose-actions"><button type="button" id="back-recipients" class="secondary">选择收件人</button> <button id="compose-preview" class="mail-action-primary" disabled>预览并发送</button></div></div><p id="compose-supplier" class="compose-customer" role="status" hidden></p><details class="compose-customer" id="supplier-selection-details" hidden><summary id="supplier-selection-summary">查看收件人</summary><ul id="supplier-selection-rows"></ul></details><section id="compose-customer" class="compose-customer" aria-labelledby="compose-customer-label" hidden><label id="compose-customer-label" for="compose-customer-name">按客户名添加收件人</label><div class="compose-customer-search"><input id="compose-customer-name" type="search" placeholder="输入客户公司名，例如 JUMBO" maxlength="100" autocomplete="off"><button id="compose-customer-submit" type="button" class="secondary">搜索</button></div><p id="compose-customer-status" role="status" hidden></p><div id="compose-customer-results" class="compose-customer-results" hidden></div><ul id="compose-current-recipients" class="compose-current-recipients" aria-label="已选收件人" hidden></ul></section><div class="fields"><label>业务用途<select id="purpose"><option>开发客户</option><option>维护客户</option></select></label><label>模板语言<select id="template-language"><option value="">全部语言</option><option value="zh">中文</option><option value="en">English</option></select></label><label>内容分配<select id="template-mode"><option value="single">统一编辑一封邮件</option><option value="random">多个模板随机发送</option></select></label><label class="single-content">套用模板<select id="template"><option value="">不套用模板</option></select></label><details id="template-library" class="wide mail-disclosure"><summary>选择和查看模板</summary><div class="template-list-actions"><button type="button" id="new-template-from-list" class="secondary">新建模板</button></div><p>随机发送时，从勾选的模板中分配。</p><div id="template-pool"></div><p id="template-pool-summary" role="status"></p></details><label class="wide single-content">主题<input id="subject" maxlength="200"></label><div class="wide single-content"><label id="body-label">正文</label><div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="邮件格式">
