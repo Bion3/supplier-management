@@ -1,3 +1,4 @@
+import {weekCapacity} from './mail-week.js';
 import {supplierReferenceTemplates} from './supplier-mail-templates.js';
 import {supplierPurposes,isSupplierPurpose,supplierIdValid,validateSupplierMail,buildSupplierMessage,readSupplierScope,loadSupplierScope,planSupplierRecipients} from './supplier-mail.js';
 import {readTaskHeaders} from './mail-task-model.js';
@@ -35,6 +36,7 @@ if(inlineMode||supplierInline){
 }
 let draftBulk=null,mailView="recipients";
 try{const saved=inlineMode||supplierMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts","marketing"].includes(saved))mailView=saved;}catch{}
+if(!supplierMode&&!inlineMode&&mailQuery.get('view')==='marketing')mailView='marketing';
 let companies=[],contacts=[],templates=[],messages=[],mailSafety=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
 let progressTimer=null,progressGeneration=0,queueQuota=null;
 let previewAdjustment=null,filterTimer=null,draftSavePlan=null;
@@ -1100,7 +1102,7 @@ $('template-language').addEventListener('change',()=>{if($('template-language').
 if(!supplierMode&&!inlineMode){
  const panel=$('marketing'),status=$('marketing-status'),list=$('marketing-results'),approve=$('marketing-approve');
  $('marketing-tab').hidden=false;
- let snapshot=null;
+ let snapshot=null,removeEntry;
  function resetMarketing(){
   snapshot=null;
   list.replaceChildren();
@@ -1111,10 +1113,24 @@ if(!supplierMode&&!inlineMode){
  $('logout').addEventListener('click',resetMarketing);
  const cap=$('marketing-cap');
  const candidates=$('marketing-candidates'),summary=$('marketing-candidate-status');
+ const search=$('marketing-search'),matches=$('marketing-matches'),forecast=$('marketing-forecast');
+ function filterCandidates(){
+  const term=search.value.trim().toLowerCase();
+  let visible=0,checked=0,hidden=0;
+  for(const label of candidates.children){
+   label.hidden=!label.textContent.toLowerCase().includes(term);
+   if(!label.hidden)visible++;
+   if(label.firstChild.checked){checked++;if(label.hidden)hidden++;}
+  }
+  matches.textContent='显示 '+visible+' / '+candidates.childElementCount+' 家 · 已选 '+checked+' 家'+(hidden?'（其中 '+hidden+' 家未显示）':'');
+ }
+ search.oninput=filterCandidates;
+ candidates.onchange=filterCandidates;
  let revision=0;
  async function syncContacts(){
   const version=++revision,session=epoch;
   candidates.replaceChildren();
+  matches.textContent=search.value='';
   summary.textContent='正在同步客户资源…';
   try{
    const rows=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify({p_action:'candidates',p_lane:$('marketing-lane').value})});
@@ -1126,14 +1142,15 @@ if(!supplierMode&&!inlineMode){
     label.append(box,[row.region,row.company_name,row.recipient].join(' · '));
     candidates.append(label);
    }
+   filterCandidates();
   }catch(error){if(version===revision)summary.textContent='同步失败，点击重试 · '+error.message;}
  }
  $('marketing-lane').onchange=syncContacts;
  $('marketing-reload').onclick=syncContacts;
- $('logout').addEventListener('click',()=>{revision++;candidates.replaceChildren();});
+ $('logout').addEventListener('click',()=>{revision++;candidates.replaceChildren();matches.textContent=forecast.textContent=search.value='';});
  panel.addEventListener('activate',()=>{$('marketing-preview').click();void syncContacts();});
  for(const action of ['preview','history','add','remove','approve','limit','pause','sync']){
-  $('marketing-'+action).onclick=async()=>{
+  async function runAction(removeRow=null){
    const session=epoch;
    const body={p_action:action};
    const buttons=panel.querySelectorAll('button');
@@ -1148,13 +1165,13 @@ if(!supplierMode&&!inlineMode){
      if(!confirm('确认已核实这 '+body.p_ids.length+' 个邮箱的线路营销许可？'))return;
     }
     if(action==='add'||action==='remove'){
-     body.p_ids=requireSelected().map(c=>c.id);
+     body.p_ids=removeRow?[removeRow.id]:requireSelected().map(c=>c.id);
      if(action==='add'){
       body.p_lane=$('marketing-lane').value;
       body.p_evidence=$('marketing-source').value.trim();
       if(body.p_evidence.length<4)throw Error('请填写营销许可来源、日期与范围。');
      }
-     if(!confirm((action==='add'?'确认已核实所选邮箱具有该线路营销资格，登记':'确认移出')+body.p_ids.length+' 个邮箱？'))return;
+     if(!confirm(removeRow?'从本周清单移出 '+removeRow.recipient+'？':(action==='add'?'确认已核实所选邮箱具有该线路营销资格，登记':'确认移出')+body.p_ids.length+' 个邮箱？'))return;
     }
     if(action==='limit'){
      if(cap.disabled||!cap.reportValidity())return;
@@ -1170,6 +1187,7 @@ if(!supplierMode&&!inlineMode){
     buttons.forEach(b=>b.disabled=true);
     approve.hidden=true;
     list.replaceChildren();
+    forecast.textContent='';
     status.textContent='正在核对名单…';
     const data=await cloudRequest('rpc/freight_marketing',{method:'POST',body:JSON.stringify(body)});
     if(session!==epoch)return;
@@ -1187,19 +1205,29 @@ if(!supplierMode&&!inlineMode){
     snapshot=data.items;
     const count=snapshot.filter(row=>!row.reason).length;
     const active=snapshot.filter(row=>row.enabled&&!row.reason).length;
-    approve.hidden=count===active;
-    const change=action==='limit'?'每日额度已保存为 '+data.limit+' 封。':action==='remove'?'已移出。':action==='add'?'已登记。':'';
+    const {capacity,slots,next}=weekCapacity(data.week,data.limit);
+    approve.hidden=count===active||slots===0;
+    forecast.textContent=slots?'下次计划 '+next+' 09:00 · 本周预计剩余 '+slots+' 次，按营销额度最多 '+capacity+' 封。实际发送还受系统总额度限制。'+
+     (count>capacity?' 若全部开启，至少 '+(count-capacity)+' 家本周排不下。':''):'本周计划时间已过，下周请重新选择。';
+    const change=action==='sync'?'已加入本周清单。':action==='limit'?'每日额度已保存为 '+data.limit+' 封。':action==='remove'?'已移出。':action==='add'?'已登记。':'';
     status.textContent=change+data.week+' 开始的一周 · 已开启 '+active+'，待确认 '+(count-active)+'，已处理或排除 '+(snapshot.length-count)+'。'+
      (action==='pause'?'已暂停。':!snapshot.length?'清单为空，不会发送。':'仅已开启的邮箱会在下一次定时任务中参与发送。');
     for(const row of snapshot){
      const li=document.createElement('li');
      li.textContent=[row.lane,row.company,row.recipient,row.reason||(row.enabled?'已开启':'待确认')].join(' · ');
+     const remove=document.createElement('button');
+     remove.type='button';remove.className='secondary';remove.textContent='移出';
+     remove.setAttribute('aria-label','移出 '+row.recipient);
+     remove.onclick=()=>removeEntry(row);
+     li.append(' ',remove);
      list.append(li);
     }
 
    }catch(error){if(session===epoch)status.textContent=error.message;}
    finally{buttons.forEach(b=>b.disabled=false);}
-  };
+  }
+  $('marketing-'+action).onclick=()=>runAction();
+  if(action==='remove')removeEntry=runAction;
  }
 }
 
