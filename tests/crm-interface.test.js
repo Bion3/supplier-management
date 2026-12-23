@@ -199,3 +199,15 @@ test('bulk mail-state editor filters one state, previews scoped updates, and com
   assert.equal(refreshed,1);assert.equal(get('crm-mail-bulk-permission').open,false);
  }finally{globalThis.document=previous}
 });
+
+test('mail status filter batches all normalized email flags without a per-address contact-table join',()=>{
+ const sql=read('supabase/migrations/20261223065500_crm_mail_status_filter_performance.sql');
+ const company=read('supabase/migrations/20261223065600_crm_mail_company_state_hash_join.sql');
+ assert.match(sql,/from scoped where p_ids is null/);
+ assert.match(sql,/p_ids is not null and c.channel='邮箱'/);
+ assert.match(sql,/lower\(btrim\(c.value\)\)=any\(array\(select distinct addr from scoped\)\)/);
+ assert.match(sql,/from address_inputs group by addr/);
+ assert.match(sql,/security invoker/);
+ assert.match(company,/freight_crm_mail_company_states\(text\[\]\) set enable_nestloop to off/);
+ assert.doesNotMatch(sql+company,/update public\.freight_contacts|alter role|statement_timeout/i);
+});
