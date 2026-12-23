@@ -89,3 +89,8 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 #workspace td .crm-mail-state-badge[data-state="邮箱异常"],.crm-mail-state-badge[data-state="邮箱异常"]{background:#fde7e3;color:#962e1d}
 #workspace td .crm-mail-state-badge[data-state="停止联系"],.crm-mail-state-badge[data-state="停止联系"]{background:#f5e5ed;color:#842749}
 #workspace td .crm-mail-state-badge[data-state="暂不开发"],.crm-mail-state-badge[data-state="暂不开发"]{background:#e8edf9;color:#39518d}
+
+/* One compact column for email eligibility and last actual successful dispatch. */
+#workspace th.crm-mail-summary,#workspace td.crm-mail-summary{min-width:112px;width:112px;max-width:132px;padding-inline:8px}
+#workspace .crm-mail-summary .crm-mail-state-badge{margin:0 0 3px;padding:3px 6px}
+#workspace .crm-last-sent{display:block;color:#536b70;font-size:11px;line-height:1.35;overflow-wrap:normal;white-space:normal}
