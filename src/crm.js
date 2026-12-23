@@ -142,20 +142,31 @@ function filterProgress(message){
 let listReadKey=null;
 async function load({force=false}={}){
  const currentFilters=filters(),key=JSON.stringify([compactCrmFilters(currentFilters),page,size,currentUser()?.id]);syncTimeScope(currentFilters);
- if(!force&&loading&&listReadKey===key)return;
+ if(!force&&loading&&listReadKey===key)return false;
  invalidateList(currentFilters);
- if(!currentUser()){filterProgress('请先登录');return;}
+ if(!currentUser()){filterProgress('请先登录');return false;}
  listController?.abort();listController=new AbortController();const controller=listController;
  const g=++generation;loading=true;listReadKey=key;
  filterProgress('正在查询…');
  const slow=setTimeout(()=>{if(g===generation&&loading)filterProgress('仍在查询，请稍候…');},4000);$('add-company').disabled=false;$('notice').textContent='正在读取第 '+page+' 页…';
  let success=false;
- try{const data=await rpcPage(pageRequest(currentFilters,page,size),controller.signal);if(g!==generation)return;const pages=pageCount(data.total,size);if(page>pages){page=pages;return load();}
+ try{const data=await rpcPage(pageRequest(currentFilters,page,size),controller.signal);if(g!==generation)return false;const pages=pageCount(data.total,size);if(page>pages){page=pages;return load();}
   absorb(data);listIds=data.companies.map(c=>c.id);listTotal=data.total;listCurrent=true;render();success=true;
   filterProgress(listTotal?'筛选完成':'暂无匹配客户');$('notice').textContent='已加载本页 '+listIds.length+' 家，共 '+listTotal+' 家。';if(pendingOpen){const id=pendingOpen;pendingOpen=null;openDetail(id);}
  }
- catch(e){if(g!==generation||e.name==='AbortError')return;filterProgress(listIds.length?'查询失败，当前为上次结果。请重新加载。':'查询失败，请重新加载。');$('notice').textContent=(listIds.length?'更新失败，保留上次列表：':'客户暂未加载成功，请重试：')+e.message;authUI();}
+ catch(e){if(g!==generation||e.name==='AbortError')return false;filterProgress(listIds.length?'查询失败，当前为上次结果。请重新加载。':'查询失败，请重新加载。');$('notice').textContent=(listIds.length?'更新失败，保留上次列表：':'客户暂未加载成功，请重试：')+e.message;authUI();}
  finally{clearTimeout(slow);if(g===generation){loading=false;listReadKey=null;if(success){if(document.querySelector('.crm-filters').open)void loadFacets();if(!stats||statsKey!==(currentFilters._recent?'recent':'all'))setTimeout(()=>{if(g===generation&&!loading)void loadStats();},180);}}}
+ return success&&g===generation;
+}
+// A permission change may affect other customer records sharing an address.
+// Discard the old selection and re-run the current filters against the server.
+async function refreshAfterMailStatusSaved(){
+ selectRequest=null;
+ selectedCompanies.clear();
+ page=1;
+ invalidateFacets();
+ invalidateList();
+ return await load({force:true});
 }
 function refreshWorkspace(){render();invalidateFacets();load({force:true}).then(()=>loadStats());}
 function markFiltersPending(){syncTimeScope(filters());invalidateList();filterProgress('筛选已修改，请点应用筛选。');++generation;loading=false;listReadKey=null;listController?.abort();}
@@ -274,12 +285,23 @@ $('mail-permission-form').addEventListener('submit',async event=>{
    const result=await cloudRequest('rpc/freight_crm_bulk_mail_pending',{method:'POST',body:JSON.stringify({p_contacts:[{id:contact.id,email:address}],p_preview:false})});
    if(result.skipped?.[address]&&result.skipped[address]!=='状态已一致')throw Error(result.skipped[address]);
   }else await cloudRequest('rpc/freight_crm_set_mail_permission',{method:'POST',body:JSON.stringify({p_contact_id:contact.id,p_allowed:allowed,p_reason:allowed?null:$('mail-stop-reason').value.trim()})});
+  // The save is committed. Refresh the list regardless of a later detail reload.
+  $('mail-permission-error').textContent='邮件状态已保存，正在刷新筛选列表…';
+  const listRefreshed=await refreshAfterMailStatusSaved();
   $('mail-permission-editor').close();
-  const refreshed=await all('freight_contacts?company_id=eq.'+encodeURIComponent(contact.companyId));
-  if(contact.detailVersion!==detailGeneration||selected!==contact.companyId)return;
-  contacts=[...contacts.filter(c=>c.company_id!==contact.companyId),...refreshed];
-  await loadContactMailPermissions(contact.companyId,contact.detailVersion);
-  if(contact.detailVersion===detailGeneration&&contact.companyId===selected)void load();
+  const listNotice=listRefreshed?'邮件状态已保存，筛选列表及数量已刷新。':'邮件状态已保存，但列表刷新未成功，请重新应用筛选。';
+  $('notice').textContent=listNotice;
+  // Detail refresh is independent: a failed detail request must not hide the
+  // successful mutation or prevent the filtered list from being refreshed.
+  if(contact.detailVersion===detailGeneration&&selected===contact.companyId){
+   try{
+    const refreshed=await all('freight_contacts?company_id=eq.'+encodeURIComponent(contact.companyId));
+    if(contact.detailVersion===detailGeneration&&selected===contact.companyId){
+     contacts=[...contacts.filter(c=>c.company_id!==contact.companyId),...refreshed];
+     await loadContactMailPermissions(contact.companyId,contact.detailVersion);
+    }
+   }catch(error){$('followup-error').textContent='状态已保存，详情刷新失败：'+error.message;}
+  }
  }catch(error){$('mail-permission-error').textContent=error.message;}
  finally{saveButton.disabled=false;$('close-mail-permission').disabled=false;}
 });
@@ -366,7 +388,7 @@ function syncCompanySelection(){
 $('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','business-region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
 $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
-installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace,currentState:()=>$('mail-permission-filter').value});
+installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshAfterMailStatusSaved,currentState:()=>$('mail-permission-filter').value});
 installCrmBulk({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,selected:selectedCompanies,applyCompanies:rows=>{const map=new Map(rows.map(r=>[r.id,r]));companies=companies.map(c=>map.get(c.id)||c);fillOwners();render();},applyFollowups:rows=>{followups.unshift(...rows);render();},render:refreshWorkspace});
 installMailVerification({buttonId:'bulk-email-verification',extraButtons:{'verify-company-mail':'detail'},prepare:async mode=>{
  const ids=mode==='detail'?[selected].filter(Boolean):selectedCompanies.size?[...selectedCompanies]:pageCompanies.map(c=>c.id);

@@ -78,7 +78,25 @@ export function installCrmMailBulkPermission({request,userId,selected,onSaved,cu
    plan=previewOnly?result:null;showResult(result);
    status.textContent=previewOnly?'可更新 '+result.ready.length+' 个，跳过 '+Object.keys(result.skipped).length+' 个。':
     '已更新 '+result.changed_addresses+' 个邮箱（'+result.changed_records+' 条档案记录），未发送邮件。';
-   if(!previewOnly){checked.clear();onSaved();const notice=$('notice');notice.textContent=status.textContent;dialog.close();}
+   if(!previewOnly){
+    // Wait for the real post-save query; never close as though a stale list
+    // were current. Clear the preview so the same batch cannot be resubmitted.
+    checked.clear();
+    const skipped=Object.keys(result.skipped).length;
+    const savedText='已更新 '+result.changed_addresses+' 个邮箱（'+result.changed_records+' 条档案记录）'+(skipped?'，跳过 '+skipped+' 个':'')+'，未发送邮件。';
+    status.textContent=savedText+' 正在刷新筛选列表…';sync();
+    let refreshed=false;
+    try{refreshed=(await onSaved())!==false;}catch{}
+    if(stamp!==seq||user!==userId())return;
+    const notice=$('notice');
+    notice.textContent=savedText+(refreshed?' 筛选结果及数量已刷新。':' 状态已保存，但列表刷新失败，请重新应用筛选。');
+    // Keep the skip reasons visible in a partial/unchanged batch; close only
+    // after a clean save, or let the user acknowledge the displayed results.
+    if(skipped){
+      status.textContent=notice.textContent+' 关闭窗口后可继续筛选。';
+      scope=[];plan=null;showRows([]);
+    }else dialog.close();
+   }
   }catch(error){if(stamp===seq){plan=null;status.textContent=error.message;}}
   finally{if(stamp===seq){busy=false;sync();}}
  }
