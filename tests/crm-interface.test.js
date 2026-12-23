@@ -172,13 +172,14 @@ test('bulk mail-state editor filters one state, previews scoped updates, and com
  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id)};
  const previous=globalThis.document;globalThis.document={getElementById:get,createElement:()=>new Node()};
  try{
-  const requests=[];let refreshed=0;
+  const requests=[];let refreshed=0,finishRefresh;
+  const refreshGate=new Promise(resolve=>{finishRefresh=resolve;});
   const company={id:'co1',company_name:'Fixture'};
   const contacts=[
     {id:'p1',company_id:'co1',channel:'邮箱',value:'pending@example.test',status:'待核实',email_allowed:false,_mail_state:'待确认'},
     {id:'s1',company_id:'co1',channel:'邮箱',value:'stop@example.test',status:'有效',email_allowed:false,_mail_state:'停止联系'}
   ];
-  installCrmMailBulkPermission({userId:()=> 'test-user',selected:()=>new Set(['co1']),currentState:()=> '待确认',onSaved:()=>refreshed++,
+  installCrmMailBulkPermission({userId:()=> 'test-user',selected:()=>new Set(['co1']),currentState:()=> '待确认',onSaved:async()=>{refreshed++;return await refreshGate;},
    request:async(path,opts)=>{const body=JSON.parse(opts.body);requests.push({path,body});
      if(path.endsWith('freight_crm_selected_mail'))return {companies:[company],contacts,blocked:['stop@example.test'],states:[]};
      return {ready:['pending@example.test'],skipped:{},changed_addresses:1,changed_records:1};
@@ -196,7 +197,12 @@ test('bulk mail-state editor filters one state, previews scoped updates, and com
   assert(!requests.some(x=>x.body.p_preview===false));
   get('crm-mail-bulk-confirm').onclick();await new Promise(r=>setImmediate(r));
   assert.deepEqual(requests[2].body,{p_contacts:[{id:'p1',email:'pending@example.test'}],p_preview:false});
-  assert.equal(refreshed,1);assert.equal(get('crm-mail-bulk-permission').open,false);
+  assert.equal(refreshed,1);
+  assert.equal(get('crm-mail-bulk-permission').open,true,'dialog stays busy until the authoritative refresh completes');
+  assert.match(get('crm-mail-bulk-status').textContent,/正在刷新筛选列表/);
+  finishRefresh(true);await new Promise(r=>setImmediate(r));
+  assert.equal(get('crm-mail-bulk-permission').open,false);
+  assert.match(get('notice').textContent,/筛选结果及数量已刷新/);
  }finally{globalThis.document=previous}
 });
 
@@ -238,4 +244,19 @@ test('CRM displays a compact email state and last successful send column without
  assert.match(sql,/_mail_history_visible',a\.allowed/);
  assert.match(sql,/_mail_last_sent_at',case when a\.allowed then h\.last_sent_at end/);
  assert.doesNotMatch(sql,/security definer|coalesce\(sent_at,created_at\)/i);
+});
+
+
+test('after a mail-status mutation CRM clears stale selections and re-queries the current filters from page one',()=>{
+ const js=read('src/crm.js'),bulk=read('src/crm-mail-bulk-permission.js');
+ const refresh=js.slice(js.indexOf('async function refreshAfterMailStatusSaved()'),js.indexOf('function refreshWorkspace()'));
+ assert.match(refresh,/selectRequest=null/);assert.match(refresh,/selectedCompanies\.clear\(\)/);
+ assert.match(refresh,/page=1/);assert.match(refresh,/invalidateList\(\)/);
+ assert.match(refresh,/return await load\(\{force:true\}\)/);
+ assert.match(js,/return success&&g===generation/);
+ assert.match(js,/onSaved:refreshAfterMailStatusSaved/);
+ assert.match(js,/const listRefreshed=await refreshAfterMailStatusSaved\(\)/);
+ assert.match(bulk,/refreshed=\(await onSaved\(\)\)!==false/);
+ assert.match(bulk,/状态已保存，但列表刷新失败/);
+ assert.match(bulk,/if\(skipped\)\{/);
 });
