@@ -69,3 +69,25 @@ await assert.rejects(db.exec("update freight_mail_messages set status='sending' 
 await db.exec("update mail_private.marketing_members set week_of=week_of-7,enabled_by=auth.uid()");
 assert.deepEqual((await run("select freight_marketing('preview') v")).items,[]);
 console.log('weekly dispatch passed');
+await db.exec(fs.readFileSync('supabase/migrations/20261224120000_manual_marketing_guard.sql','utf8'));
+await db.exec("truncate mail_private.marketing_members,mail_private.marketing_drafts,freight_mail_messages; update mail_private.marketing_settings set daily_limit=10");
+const manual=(company,email,purpose='开发客户',status='sending')=>db.query(
+ 'insert into freight_mail_messages(company_id,recipient,purpose,status) values($1,$2,$3,$4)',[company,email,purpose,status]);
+await manual('7','other@example.test','维护客户','sent');
+await manual('elsewhere',' 8@EXAMPLE.TEST ','开发客户','sent');
+const preview=await run("select freight_marketing('add',array['7','8','9','10','11','12'],'欧洲','test evidence') v");
+assert.equal(preview.items.filter(x=>x.reason).length,2);
+await enable(preview.items);
+assert.equal((await dispatch()).length,4);
+await manual('9','third@example.test');
+await manual('other',' 10@EXAMPLE.TEST ');
+await manual('11','11@example.test','测试','sent');
+assert.equal((await dispatch()).length,2);
+await db.exec("update freight_mail_messages set status='sending' where contact_id='11'");
+await assert.rejects(manual('11','alternate@example.test'),/阻止重复/);
+await db.exec("update freight_mail_messages set status='sent',sent_at=now() where contact_id='11'");
+await assert.rejects(manual('other','11@example.test'),/阻止重复/);
+await manual('11','alternate@example.test','维护客户');
+await db.exec("update freight_mail_messages set sent_at=now()-interval '31 days' where contact_id='11'");
+await manual('11','11@example.test');
+console.log('manual marketing guard passed');

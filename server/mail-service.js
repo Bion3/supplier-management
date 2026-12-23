@@ -11,7 +11,10 @@ const key='sb_publishable_nB2eShVqNNkND-zOSHYSnQ_Pf2xtBgp';
 export const sender='benjamin@eurasiago.com';
 export function smtpOptions(password){return {host:'smtp.feishu.cn',port:465,secure:true,auth:{user:sender,pass:password},tls:{minVersion:'TLSv1.2'},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000,disableFileAccess:true,disableUrlAccess:true,logger:false,debug:false};}
 export function makeService({fetcher=fetch,createTransport,password=process.env.SMTP_PASSWORD,workerSecret=process.env.MAIL_WORKER_SECRET}={}){
- async function request(path,token,options={}){const res=await fetcher(base+path,{...options,headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(15000)});const data=await res.json().catch(()=>null);if(!res.ok)throw Error('账号权限或数据库请求失败。');return data;}
+ async function request(path,token,options={}){const res=await fetcher(base+path,{...options,headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(15000)});const data=await res.json().catch(()=>null);if(!res.ok){
+  if(data?.message==='自动营销正在发送、结果待核实或30天内已发送，已阻止重复开发信')throw Error(data.message);
+  throw Error('账号权限或数据库请求失败。');
+ }return data;}
  // Authorization is reused only within this service instance (one HTTP request).
  const authorized=new Map();
  async function authorize(token){
