@@ -11,3 +11,5 @@ export function openTask(url){
 }
 
 taskPages.add('/country-management.html');
+
+ taskPages.add('/data-audit.html');

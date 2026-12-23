@@ -20,7 +20,8 @@ const pages=[
  {group:'客户与邮件',items:[['/crm.html','客户资源'],['/inquiries.html','全部询价'],['/mail.html','邮件工作台'],['/inbox.html','邮件回复']]},
  {group:'获客渠道',items:[['/discovery.html','企业线索'],['/lead-map.html','地图获客'],['/exhibitions.html','展会与展商'],['/industry-resources.html','行业名录与资源'],['/customs-data.html','海关数据']]},
  {group:'运输管理',items:[['/orders.html','订单管理'],['/tracking.html','运踪与时效'],['/logistics-map.html','物流通道地图']]},
- {group:'知识中心',items:[['/knowledge.html','货代知识库']]}
+ {group:'知识中心',items:[['/knowledge.html','货代知识库']]},
+ {group:'系统管理',items:[['/data-audit.html','数据变更日志']]}
 ];
 const path=location.pathname==='/index.html'?'/':location.pathname;
 const pricePages={'/overseas-delivery.html':['境外配送','境外配送成本'],'/trucking.html':['国内运输','国内拖车费'],'/container-rental.html':['集装箱与箱务','集装箱租箱价格'],'/pickup-rates.html':['国内运输','本地提货费'],'/rates.html':['国内运输','国内干线费'],'/rail-rates.html':['国际运输','铁路拼箱运费'],'/fcl-rail.html':['国际运输','整箱铁路运费']};

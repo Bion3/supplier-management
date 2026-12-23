@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>数据变更日志</title><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/hub.css"><link rel="stylesheet" href="/src/data-audit.css"></head>
+<body><header></header><main>
+<section id="login-panel" class="panel"><p>请登录系统后查看数据变更日志。</p><a href="/login.html">登录</a></section>
+<div id="workspace" hidden>
+<section class="audit-heading"><h1>数据变更日志</h1><button id="audit-refresh" class="secondary" type="button">刷新</button></section>
+<section class="panel">
+<form id="audit-filters" class="audit-filters" data-workspace-filter>
+<label>开始日期<input id="audit-from" type="date" required></label>
+<label>结束日期<input id="audit-to" type="date" required></label>
+<label>业务模块<select id="audit-module"><option value="">全部模块</option><option>客户资源</option><option>企业关联</option><option>供应商</option><option>采购成本</option><option>销售报价</option><option>订单运输</option><option>运踪</option><option>邮件</option><option>知识库</option><option>基础资料</option><option>获客资源</option></select></label>
+<label>操作<select id="audit-operation"><option value="">全部操作</option><option value="INSERT">新增</option><option value="UPDATE">修改</option><option value="DELETE">删除</option></select></label>
+<label>操作人<select id="audit-actor"><option value="">全部操作人</option><option value="system">后台 / 系统</option></select></label>
+<label class="audit-search">搜索<input id="audit-query" type="search" placeholder="企业、记录编号、批次、字段" maxlength="150"></label>
+<button id="audit-apply" type="submit">筛选</button><button id="audit-clear" type="button" class="secondary">清空</button>
+</form>
+<p id="audit-notice" role="status" aria-live="polite"></p>
+<div class="table-wrap audit-table"><table><thead><tr><th>时间（北京时间）</th><th>操作人</th><th>模块</th><th>操作</th><th>记录 / 对象</th><th>变更字段</th><th>批次</th><th>详情</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+<div class="pager" data-workspace-filter><button id="audit-prev" type="button" class="secondary" disabled>上一页</button><span id="audit-page"></span><button id="audit-next" type="button" class="secondary" disabled>下一页</button></div>
+</section>
+</div>
+<dialog id="audit-detail"><div class="audit-dialog-head"><h2>变更详情</h2><button id="audit-close" type="button" class="secondary">关闭</button></div><p id="audit-detail-meta"></p><div class="table-wrap"><table><thead><tr><th>字段</th><th>变更前</th><th>变更后</th></tr></thead><tbody id="audit-detail-rows"></tbody></table></div><p id="audit-detail-note">仅展示允许记录的字段值；敏感或复杂内容只保留变更标记。</p></dialog>
+</main><script type="module" src="/src/data-audit.js"></script><script type="module" src="/src/nav.js"></script></body></html>
