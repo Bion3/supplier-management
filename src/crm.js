@@ -1,3 +1,4 @@
+import {installMarketingImport} from './crm-marketing-import.js';
 import {installCrmWebsitePreview} from './crm-website-preview-ui.js';
 import {installEnterpriseGroup} from './enterprise-group.js';
 import {crmLocationFilters,installCrmLocationFilter} from './crm-location-filter.js';
@@ -382,7 +383,7 @@ function syncCompanySelection(){
  $('company-select-page').checked=listIds.length>0&&chosen===listIds.length;
  $('company-select-page').indeterminate=chosen>0&&chosen<listIds.length;
  $('company-selection').textContent=listCurrent?'筛选匹配 '+listTotal+' 家 · 已选 '+count+' 家':'已选 '+count+' 家';
- for(const id of ['bulk-mail-permission','mail-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts','crm-website-preview-selected'])$(id).disabled=!canBatch;
+ for(const id of ['bulk-mail-permission','mail-selected','marketing-selected','bulk-company','bulk-followup','export-selected','complete-selected-contacts','crm-website-preview-selected'])$(id).disabled=!canBatch;
  $('bulk-email-verification').disabled=!listCurrent||selectRequest?.generation===generation||!listTotal;
 }
 $('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','business-region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
@@ -495,3 +496,5 @@ const countryOptions=document.createElement('datalist');countryOptions.id='crm-c
 function refreshCountryOptions(){countryOptions.replaceChildren(...countryCatalog.filter(r=>r.enabled).map(c=>{const option=new Option(c.name_zh,c.name_zh);option.label=c.name_en+' · '+c.business_region;return option;}));}
 refreshCountryOptions();
 countriesRequest.then(changed=>{if(!changed)return;refreshCountryOptions();if(listCurrent)render();});
+
+installMarketingImport({selected:()=>[...selectedCompanies],request:cloudRequest,user:()=>currentUser()?.id});

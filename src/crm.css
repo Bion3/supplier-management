@@ -94,3 +94,10 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 #workspace th.crm-mail-summary,#workspace td.crm-mail-summary{min-width:112px;width:112px;max-width:132px;padding-inline:8px}
 #workspace .crm-mail-summary .crm-mail-state-badge{margin:0 0 3px;padding:3px 6px}
 #workspace .crm-last-sent{display:block;color:#536b70;font-size:11px;line-height:1.35;overflow-wrap:normal;white-space:normal}
+
+#marketing-import{width:min(720px,94vw);max-height:90vh;overflow:auto}
+#marketing-import-rows{max-height:40vh;overflow:auto;padding-left:2rem}
+#marketing-import-rows li{padding:8px;border-bottom:1px solid #dbe7e7;overflow-wrap:anywhere}
+#marketing-import-rows span{display:block;color:#087367;font-size:13px;margin-top:4px}
+#marketing-import-rows .skipped span{color:#795120}
+#marketing-import-confirm{margin-top:12px}
