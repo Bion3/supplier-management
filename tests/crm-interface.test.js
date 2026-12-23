@@ -220,3 +220,22 @@ test('CRM result selection actions sit directly next to the result count and wra
  assert.doesNotMatch(css,/\.crm-selection-top #company-selection\{[^}]*margin-right:auto/);
  assert.match(css,/\.crm-selection\[data-selected=false\] #clear-selection\{display:none\}/);
 });
+
+test('CRM displays a compact email state and last successful send column without another full-database request',async()=>{
+ const {crmLastSentLabel}=await import('../src/crm-page-model.js');
+ assert.equal(crmLastSentLabel({_mail_history_visible:true,_mail_has_sent:true,_mail_last_sent_at:'2026-12-23T01:25:00Z'}).text,'2026-12-23 09:25');
+ assert.equal(crmLastSentLabel({_mail_history_visible:true,_mail_has_sent:false}).text,'未发送');
+ assert.equal(crmLastSentLabel({_mail_history_visible:true,_mail_has_sent:true}).text,'已发送 · 时间待核实');
+ assert.equal(crmLastSentLabel({_mail_history_visible:false,_mail_has_sent:true,_mail_last_sent_at:'2026-12-23T01:25:00Z'}).text,'无权限查看');
+ assert.equal(crmLastSentLabel({}).text,'—');
+ const html=read('crm.html'),js=read('src/crm.js'),sql=read('supabase/migrations/20261223071500_crm_list_last_sent.sql');
+ assert.match(html,/<th class="crm-mail-summary">邮件状态 \/ 最近发送<\/th>/);
+ assert.match(js,/mailSummary\.append\(mark\)/);
+ assert.match(js,/mailSummary\.append\(sentLabel\)/);
+ assert.match(sql,/page_ids p join public\.freight_mail_messages m on m\.company_id=p\.id/);
+ assert.match(sql,/m\.company_id is null and m\.status='sent' and m\.purpose<>'测试'/);
+ assert.match(sql,/max\(sent_at\) last_sent_at/);
+ assert.match(sql,/_mail_history_visible',a\.allowed/);
+ assert.match(sql,/_mail_last_sent_at',case when a\.allowed then h\.last_sent_at end/);
+ assert.doesNotMatch(sql,/security definer|coalesce\(sent_at,created_at\)/i);
+});
