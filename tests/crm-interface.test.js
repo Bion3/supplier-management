@@ -211,3 +211,12 @@ test('mail status filter batches all normalized email flags without a per-addres
  assert.match(company,/freight_crm_mail_company_states\(text\[\]\) set enable_nestloop to off/);
  assert.doesNotMatch(sql+company,/update public\.freight_contacts|alter role|statement_timeout/i);
 });
+
+test('CRM result selection actions sit directly next to the result count and wrap together on small screens',()=>{
+ const html=read('crm.html'),css=read('src/crm.css');
+ assert.match(html,/<div class="crm-selection-top" role="group" aria-label="筛选结果选择"><span id="company-selection"><\/span><div class="crm-selection-actions"><button id="select-filtered"[^>]*aria-describedby="company-selection">全选筛选结果<\/button><button id="clear-selection"[^>]*aria-describedby="company-selection">取消选择<\/button><\/div><\/div>/);
+ assert.match(css,/\.crm-selection-top\{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap/);
+ assert.match(css,/\.crm-selection-actions\{display:inline-flex;align-items:center;flex-wrap:wrap/);
+ assert.doesNotMatch(css,/\.crm-selection-top #company-selection\{[^}]*margin-right:auto/);
+ assert.match(css,/\.crm-selection\[data-selected=false\] #clear-selection\{display:none\}/);
+});
