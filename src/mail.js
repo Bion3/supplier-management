@@ -34,7 +34,7 @@ if(inlineMode||supplierInline){
  window.crmMailDialogState=()=>({busy:previewBusy||editor.busy()||signatureEditor.busy()||templateSaving,dirty:inlineDirty});
 }
 let draftBulk=null,mailView="recipients";
-try{const saved=inlineMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts"].includes(saved))mailView=saved;}catch{}
+try{const saved=inlineMode||supplierMode?null:sessionStorage.getItem("mail-active-panel");if(["recipients","compose","drafts","marketing"].includes(saved))mailView=saved;}catch{}
 let companies=[],contacts=[],templates=[],messages=[],mailSafety=[],selected=new Set(),page=1,previewRows=[],savedDrafts=[],configured=false,epoch=0,previewBusy=false;
 let progressTimer=null,progressGeneration=0,queueQuota=null;
 let previewAdjustment=null,filterTimer=null,draftSavePlan=null;
@@ -357,7 +357,7 @@ function startMail(){
  if(mailView==='drafts'){fullMode=false;recipientLoadState='ready';clearRecipientFilters('selected');render();void refreshVisibleHistory();return;}
  if(readHandoff())return load();
  fullMode=false;recipientLoadState='ready';setPreviewReady(true);clearRecipientFilters('selected');render();
- if(mailView==='compose')setMailView('compose');
+ if(mailView==='compose'||mailView==='marketing')setMailView(mailView);
 }
 function loadQuickMetadata(){
  if(quickMetadata)return quickMetadata;
@@ -433,6 +433,8 @@ function renderFilterOptions(){
  }
 }
 function applyMailView(){
+ $('marketing').hidden=mailView!=='marketing';
+ if(mailView==='marketing')$('marketing-count').textContent='已选 '+selected.size+' 个邮箱。';
  $('recipient-panel').hidden=mailView!=='recipients';$('compose-panel').hidden=mailView!=='compose';$('draft-panel').hidden=mailView!=='drafts';$('recipient-actions').hidden=mailView!=='recipients';
  $('prepare-send').hidden=mailView!=='recipients';
  for(const button of document.querySelectorAll('[data-mail-view]')){button.setAttribute('aria-pressed',String(button.dataset.mailView===mailView));}
@@ -440,9 +442,10 @@ function applyMailView(){
  if(mailView==='compose'&&currentUser()){loadSignature();renderComposeSignature();}
 }
 function setMailView(view){
- if(!['recipients','compose','drafts'].includes(view)||inlineMode&&view==='drafts'||supplierMode&&view==='recipients')return;
+ if(!['recipients','compose','drafts','marketing'].includes(view)||view==='marketing'&&(supplierMode||inlineMode)||inlineMode&&view==='drafts'||supplierMode&&view==='recipients')return;
  if(mailView==='compose'&&view!=='compose')resetComposeSearch();
  mailView=view;try{if(!inlineMode&&!supplierMode)sessionStorage.setItem('mail-active-panel',view);}catch{}applyMailView();
+ if(view==='marketing')$('marketing').dispatchEvent(new Event('activate'));
  if(view==='drafts'&&!historyController)void refreshVisibleHistory();
  if(view==='compose'&&!inlineMode&&currentUser()){
   renderComposeCustomer(currentPlan());
@@ -802,7 +805,7 @@ async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['se
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
 $('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();resetComposeSearch(true);$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();$('template-tools').close();$('signature-tools').close();templateEditor.clear();editor.clear();signatureEditor.clear();loadedSignatureKey=null;paintedSignature=null;$('compose-signature-content').replaceChildren();$('compose-signature-content').hidden=true;$('compose-signature-state').textContent='';$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
-$('refresh').addEventListener('click',()=>{if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
+$('refresh').addEventListener('click',()=>{if(mailView==='marketing')$('marketing-preview').click();else if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','crm-mail-search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
  const typing=['search','region','crm-mail-search'].includes(id);
@@ -985,7 +988,7 @@ if(supplierMode){
  $('template-mode').closest('label').hidden=true;
 }else if(inlineMode)mailView='recipients';
 if(inlineMode||supplierInline)for(const event of ['input','change'])$('compose-panel').addEventListener(event,()=>{inlineDirty=true;});
-applyMailView();authUI();if(currentUser())startMail();
+
 
 
 
@@ -1096,7 +1099,7 @@ $('template-language').addEventListener('change',()=>{if($('template-language').
 // Marketing never calls a send endpoint. Drafts use the usual review and quota checks.
 if(!supplierMode&&!inlineMode){
  const panel=$('marketing'),status=$('marketing-status'),list=$('marketing-results'),approve=$('marketing-approve');
- panel.hidden=false;
+ $('marketing-tab').hidden=false;
  let snapshot=null;
  function resetMarketing(){
   snapshot=null;
@@ -1107,8 +1110,7 @@ if(!supplierMode&&!inlineMode){
  }
  $('logout').addEventListener('click',resetMarketing);
  const cap=$('marketing-cap');
- panel.addEventListener('toggle',async()=>{
-  if(!panel.open)return;
+ panel.addEventListener('activate',async()=>{
   const session=epoch;
   cap.disabled=true;
   try{
@@ -1170,3 +1172,5 @@ if(!supplierMode&&!inlineMode){
   };
  }
 }
+
+applyMailView();authUI();if(currentUser())startMail();
