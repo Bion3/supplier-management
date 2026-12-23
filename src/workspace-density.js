@@ -7,7 +7,7 @@ const pages={
  'fcl-rail.html':'rates','rail-rates.html':'rates','rates.html':'rates','trucking.html':'rates',
  'pickup-rates.html':'rates','container-rental.html':'rates','overseas-delivery.html':'rates',
  'monthly-prices.html':'rates','country-management.html':'records',
- 'domestic-warehouses.html':'records','master-data.html':'records'
+ 'domestic-warehouses.html':'records','master-data.html':'records','data-audit.html':'records'
 };
 export function addWorkspaceDensity(file,markup){
  const group=Object.hasOwn(pages,file)?pages[file]:null;

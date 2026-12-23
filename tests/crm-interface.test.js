@@ -281,3 +281,31 @@ test('bulk mail status RPC aggregates selected addresses once, preserves block g
  assert.match(sql,/freight_crm_bulk_mail_pending\(/);
  assert.doesNotMatch(sql,/security definer|alter role|statement_timeout/i);
 });
+
+test('data audit page is protected, paginated, and exposes only a bounded read RPC',async()=>{
+ const {auditRequest,auditValue,auditOperationLabel,auditDate,auditTime}=await import('../src/data-audit-model.js');
+ assert.equal(auditOperationLabel('UPDATE'),'修改');
+ assert.equal(auditValue(false),'否');assert.equal(auditValue(null),'—');
+ assert.equal(auditDate(new Date('2026-12-22T16:30:00Z')),'2026-12-23');
+ assert.equal(auditTime('2026-12-22T16:30:00Z'),'2026-12-23 00:30:00');
+ const q=auditRequest({from:'2026-12-17',to:'2026-12-23',module:'邮件',operation:'UPDATE',query:'phone'},'123');
+ assert.equal(q.p_to,'2026-12-24T00:00:00+08:00');
+ assert.equal(q.p_before_id,'123');assert.equal(q.p_limit,50);
+ assert.throws(()=>auditRequest({from:'2025-01-01',to:'2026-12-23'}),/366天/);
+ const {taskURL}=await import('../src/workspace-model.js');
+ assert.equal(taskURL('/data-audit.html','https://example.test'),'/data-audit.html');
+ const sql=read('supabase/migrations/20261223073900_crm_data_audit_log.sql'),html=read('data-audit.html'),js=read('src/data-audit.js');
+ assert.match(sql,/revoke all on schema audit_private from public,anon,authenticated/);
+ assert.match(sql,/enable row level security/);
+ assert.match(sql,/uid is null or not exists\(select 1 from audit_private.viewers/);
+ assert.match(sql,/create trigger crm_business_audit after insert or update or delete/);
+ assert.match(sql,/changed_fields,before_values,after_values/);
+ assert.match(sql,/else to_jsonb\('内容不记录'::text\)/);
+ assert.match(sql,/order by l.id desc limit lim\+1/);
+ assert.match(sql,/actor_id,actor_kind/);
+ assert.match(html,/id="audit-module"/);
+ assert.match(js,/rpc\/freight_data_audit_page/);
+ assert.doesNotMatch(js,/method:'(?:PATCH|DELETE)'|innerHTML/);
+ assert.match(read('scripts/build.mjs'),/'data-audit.html'/);
+ assert.match(read('src/nav.js'),/\['\/data-audit.html','数据变更日志'\]/);
+});
