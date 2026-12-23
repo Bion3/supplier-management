@@ -9,7 +9,7 @@ test('CRM keeps the business region alongside location and other primary filters
  const html=read('crm.html'),ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
  const primary=html.slice(html.indexOf('<div class="toolbar">'),html.indexOf('<details class="crm-filters">'));
- assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-country-filter','region-filter','business-region-filter','due']);
+ assert.deepEqual([...primary.matchAll(/<(?:input|select) id="([^"]+)"/g)].map(m=>m[1]),['search','stage-filter','region-country-filter','region-filter','business-region-filter','mail-permission-filter','mail-sent-filter','due']);
  assert.match(primary,/id="clear-filters"/);
  for(const id of ['source-filter','directory-filter','contact-filter','mail-group-filter']) assert.match(html,new RegExp('id="'+id+'"'));
  assert.doesNotMatch(html,/id="(?:bulk-stage|apply-bulk-stage)"/);
@@ -21,7 +21,7 @@ test('CRM keeps the business region alongside location and other primary filters
 
 test('CRM offers unsent history in the existing send-record filter',async()=>{
  const select=read('crm.html').match(/<select id="mail-sent-filter">([\s\S]*?)<\/select>/)?.[1];
- assert.deepEqual([...select.matchAll(/<option value="([^"]*)">/g)].map(m=>m[1]),['','sent','unsent','1m','3m','6m','12m']);
+ assert.deepEqual([...select.matchAll(/<option value="([^"]*)">/g)].map(m=>m[1]),['','sent','unsent','7d','14d','1m','3m','6m','12m']);
  assert.match(select,/<option value="unsent">无成功发送记录<\/option>/);
  const {crmFilterFields,compactCrmFilters}=await import('../src/crm-page-model.js');
  assert.equal(crmFilterFields.mail_sent,'mail-sent-filter');
@@ -115,4 +115,87 @@ test('business region can be combined with company location across all dates',as
  assert.deepEqual(compactCrmFilters(scoped),{business_region:'IR',region_country:'CN',region_city:'Shanghai'});
  assert.equal(crmRecentScope('all','recent',{business_region:''}),true);
  assert.match(read('src/crm.js'),/actual\.business_region\?'freight_crm_business_page'/);
+});
+
+
+test('single CRM mail-state filter matches the six computed company states across all dates',async()=>{
+ const html=read('crm.html'),sql=read('supabase/migrations/20261223062200_crm_unified_mail_states.sql');
+ const {crmFilterFields,crmRecentScope,compactCrmFilters}=await import('../src/crm-page-model.js');
+ const select=html.match(/<select id="mail-permission-filter">([\s\S]*?)<\/select>/)[1];
+ const names=['可联系','待确认','邮箱异常','停止联系','暂不开发','无邮箱'];
+ assert.deepEqual([...select.matchAll(/<option>([^<]+)<\/option>/g)].map(x=>x[1]),names);
+ assert.equal(crmFilterFields.mail_state,'mail-permission-filter');
+ assert(!crmRecentScope('all','recent',{mail_state:'待确认'}));
+ assert(!crmRecentScope('all','recent',{mail_sent:'7d'}));
+ assert.match(sql,/when ''7d'' then now\(\)-interval ''7 days''/);
+ assert.match(sql,/when ''14d'' then now\(\)-interval ''14 days''/);
+ assert.deepEqual(compactCrmFilters({mail_state:'邮箱异常',business_region:'EU',mail_sent:'unsent'}),{mail_state:'邮箱异常',business_region:'EU',mail_sent:'unsent'});
+ assert.match(sql,/public\.freight_crm_mail_company_states\(p_ids\)/);
+ assert.match(sql,/p_mode in \('page','ids'\)/);
+ assert.match(sql,/'_mail_contact_reason',coalesce\(m\.mail_state,'无邮箱'\)/);
+ assert.match(sql,/when a\.explicit_stop then '停止联系'/);
+ assert.match(sql,/when a\.blocked and a\.allowed then '停止联系'/);
+ assert.match(sql,/freight_mail_contact_ready/);
+ assert.match(sql,/mail_dns_result is distinct from 'invalid'/);
+ assert.match(sql,/有退信，保留原状态/);
+ assert.match(sql,/security invoker/);
+});
+
+test('bulk status dialog uses backend per-address state, supports pending and requires preview',async()=>{
+ const {permissionCandidates}=await import('../src/crm-mail-bulk-permission.js');
+ const rows=permissionCandidates([{id:'a',company_name:'A'}],[
+ {id:'1',company_id:'a',channel:'邮箱',value:'valid@example.test',status:'有效',email_allowed:true,_mail_state:'可联系'},
+ {id:'2',company_id:'a',channel:'邮箱',value:'blocked@example.test',status:'待核实',email_allowed:false,_mail_state:'停止联系'},
+ {id:'3',company_id:'a',channel:'邮箱',value:'pending@example.test',status:'有效',email_allowed:false,_mail_state:'待确认'},
+ {id:'4',company_id:'a',channel:'邮箱',value:'invalid@example.test',status:'失效',email_allowed:false,_mail_state:'邮箱异常'}
+ ]);
+ assert.deepEqual(rows.map(x=>x.mailState),['停止联系','邮箱异常','待确认','可联系']);
+ const js=read('src/crm-mail-bulk-permission.js'),html=read('crm.html');
+ assert.match(html,/id="crm-mail-bulk-scope"/);
+ assert.match(html,/<option value="pending">待确认<\/option>/);
+ assert.match(js,/p_preview:previewOnly/);
+ assert.match(js,/new Set\(plan\.ready\)/);
+ assert.match(js,/mode==='pending'\?'rpc\/freight_crm_bulk_mail_pending'/);
+ assert.match(js,/stateFilter\.onchange=\(\)=>\{checked\.clear\(\)/);
+});
+
+test('bulk mail-state editor filters one state, previews scoped updates, and commits only reviewed addresses',async()=>{
+ const {installCrmMailBulkPermission}=await import('../src/crm-mail-bulk-permission.js');
+ class Node{
+  constructor(){this.value='';this.children=[];this.events={};this.hidden=false;this.disabled=false;this.checked=false;this.textContent='';this.open=false;}
+  append(...nodes){this.children.push(...nodes);} replaceChildren(...nodes){this.children=nodes;}
+  querySelectorAll(tag){return this.children.flatMap(n=>n.children).filter(n=>n.type===tag);}
+  addEventListener(name,fn){this.events[name]=fn;}
+  showModal(){this.open=true;}
+  close(){this.open=false;this.events.close?.();}
+ }
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id)};
+ const previous=globalThis.document;globalThis.document={getElementById:get,createElement:()=>new Node()};
+ try{
+  const requests=[];let refreshed=0;
+  const company={id:'co1',company_name:'Fixture'};
+  const contacts=[
+    {id:'p1',company_id:'co1',channel:'邮箱',value:'pending@example.test',status:'待核实',email_allowed:false,_mail_state:'待确认'},
+    {id:'s1',company_id:'co1',channel:'邮箱',value:'stop@example.test',status:'有效',email_allowed:false,_mail_state:'停止联系'}
+  ];
+  installCrmMailBulkPermission({userId:()=> 'test-user',selected:()=>new Set(['co1']),currentState:()=> '待确认',onSaved:()=>refreshed++,
+   request:async(path,opts)=>{const body=JSON.parse(opts.body);requests.push({path,body});
+     if(path.endsWith('freight_crm_selected_mail'))return {companies:[company],contacts,blocked:['stop@example.test'],states:[]};
+     return {ready:['pending@example.test'],skipped:{},changed_addresses:1,changed_records:1};
+   }});
+  await get('bulk-mail-permission').onclick();
+  assert.equal(get('crm-mail-bulk-scope').value,'待确认');
+  assert.equal(get('crm-mail-bulk-rows').children.length,1);
+  get('crm-mail-bulk-all').checked=true;get('crm-mail-bulk-all').onchange();
+  get('crm-mail-bulk-action').value='pending';get('crm-mail-bulk-action').onchange();
+  get('crm-mail-bulk-preview').onclick();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(requests[1].path,'rpc/freight_crm_bulk_mail_pending');
+  assert.deepEqual(requests[1].body,{p_contacts:[{id:'p1',email:'pending@example.test'}],p_preview:true});
+  assert.equal(get('crm-mail-bulk-confirm').disabled,false);
+  assert(!requests.some(x=>x.body.p_preview===false));
+  get('crm-mail-bulk-confirm').onclick();await new Promise(r=>setImmediate(r));
+  assert.deepEqual(requests[2].body,{p_contacts:[{id:'p1',email:'pending@example.test'}],p_preview:false});
+  assert.equal(refreshed,1);assert.equal(get('crm-mail-bulk-permission').open,false);
+ }finally{globalThis.document=previous}
 });

@@ -12,7 +12,7 @@ import {openCrmInlineMail,installCrmInlineMail} from './crm-inline-mail.js';
 import {installDirectDevelopment,contactGapIndex,contactSource} from './crm-development.js';
 import {contactColumns} from './list-filters.js';
 import {installMailVerification} from './mail-verification.js';
-import {mailContactReason} from './mail-model.js';
+
 import {installCrmBulk} from './crm-bulk.js';
 import {installCrmMailBulkPermission} from './crm-mail-bulk-permission.js';
 import {createPager} from './pagination.js';
@@ -71,11 +71,11 @@ const rpcPage=(body,signal)=>{
 };
 function syncTimeScope(current){
  if(customerView!=='all')return;
- const forcesAll=Boolean(current.query||current.business_region||current.due||current.contact_added_from||current.contact_added_to);
+ const forcesAll=Boolean(current.query||current.business_region||current.mail_state||current.mail_sent||current.due||current.contact_added_from||current.contact_added_to);
  $('company-recent').setAttribute('aria-pressed',String(!!current._recent));
  $('company-recent').disabled=forcesAll;
  $('company-all-dates').setAttribute('aria-pressed',String(!current._recent));
- $('company-time-summary').textContent=current.query?'当前为跨日期搜索':current.due||current.contact_added_from?'当前按跟进或联系方式日期查全库':current._recent?'按客户建档日期 · 北京时间':'当前显示不限建档日期';
+ $('company-time-summary').textContent=current.query?'当前为跨日期搜索':current.mail_state||current.mail_sent?'按邮件状态或发送时间筛选全部日期':current.due||current.contact_added_from?'当前按跟进或联系方式日期查全库':current._recent?'按客户建档日期 · 北京时间':'当前显示不限建档日期';
 }
 function absorb(data){const ids=new Set((data.companies||[]).map(c=>c.id)),oldContacts=new Map(contacts.map(c=>[c.id,c]));companies=mergeRows(companies,data.companies||[]);contacts=[...contacts.filter(c=>!ids.has(c.company_id)),...(data.contacts||[]).map(c=>({...oldContacts.get(c.id),...c}))];followups=[...followups.filter(c=>!ids.has(c.company_id)),...(data.followups||[])];}
 let statsRefreshPending=false,statsKey='';
@@ -210,7 +210,7 @@ function render(){
   const candidates=byCompany.get(c.id)||[],info=contactColumns(candidates.filter(c=>c.channel!=='邮箱'||c.status!=='失效'));
   const route=td(c.current_routes||(c.historical_routes||[]).slice(0,2).join('\n')||'待补充');if(!c.current_routes){const note=document.createElement('small');note.textContent='历史线路';route.append(note);}
   const next=latest.get(c.id)?.next_date,action=td('');action.append(btn('查看 / 跟进',()=>openDetail(c.id)),btn('写邮件',()=>writeMail([c.id])));const supplierButton=btn('加为供应商',()=>addCustomerSupplier(c,supplierButton));action.append(supplierButton);const outcome=document.createElement('small');outcome.className='crm-gap';outcome.textContent=({uncollected:'未采集 · 可首次补全',running:'排队 / 采集中',collected:'已采集 · 获得新联系方式',checked:'已检查 · 暂无新增',failed:'采集失败 · 待处理',no_website:'无可用补全来源'})[c._enrichment_state]||'';name.append(outcome);const gap=gaps.get(c.id);if(gap.email||gap.phone){const hint=document.createElement('small');hint.className='crm-gap';hint.textContent=(lowerPriority(c)?'已有补全记录 · ':'')+[gap.email?'缺邮箱':'',gap.phone?'缺电话':''].filter(Boolean).join(' / ');name.append(hint);const complete=btn(contactSource(c)?'补全联系方式':'添加联系方式',()=>directDevelopment.complete(c,complete));action.append(complete,btn('补全预览',()=>websitePreview.open([c])));}
-  const choose=td(''),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=selectedCompanies.has(c.id);checkbox.setAttribute('aria-label','选择 '+c.company_name);checkbox.onchange=()=>{if(!listCurrent)return;checkbox.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);syncCompanySelection();};choose.append(checkbox);const classification=td(''),stage=document.createElement('select');stage.className='crm-stage-select';stage.setAttribute('aria-label',c.company_name+' 开发阶段');for(const value of developmentStages)stage.append(new Option(value,value));stage.value=companyStage(c);stage.onchange=()=>quickPatch(c,{development_stage:stage.value},stage);const focus=btn(c.is_key_customer?'★ 重点关注':'☆ 设为重点',()=>quickPatch(c,{is_key_customer:!c.is_key_customer},focus));focus.classList.toggle('is-key',!!c.is_key_customer);focus.setAttribute('aria-pressed',String(!!c.is_key_customer));classification.append(stage,focus);const geo=td(locationLabel(c.region)||'待补充'),industry=document.createElement('small');industry.textContent=c.industry||'行业待补充';geo.append(industry);const contact=td('');for(const [label,value] of [['联系人',info.names],['邮箱',info.email],['电话',info.phone],['微信',info.wechat]])if(value){const line=document.createElement('div');line.className='crm-contact-line';line.textContent=label+'：'+value;line.title=value;contact.append(line);}if(!contact.children.length)contact.textContent='待补充';if(c._mail_contact_reason&&c._mail_contact_reason!=='可联系'){const mark=btn('停止联系',()=>openDetail(c.id));mark.className='crm-mail-stop-badge';mark.title=c._mail_contact_reason;mark.setAttribute('aria-label','停止联系：'+c._mail_contact_reason+'，查看客户档案');contact.append(mark);}const plan=td(next?next+(next<today?' · 逾期':''):'未安排');if(next&&next<=today)plan.classList.add('crm-due');const state=document.createElement('small');state.textContent=c.status;state.setAttribute('aria-label','档案状态：'+c.status);state.className='crm-record-status';state.dataset.status=c.status;plan.append(state);tr.append(choose,name,classification,geo,td(c.owner||'未分配'),contact,route,plan,action);$('rows').append(tr);
+  const choose=td(''),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=selectedCompanies.has(c.id);checkbox.setAttribute('aria-label','选择 '+c.company_name);checkbox.onchange=()=>{if(!listCurrent)return;checkbox.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);syncCompanySelection();};choose.append(checkbox);const classification=td(''),stage=document.createElement('select');stage.className='crm-stage-select';stage.setAttribute('aria-label',c.company_name+' 开发阶段');for(const value of developmentStages)stage.append(new Option(value,value));stage.value=companyStage(c);stage.onchange=()=>quickPatch(c,{development_stage:stage.value},stage);const focus=btn(c.is_key_customer?'★ 重点关注':'☆ 设为重点',()=>quickPatch(c,{is_key_customer:!c.is_key_customer},focus));focus.classList.toggle('is-key',!!c.is_key_customer);focus.setAttribute('aria-pressed',String(!!c.is_key_customer));classification.append(stage,focus);const geo=td(locationLabel(c.region)||'待补充'),industry=document.createElement('small');industry.textContent=c.industry||'行业待补充';geo.append(industry);const contact=td('');for(const [label,value] of [['联系人',info.names],['邮箱',info.email],['电话',info.phone],['微信',info.wechat]])if(value){const line=document.createElement('div');line.className='crm-contact-line';line.textContent=label+'：'+value;line.title=value;contact.append(line);}if(!contact.children.length)contact.textContent='待补充';if(c._mail_contact_reason){const mark=btn(c._mail_contact_reason,()=>openDetail(c.id));mark.className='crm-mail-state-badge';mark.dataset.state=c._mail_contact_reason;mark.title='邮件状态：'+c._mail_contact_reason;mark.setAttribute('aria-label','邮件状态：'+c._mail_contact_reason+'，查看客户档案');contact.append(mark);}const plan=td(next?next+(next<today?' · 逾期':''):'未安排');if(next&&next<=today)plan.classList.add('crm-due');const state=document.createElement('small');state.textContent=c.status;state.setAttribute('aria-label','档案状态：'+c.status);state.className='crm-record-status';state.dataset.status=c.status;plan.append(state);tr.append(choose,name,classification,geo,td(c.owner||'未分配'),contact,route,plan,action);$('rows').append(tr);
  }
  $('empty').hidden=visible.length>0;$('empty').textContent=generation?'没有符合条件的公司。':'正在加载客户…';
  pager.update(listTotal,page);$('page').textContent=`${page} / ${pages}`;$('prev').disabled=page<=1;$('next').disabled=page>=pages;syncCompanySelection();
@@ -219,9 +219,9 @@ const bounceLabels={bounce_invalid:'地址无效',bounce_policy:'策略拦截',b
 let mailPermissions=new Map(),mailPermissionsError='',mailPermissionContact=null;
 async function loadContactMailPermissions(companyId,detailVersion){
  try{
-  const rows=await cloudRequest('rpc/freight_crm_mail_permissions',{method:'POST',body:JSON.stringify({p_company_id:companyId})});
+  const [rows,states]=await Promise.all([cloudRequest('rpc/freight_crm_mail_permissions',{method:'POST',body:JSON.stringify({p_company_id:companyId})}),cloudRequest('rpc/freight_crm_mail_contact_states',{method:'POST',body:JSON.stringify({p_ids:[companyId]})})]);const stateById=new Map(states.map(row=>[row.contact_id,row.mail_state]));
   if(detailVersion!==detailGeneration||selected!==companyId)return;
-  mailPermissions=new Map(rows.map(row=>[row.contact_id,row]));
+  mailPermissions=new Map(rows.map(row=>[row.contact_id,{...row,mail_state:stateById.get(row.contact_id)}]));
   mailPermissionsError='';
  }catch(error){
   if(detailVersion!==detailGeneration||selected!==companyId)return;
@@ -232,11 +232,12 @@ async function loadContactMailPermissions(companyId,detailVersion){
 function appendContactMailPermission(card,contact){
  const info=mailPermissions.get(contact.id);
  if(info){
-  const why=info.stopped?(info.stop_reason||bounceLabels[info.bounce_kind]||'未允许发送'):mailContactReason(contact);
+  const state=info.mail_state||'待确认';
+  const why=info.stop_reason||bounceLabels[info.bounce_kind]||({待确认:'尚未确认业务联系许可',邮箱异常:'地址失效或格式、域名异常',停止联系:'明确停发或同地址权限冲突'})[state];
   if(why){
    const details=document.createElement('details'),summary=document.createElement('summary');
-   summary.textContent='停止联系';details.append(summary,paragraph(why));card.append(details);
-  }else card.append(paragraph('可联系'));
+   summary.textContent=state;summary.className='crm-mail-state-badge';summary.dataset.state=state;details.append(summary,paragraph(why));card.append(details);
+  }else card.append(paragraph(state));
   if(info.bounce_reason){
    const details=document.createElement('details'),summary=document.createElement('summary');
    summary.textContent='最近退信 · '+(bounceLabels[info.bounce_kind]||'待核实');
@@ -244,10 +245,10 @@ function appendContactMailPermission(card,contact){
   }
   if(contact.mail_dns_result==='invalid')card.append(paragraph('邮箱核实：格式或收信域名异常，请检查地址。'));
  }else card.append(paragraph(mailPermissionsError?'邮件联系状态读取失败，请重新打开客户档案。':'正在读取邮件联系状态…'));
- const edit=btn('修改邮件联系',()=>{
+ const edit=btn('修改邮件状态',()=>{
   mailPermissionContact={id:contact.id,companyId:selected,detailVersion:detailGeneration};
   $('mail-permission-address').textContent=contact.value;
-  $('mail-permission-value').value=info.stopped?'no':'yes';
+  $('mail-permission-value').value=info.mail_state==='可联系'?'yes':info.mail_state==='待确认'?'pending':'no';
   $('mail-stop-reason').value=info.stop_reason||'';
   $('mail-permission-error').textContent='';
   updateMailPermissionForm();
@@ -267,8 +268,12 @@ $('mail-permission-form').addEventListener('submit',async event=>{
  if(!contact||saveButton.disabled||contact.detailVersion!==detailGeneration||contact.companyId!==selected)return;
  saveButton.disabled=true;$('close-mail-permission').disabled=true;$('mail-permission-error').textContent='';
  try{
-  const allowed=$('mail-permission-value').value==='yes';
-  await cloudRequest('rpc/freight_crm_set_mail_permission',{method:'POST',body:JSON.stringify({p_contact_id:contact.id,p_allowed:allowed,p_reason:allowed?null:$('mail-stop-reason').value.trim()})});
+  const mode=$('mail-permission-value').value,allowed=mode==='yes';
+  if(mode==='pending'){
+   const address=$('mail-permission-address').textContent.trim().toLowerCase();
+   const result=await cloudRequest('rpc/freight_crm_bulk_mail_pending',{method:'POST',body:JSON.stringify({p_contacts:[{id:contact.id,email:address}],p_preview:false})});
+   if(result.skipped?.[address]&&result.skipped[address]!=='状态已一致')throw Error(result.skipped[address]);
+  }else await cloudRequest('rpc/freight_crm_set_mail_permission',{method:'POST',body:JSON.stringify({p_contact_id:contact.id,p_allowed:allowed,p_reason:allowed?null:$('mail-stop-reason').value.trim()})});
   $('mail-permission-editor').close();
   const refreshed=await all('freight_contacts?company_id=eq.'+encodeURIComponent(contact.companyId));
   if(contact.detailVersion!==detailGeneration||selected!==contact.companyId)return;
@@ -361,7 +366,7 @@ function syncCompanySelection(){
 $('company-select-page').onchange=e=>{if(!listCurrent)return;for(const c of pageCompanies)e.target.checked?selectedCompanies.add(c.id):selectedCompanies.delete(c.id);render();};$('select-filtered').onclick=selectMatching;$('clear-selection').onclick=()=>{selectRequest=null;selectedCompanies.clear();$('crm-completion-notice').textContent='';render();};function clearAllFilters(){priorityView='';companyDateScope='recent';for(const id of ['search','stage-filter','source-filter','directory-filter','group-filter','status','due','region-country-filter','region-filter','business-region-filter','role-filter','industry-filter','owner-filter','contact-filter','mail-permission-filter','mail-group-filter','mail-sent-filter','enrichment-filter','contact-added-filter','contact-added-date'])$(id).value='';$('contact-added-date-label').hidden=true;locationFilter.clear();page=1;}
 $('clear-filters').onclick=()=>{clearAllFilters();load();};
 const directDevelopment=installDirectDevelopment({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,isLowerPriority:lowerPriority,selected:selectedCompanies,refresh:load,render:refreshWorkspace,open:openDetail});
-installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace});
+installCrmMailBulkPermission({request:cloudRequest,userId:()=>currentUser()?.id,selected:()=>selectedCompanies,onSaved:refreshWorkspace,currentState:()=>$('mail-permission-filter').value});
 installCrmBulk({prepareSelection:selectedData,getCompanies:()=>companies,getContacts:()=>contacts,selected:selectedCompanies,applyCompanies:rows=>{const map=new Map(rows.map(r=>[r.id,r]));companies=companies.map(c=>map.get(c.id)||c);fillOwners();render();},applyFollowups:rows=>{followups.unshift(...rows);render();},render:refreshWorkspace});
 installMailVerification({buttonId:'bulk-email-verification',extraButtons:{'verify-company-mail':'detail'},prepare:async mode=>{
  const ids=mode==='detail'?[selected].filter(Boolean):selectedCompanies.size?[...selectedCompanies]:pageCompanies.map(c=>c.id);
