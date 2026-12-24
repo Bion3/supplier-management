@@ -3,7 +3,7 @@ import {chinaInput} from './mail-rules.js';
 import {addPagerAfter} from './pagination.js';
 import {login,logout,appRequest,cloudRequest,currentUser,syncAuthShell} from './cloud.js';
 const $=id=>document.getElementById(id);
-let rows=[],page=1,generation=0,sessionEpoch=0;
+let rows=[],page=1,generation=0,sessionEpoch=0,authFlow=null,authTimer=null,authGeneration=0;
 const pager=addPagerAfter($('inbox-rows').closest('.table-wrap'),'inbox',value=>{page=value;render();});
 const extraFilters=createListFilters('inbox-rows',[
  {id:'from',label:'收信日期从',type:'from',get:r=>chinaInput(r.received_at)},
@@ -12,7 +12,7 @@ const extraFilters=createListFilters('inbox-rows',[
  {id:'risk',label:'风险提示',type:'select',options:[['yes','有风险提示'],['no','无风险提示']],get:r=>r.risk?.is_risk?'yes':'no'}
 ],()=>{page=1;render();});
 function authUI(){syncAuthShell();}
-function clear(){extraFilters.clear();rows=[];page=1;$('inbox-search').value='';$('inbox-filter').value='normal';$('inbox-status').textContent='';$('notice').textContent='';$('inbox-detail').close();for(const id of ['inbox-detail-title','inbox-detail-from','inbox-detail-body','inbox-detail-attachments','inbox-detail-risk'])$(id).textContent='';render();}
+function clear(){cancelAuthorization();$('reauth-inbox').hidden=true;extraFilters.clear();rows=[];page=1;$('inbox-search').value='';$('inbox-filter').value='normal';$('inbox-status').textContent='';$('notice').textContent='';$('inbox-detail').close();for(const id of ['inbox-detail-title','inbox-detail-from','inbox-detail-body','inbox-detail-attachments','inbox-detail-risk'])$(id).textContent='';render();}
 async function load(){
  if(!currentUser())return;
  const g=++generation,epoch=sessionEpoch;$('notice').textContent='正在加载收件箱…';
@@ -21,7 +21,8 @@ async function load(){
   if(g!==generation||epoch!==sessionEpoch)return;
   if(data.status==='rejected')throw data.reason;
   rows=data.value;
-  $('inbox-status').textContent=state.status==='fulfilled'?(state.value.last_sync?'上次同步：'+new Date(state.value.last_sync).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'等待首次同步')+(state.value.error?' · '+state.value.error:'')+(state.value.error?' · 同步异常，请点击立即同步重试':Date.now()-new Date(state.value.last_sync).getTime()>30*60000?' · 同步已超过30分钟，请立即同步':' · 后台每15分钟同步'):'同步状态暂不可用：'+state.reason.message;
+  $('inbox-status').textContent=state.status==='fulfilled'?(state.value.last_sync?'上次同步：'+new Date(state.value.last_sync).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'等待首次同步')+(state.value.error?' · '+state.value.error:'')+(state.value.error?' · 授权异常时请重新授权':state.value.backfill_pending?' · 历史邮件补同步中':Date.now()-new Date(state.value.last_sync).getTime()>30*60000?' · 同步已超过30分钟，请立即同步':' · 后台每15分钟同步'):'同步状态暂不可用：'+state.reason.message;
+  $('reauth-inbox').hidden=state.status!=='fulfilled'||!state.value.can_reauthorize;
   render();$('notice').textContent='收件箱已刷新。';
  }catch(e){if(g!==generation||epoch!==sessionEpoch)return;if(!currentUser()){clear();authUI();}$('notice').textContent=e.message;}
 }
@@ -50,6 +51,38 @@ $('sync-inbox').addEventListener('click',async()=>{
  catch(e){if(epoch===sessionEpoch){if(!currentUser()){clear();authUI();}$('inbox-status').textContent=e.message;}}
  finally{b.disabled=false;}
 });
+function cancelAuthorization(){authGeneration++;clearTimeout(authTimer);authTimer=null;authFlow=null;$('reauth-panel').hidden=true;$('reauth-link').removeAttribute('href');$('reauth-status').textContent='';$('reauth-check').disabled=false;}
+function scheduleAuthorizationPoll(seconds){clearTimeout(authTimer);authTimer=setTimeout(()=>checkAuthorization(),Math.max(5,seconds||5)*1000);}
+async function checkAuthorization(){
+ if(!authFlow||$('reauth-check').disabled||!currentUser())return;
+ clearTimeout(authTimer);const g=authGeneration,epoch=sessionEpoch;
+ if(Date.now()>=authFlow.expires_at){cancelAuthorization();$('inbox-status').textContent='授权链接已过期，请重新授权。';return;}
+ $('reauth-check').disabled=true;$('reauth-status').textContent='正在确认飞书授权…';
+ try{
+  const result=await appRequest('/api/inbox-sync?action=reauth-poll',{method:'POST',body:JSON.stringify({ticket:authFlow.ticket})});
+  if(g!==authGeneration||epoch!==sessionEpoch)return;
+  if(result.pending){$('reauth-status').textContent='等待飞书授权确认。';scheduleAuthorizationPoll(result.interval);return;}
+  if(!result.authorized)throw Error('未确认授权完成，请重新授权。');
+  cancelAuthorization();await load();
+  if(epoch===sessionEpoch)$('inbox-status').textContent=result.queued?'授权成功，后台正在补同步历史邮件。':'授权已保存，请点击立即同步启动补同步。';
+ }catch(e){if(g===authGeneration&&epoch===sessionEpoch){cancelAuthorization();$('inbox-status').textContent=e.message;}}
+ finally{if(g===authGeneration)$('reauth-check').disabled=false;}
+}
+$('reauth-inbox').addEventListener('click',async()=>{
+ if(!currentUser()||$('reauth-inbox').disabled)return;
+ cancelAuthorization();const g=authGeneration,epoch=sessionEpoch;$('reauth-inbox').disabled=true;
+ try{
+  const result=await appRequest('/api/inbox-sync?action=reauth-start',{method:'POST'});
+  if(g!==authGeneration||epoch!==sessionEpoch)return;
+  const link=new URL(result.verification_url);if(link.protocol!=='https:'||link.hostname!=='accounts.feishu.cn')throw Error('授权网址异常');
+  authFlow=result;$('reauth-link').href=link.href;$('reauth-panel').hidden=false;
+  $('reauth-status').textContent='打开飞书授权页面，确认后系统将自动恢复。'+(result.user_code?' 授权码：'+result.user_code:'');
+  scheduleAuthorizationPoll(result.interval);
+ }catch(e){if(g===authGeneration&&epoch===sessionEpoch)$('inbox-status').textContent=e.message;}
+ finally{$('reauth-inbox').disabled=false;}
+});
+$('reauth-check').addEventListener('click',checkAuthorization);
+$('reauth-cancel').addEventListener('click',cancelAuthorization);
 $('inbox-filter').addEventListener('change',()=>{page=1;load();});
 $('inbox-search').addEventListener('input',()=>{page=1;render();});$('inbox-detail-close').addEventListener('click',()=>$('inbox-detail').close());
 render();authUI();if(currentUser())load();
