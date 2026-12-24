@@ -16,21 +16,21 @@ export function makeInboxService({fetcher=fetch,snapshot=process.env.FEISHU_CLI_
    if(!Number.isFinite(token.expiresAt)||Date.now()>=token.expiresAt-300000)await refreshToken();
    let authRetry=null,nextRequestAt=0,retryBudget=30000;
    const deadline=clock()+110000;
-   async function mail(path,retry=true,rateAttempt=0){
+   async function mail(path,retry=true,rateAttempt=0,body=null){
     const pacing=Math.max(0,nextRequestAt-clock());
     if(clock()+pacing>=deadline)throw Error('本轮收信超时，将由后台继续重试');
     if(pacing)await pause(pacing);
     nextRequestAt=clock()+350;
-    const r=await fetcher('https://open.feishu.cn/open-apis/mail/v1/user_mailboxes/me/'+path,{headers:{Authorization:'Bearer '+token.accessToken},signal:AbortSignal.timeout(Math.max(1,Math.min(20000,deadline-clock())))});
+    const r=await fetcher('https://open.feishu.cn/open-apis/mail/v1/user_mailboxes/me/'+path,{...(body?{method:'POST',body:JSON.stringify(body)}:{}),headers:{Authorization:'Bearer '+token.accessToken,...(body?{'Content-Type':'application/json'}:{})},signal:AbortSignal.timeout(Math.max(1,Math.min(20000,deadline-clock())))});
     const d=await r.json();
     if(!r.ok||d.code!==0){
      if(r.status===429||Number(d.code)===99991400){
       const after=Number(r.headers.get('retry-after'));
       const wait=Number.isFinite(after)&&after>0?Math.ceil(after*1000):1000*2**rateAttempt;
-      if(rateAttempt<3&&wait<=15000&&wait<=retryBudget&&clock()+wait+1000<deadline){retryBudget-=wait;await pause(wait);return mail(path,retry,rateAttempt+1);}
+      if(rateAttempt<3&&wait<=15000&&wait<=retryBudget&&clock()+wait+1000<deadline){retryBudget-=wait;await pause(wait);return mail(path,retry,rateAttempt+1,body);}
       throw Error('飞书收信接口限流（代码 99991400），后台将稍后重试');
      }
-     if([20005,20006,99991668,99991677].includes(Number(d.code))){if(!retry)throw new InboxAuthorizationError('飞书收信授权失效，需要重新授权');authRetry ||= refreshToken();await authRetry;return mail(path,false,rateAttempt);}
+     if([20005,20006,99991668,99991677].includes(Number(d.code))){if(!retry)throw new InboxAuthorizationError('飞书收信授权失效，需要重新授权');authRetry ||= refreshToken();await authRetry;return mail(path,false,rateAttempt,body);}
      throw Error('飞书收信请求失败（HTTP '+r.status+'，代码 '+(Number(d.code)||0)+'，接口 '+path.split('?')[0]+'）');
     }
     return d.data;
@@ -43,11 +43,27 @@ export function makeInboxService({fetcher=fetch,snapshot=process.env.FEISHU_CLI_
    async function saveRows(rows){
     for(let i=0;i<rows.length;i+=5)await rpc('upsert',lease,{messages:rows.slice(i,i+5)});
    }
-   const rows=[];
-   for(const id of ids){const d=await mail('messages/'+encodeURIComponent(id)+'?format=plain_text_full');rows.push(inboxRow(d.message));
-    if(rows.length===5){await saveRows(rows);count+=rows.length;rows.length=0;}
+   // Official Feishu batch_get returns up to 20 requested message details.
+   // Commit each five rows before moving to the next chunk. Do not advance the
+   // page cursor when a requested message is missing or a chunk fails.
+   for(let offset=0;offset<ids.length;offset+=20){
+    const chunk=ids.slice(offset,offset+20),byId=new Map();
+    try{
+     const data=await mail('messages/batch_get',true,0,{message_ids:chunk,format:'plain_text_full'});
+     if(Array.isArray(data.messages))for(const message of data.messages)if(chunk.includes(message?.message_id))byId.set(message.message_id,message);
+    }catch(error){
+     if(error instanceof InboxAuthorizationError||!/HTTP (400|403|404|405)，代码/.test(error.message))throw error;
+     // Existing tenants may not support batch_get. Fall back to supported
+     // single-item reads rather than skipping messages or retrying a rate limit.
+    }
+    const rows=[];
+    for(const id of chunk){
+     const detail=byId.get(id)|| (await mail('messages/'+encodeURIComponent(id)+'?format=plain_text_full')).message;
+     if(detail?.message_id!==id)throw Error('飞书返回邮件编号不匹配，保留游标重试');
+     rows.push(inboxRow(detail));if(rows.length===5){await saveRows(rows);count+=rows.length;rows.length=0;}
+    }
+    if(rows.length){await saveRows(rows);count+=rows.length;}
    }
-   if(rows.length)await saveRows(rows);count+=rows.length;
    let noticeError=null;
    if(!backfill){
     try{

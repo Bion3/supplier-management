@@ -38,3 +38,15 @@ test('backfill accelerates only incomplete traversal and refuses malformed/missi
   assert.deepEqual(queued.message,{backfill:true});
  }
 });
+test('batch details reduce requests, save five at a time, reject unexpected IDs and never skip missing originals',async()=>{
+ let finished,saved=[],batch=0,individual=0;const ids=Array.from({length:20},(_,i)=>'m'+i);
+ const fetcher=async(url,opts)=>{
+  if(url.includes('freight_inbox_worker')){const p=JSON.parse(opts.body);if(p.p_action==='claim')return Response.json({cycle:0});if(p.p_action==='upsert'){assert.ok(p.p_data.messages.length<=5);saved.push(...p.p_data.messages);}if(p.p_action==='finish')finished=p.p_data;return Response.json({});}
+  if(url.endsWith('profile'))return Response.json({code:0,data:{primary_email_address:'benjamin@eurasiago.com'}});
+  if(url.includes('messages?'))return Response.json({code:0,data:{items:ids,has_more:false}});
+  if(url.endsWith('batch_get')){batch++;assert.equal(opts.method,'POST');assert.deepEqual(JSON.parse(opts.body).message_ids,ids);return Response.json({code:0,data:{messages:[...ids.slice(1).map(message_id=>({message_id,internal_date:String(Date.now())})),{message_id:'wrong',internal_date:String(Date.now())}]}});}
+  individual++;return Response.json({code:0,data:{message:{message_id:'m0',internal_date:String(Date.now())}}});
+ };
+ await makeInboxService({snapshot:authSnapshot(),secret:'fixture',fetcher,pause:async()=>{}}).sync({backfill:true});
+ assert.equal(batch,1);assert.equal(individual,1);assert.equal(saved.length,20);assert.ok(!saved.some(x=>x.id==='wrong'));assert.equal(finished.cycle,1);
+});
