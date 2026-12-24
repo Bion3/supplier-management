@@ -30,3 +30,13 @@ export function appendSignature(body,signature){
  }
  return nodes===null?String(body)+'\n\n'+text:packRich([...nodes,{tag:'div',children:[{tag:'br'},text]}]);
 }
+
+// Promotional outreach defaults to the chosen signature's actual text, not
+// externally hosted graphics or inline images. The stored signature is unchanged.
+export function outreachSignature(signature){
+ const nodes=readRich(signature);
+ if(nodes===null)return signature;
+ const strip=list=>list.flatMap(n=>typeof n==='string'?[n]:n.tag==='img'?[]:[{...n,children:strip(n.children||[])}]);
+ const cleaned=strip(nodes);
+ try{return mailContent(packRich(cleaned)).text;}catch{return '';}
+}

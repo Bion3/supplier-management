@@ -44,3 +44,32 @@ test('legacy rich template keeps embedded holiday art and the unsubscribe copy',
  assert.doesNotMatch(mailContent(cleaned).text,/benjamin@/);
  assert.equal(withoutLegacyTemplateSignature(cleaned),cleaned);
 });
+
+test('reference outreach and general follow-up copy uses language-specific opt-out, real identity, and no rich images',async()=>{
+ const {referenceTemplates}=await import('../src/mail-templates.js');
+ for(const t of referenceTemplates){
+  assert.match(t.body,/Eurasiago/i);
+  assert.match(t.body,t.language==='zh'?/退订/:/unsubscribe/i);
+  assert.doesNotMatch(t.body,/https?:\/\/|EURASIAGO_RICH_V1|benjamin@|guaranteed/i);
+ }
+});
+test('outreach strips only automatically appended signature images without modifying saved identity',async()=>{
+ const {outreachSignature,defaultMailSignature,appendSignature}=await import('../src/mail-signature.js');
+ const {packRich,mailAssetIds}=await import('../src/mail-content.js');
+ const rich=packRich(['Office team',{tag:'img',asset:'a'.repeat(64),alt:'Graphic',width:320},'\nops@example.test']);
+ const body=outreachSignature(rich);
+ assert.equal(body,'Office team\nops@example.test');
+ assert.equal(mailAssetIds(rich).length,1);
+ assert.match(outreachSignature(defaultMailSignature),/Benjamin[\s\S]*benjamin@eurasiago\.com/);
+ assert.doesNotMatch(outreachSignature(defaultMailSignature),/\.png/);
+ assert.equal(outreachSignature('Plain identity'),'Plain identity');
+ assert.equal(outreachSignature(''),'');
+ assert.match(appendSignature('Body',body),/ops@example.test/);
+});
+test('supplier onboarding includes opt-out, operational RFQ templates remain shipment-specific',async()=>{
+ const {supplierReferenceTemplates}=await import('../src/supplier-mail-templates.js');
+ for(const t of supplierReferenceTemplates){
+  if(t.id.includes('onboard'))assert.match(t.body,t.language==='zh'?/退订/:/unsubscribe/i);
+  else assert.doesNotMatch(t.body,/退订|unsubscribe/i);
+ }
+});

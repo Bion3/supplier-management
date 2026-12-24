@@ -4,7 +4,7 @@ import {supplierPurposes,isSupplierPurpose,supplierIdValid,validateSupplierMail,
 import {readTaskHeaders} from './mail-task-model.js';
 import {loadCountryCatalog} from './country-loader.js';
 const countryCatalog=loadCountryCatalog();
-import {appendSignature,signaturePreference,signatureLogo} from './mail-signature.js';
+import {appendSignature,signaturePreference,signatureLogo,outreachSignature} from './mail-signature.js';
 import {templatePool,assignTemplates,templateLanguage,templateEditorPayload,withoutLegacyTemplateSignature} from './mail-templates.js';
 import {outreachPlan,handoffContacts,previewAdditions,newCustomerRecipients} from './mail-acquisition-model.js';
 import {loadBatchedMailDirectory,loadSelectedMailDirectory,loadNewCustomerDirectory,searchMailCompanies} from './mail-directory.js';
@@ -797,7 +797,7 @@ async function preparePreview(){
  }
  const map=names(),batch=currentPlan();
  if(!batch.rows.length)throw Error('请先选择可发送的收件邮箱。');
- const purpose=$('purpose').value,signature=outgoingSignature();
+ const purpose=$('purpose').value,chosenSignature=outgoingSignature(),signature=purpose==='开发客户'?outreachSignature(chosenSignature):chosenSignature;
  const random=$('template-mode').value==='random';
  const pool=templatePool(templates,purpose,$('template-language').value).filter(t=>selectedTemplates.has(t.id));
  if(random&&!pool.length)throw Error('请至少勾选一个随机发送模板。');
