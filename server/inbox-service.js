@@ -1,3 +1,4 @@
+import {collectNotices} from './inbox-notices.js';
 import {createDecipheriv,createCipheriv,randomBytes,randomUUID} from 'node:crypto';
 const db='https://hcorkkudgicarsmexnqf.supabase.co/rest/v1/rpc/freight_inbox_worker',apikey='sb_publishable_nB2eShVqNNkND-zOSHYSnQ_Pf2xtBgp';
 export function decrypt(value,key){const b=Buffer.from(value,'base64');const d=createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(-16));return Buffer.concat([d.update(b.subarray(12,-16)),d.final()]).toString();}
@@ -41,7 +42,21 @@ export function makeInboxService({fetcher=fetch,snapshot=process.env.FEISHU_CLI_
    const ids=[...new Set([...(head.items||[]),...(list.items||[])].map(id=>typeof id==='string'?id:id.message_id))];
    const rows=[];
    for(const id of ids){const d=await mail('messages/'+encodeURIComponent(id)+'?format=plain_text_full');rows.push(inboxRow(d.message));}
-   if(rows.length)await rpc('upsert',lease,{messages:rows});count=rows.length;await rpc('finish',lease,{page_token:list.has_more?list.page_token:null,cycle:list.has_more?state.cycle:state.cycle+1});await next(backfill&&!!list.has_more,backfill&&!!list.has_more);return {synced:count,has_more:!!list.has_more};
+   if(rows.length)await rpc('upsert',lease,{messages:rows});count=rows.length;
+   let noticeError=null;
+   if(!backfill){
+    try{
+     const result=await collectNotices({mail,seen:new Set(ids),remaining:()=>deadline-clock(),
+      save:messages=>rpc('upsert',lease,{messages:messages.map(inboxRow)})});
+     console.info('inbox_notice_scan',result);
+     count+=result.notices;
+    }catch(error){
+     if(error instanceof InboxAuthorizationError)throw error;
+     console.warn('inbox_notice_scan_incomplete');
+     noticeError='退信补查未完成，收件箱已保存，后台将重试';
+    }
+   }
+   await rpc('finish',lease,{...(noticeError?{error:noticeError}:{}),page_token:list.has_more?list.page_token:null,cycle:list.has_more?state.cycle:state.cycle+1});await next(backfill&&!!list.has_more,backfill&&!!list.has_more);return {...(noticeError?{error:noticeError}:{}),synced:count,has_more:!!list.has_more};
   }catch(e){await rpc('finish',lease,{error:e.message}).catch(()=>{});if(!(e instanceof InboxAuthorizationError))await next(backfill).catch(()=>{});throw e;}
  }
  return {sync,status:()=>rpc('status',null)};
