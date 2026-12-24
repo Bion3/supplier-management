@@ -10,7 +10,13 @@
 </main>
 <dialog id="marketing-import" aria-labelledby="marketing-import-title">
  <div class="dialog-heading"><h2 id="marketing-import-title">导入本周自动营销清单</h2><button type="button" class="secondary" id="marketing-import-close">关闭</button></div>
- <p>按国家匹配欧洲或中亚，每家最多导入一个邮箱。导入后为待确认状态，不会立即发信。</p>
+ <p class="marketing-import-hint">按客户所在地分组 · 每家最多一个邮箱 · 导入后待确认，不立即发送</p>
+ <section id="marketing-import-scope" class="marketing-import-scope" aria-label="营销地区筛选" hidden>
+  <label>推广区域<select id="marketing-import-lane"><option value="">全部已选区域</option><option value="欧洲">欧洲</option><option value="中亚">中亚</option></select></label>
+  <label>国家 / 地区<select id="marketing-import-country"><option value="">全部国家 / 地区</option></select></label>
+  <div id="marketing-import-breakdown" class="marketing-import-breakdown" role="status"></div>
+ </section>
+ <p class="marketing-import-hint">当前支持欧洲 13 国、中亚 5 国；其他国家及区域不自动导入，需另行审核。业务区域标签不代替所在地或营销许可。</p>
  <strong id="marketing-import-status" role="status"></strong>
  <ol id="marketing-import-rows"></ol>
  <form id="marketing-import-form" hidden>

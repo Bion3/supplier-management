@@ -28,3 +28,13 @@ test('persistent throttling stops after bounded retries, retains the cursor, and
  await assert.rejects(makeInboxService({snapshot:authSnapshot(),secret:'fixture',fetcher,clock:()=>time,pause:async ms=>{time+=ms;},enqueue:async()=>queued++}).sync(),/限流/);
  assert.equal(attempts,4);assert.equal(queued,1);assert.ok(finished.error.includes('99991400'));assert.ok(!('page_token' in finished));
 });
+test('authorization refresh failure stops self-enqueue while retaining error and cursor',async()=>{let queued=0,finished;const fetcher=async(url,opts)=>{if(url.includes('freight_inbox_worker')){const p=JSON.parse(opts.body);if(p.p_action==='claim')return Response.json({cycle:2,page_token:'keep'});if(p.p_action==='finish')finished=p.p_data;return Response.json({});}if(url.includes('/oauth/v3/token'))return Response.json({error:'invalid_grant'},{status:400});return Response.json({code:99991677},{status:401});};await assert.rejects(makeInboxService({snapshot:authSnapshot(),secret:'fixture',fetcher,enqueue:async()=>queued++}).sync(),/重新授权/);assert.equal(queued,0);assert.ok(finished.error.includes('授权'));assert.ok(!('page_token' in finished));});
+test('backfill accelerates only incomplete traversal and refuses malformed/missing cursor',async()=>{
+ for(const invalid of [false,true]){
+  let finished,queued;const fetcher=async(url,opts)=>{if(url.includes('freight_inbox_worker')){const p=JSON.parse(opts.body);if(p.p_action==='claim')return Response.json({cycle:1});if(p.p_action==='finish')finished=p.p_data;return Response.json({});}return Response.json({code:0,data:url.endsWith('profile')?{primary_email_address:'benjamin@eurasiago.com'}:{items:[],has_more:true,...(!invalid?{page_token:'next'}:{})}});};
+  const service=makeInboxService({snapshot:authSnapshot(),secret:'fixture',fetcher,enqueue:async(_topic,message,options)=>{queued={message,options};}});
+  if(invalid){await assert.rejects(service.sync({backfill:true}),/分页不完整/);assert.ok(!('cycle' in finished));assert.equal(queued.options.delaySeconds,900);}
+  else{await service.sync({backfill:true});assert.equal(finished.cycle,1);assert.equal(queued.options.delaySeconds,60);}
+  assert.deepEqual(queued.message,{backfill:true});
+ }
+});

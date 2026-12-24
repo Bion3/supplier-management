@@ -101,3 +101,12 @@ body.crm-page>main,html.workspace-embedded body.crm-page>main{padding-top:12px;p
 #marketing-import-rows span{display:block;color:#087367;font-size:13px;margin-top:4px}
 #marketing-import-rows .skipped span{color:#795120}
 #marketing-import-confirm{margin-top:12px}
+#marketing-import .marketing-import-hint{font-size:12px;margin:8px 0;color:#536b70}
+#marketing-import .marketing-import-scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;background:#f4f8f8;border:1px solid #dbe7e7;border-radius:8px;margin:8px 0}
+#marketing-import .marketing-import-scope[hidden]{display:none}
+#marketing-import .marketing-import-scope label{min-width:0}
+#marketing-import .marketing-import-breakdown{grid-column:1/-1;color:#31565b;font-size:13px}
+#marketing-import-rows{margin:8px 0;max-height:38vh}
+#marketing-import-rows li{padding:6px}
+#marketing-import-rows span{margin-top:2px}
+@media(max-width:480px){#marketing-import .marketing-import-scope{grid-template-columns:1fr}}
