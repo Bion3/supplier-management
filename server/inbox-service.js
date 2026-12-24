@@ -40,14 +40,19 @@ export function makeInboxService({fetcher=fetch,snapshot=process.env.FEISHU_CLI_
    if(typeof list.has_more!=='boolean'||!Array.isArray(list.items)||(list.has_more&&(!list.page_token||list.page_token===state.page_token)))throw Error('飞书收信分页不完整，将保留原游标重试');
    const head=state.page_token?await mail('messages?page_size=20&folder_id=INBOX'):list;
    const ids=[...new Set([...(head.items||[]),...(list.items||[])].map(id=>typeof id==='string'?id:id.message_id))];
+   async function saveRows(rows){
+    for(let i=0;i<rows.length;i+=5)await rpc('upsert',lease,{messages:rows.slice(i,i+5)});
+   }
    const rows=[];
-   for(const id of ids){const d=await mail('messages/'+encodeURIComponent(id)+'?format=plain_text_full');rows.push(inboxRow(d.message));}
-   if(rows.length)await rpc('upsert',lease,{messages:rows});count=rows.length;
+   for(const id of ids){const d=await mail('messages/'+encodeURIComponent(id)+'?format=plain_text_full');rows.push(inboxRow(d.message));
+    if(rows.length===5){await saveRows(rows);count+=rows.length;rows.length=0;}
+   }
+   if(rows.length)await saveRows(rows);count+=rows.length;
    let noticeError=null;
    if(!backfill){
     try{
      const result=await collectNotices({mail,seen:new Set(ids),remaining:()=>deadline-clock(),
-      save:messages=>rpc('upsert',lease,{messages:messages.map(inboxRow)})});
+      save:messages=>saveRows(messages.map(inboxRow))});
      console.info('inbox_notice_scan',result);
      count+=result.notices;
     }catch(error){

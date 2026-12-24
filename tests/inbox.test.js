@@ -10,7 +10,7 @@ test('20 details are paced and HTTP400 rate limiting retries the same email with
  let time=Date.now(),attempts=0,saved=[],finished,queued=0;const calls=[],waits=[];
  const ids=Array.from({length:20},(_,i)=>'email-'+i);
  const fetcher=async(url,opts)=>{
-  if(url.includes('freight_inbox_worker')){const p=JSON.parse(opts.body);if(p.p_action==='claim')return Response.json({cycle:0});if(p.p_action==='upsert')saved=p.p_data.messages;if(p.p_action==='finish')finished=p.p_data;return Response.json({});}
+  if(url.includes('freight_inbox_worker')){const p=JSON.parse(opts.body);if(p.p_action==='claim')return Response.json({cycle:0});if(p.p_action==='upsert'){assert.ok(p.p_data.messages.length<=5);saved.push(...p.p_data.messages);}if(p.p_action==='finish')finished=p.p_data;return Response.json({});}
   calls.push({url,time});
   if(url.endsWith('profile'))return Response.json({code:0,data:{primary_email_address:'benjamin@eurasiago.com'}});
   if(url.includes('messages?'))return Response.json({code:0,data:{items:ids,has_more:true,page_token:'next-page'}});

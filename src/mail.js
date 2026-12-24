@@ -353,7 +353,29 @@ async function loadSupplierMail(){
   showSupplierPlan(supplierPlan);recipientLoadState='ready';setPreviewReady(true);
  }catch(error){if(e===epoch){recipientLoadState='error';$('compose-supplier').textContent=error.message;setPreviewReady(false);}}
 }
+async function checkOutreachHold(release=null){
+ const session=epoch;
+ const banner=$('outreach-warning'),button=$('release-outreach'),message=$('outreach-warning-text');
+ button.disabled=true;
+ try{
+  const hold=await cloudRequest('rpc/freight_outreach_hold',{method:'POST',body:JSON.stringify({p_release:release})});
+  if(session!==epoch)return;
+  banner.hidden=!hold.id;
+  if(!hold.id)return;
+  message.textContent='开发信已暂停 · '+hold.reason;
+  button.hidden=false;
+  button.onclick=()=>{
+   if(confirm('已核实发信 IP、退信和邮箱同步状态，确认解除全团队开发信保护？待发草稿仍需手动安排。'))void checkOutreachHold(hold.id);
+  };
+ }catch(error){
+  if(session!==epoch)return;
+  banner.hidden=false;
+  button.hidden=!release;
+  message.textContent='无法确认开发信保护状态 · '+error.message;
+ }finally{button.disabled=false;}
+}
 function startMail(){
+ if(!supplierMode&&!inlineMode)void checkOutreachHold();
  if(supplierMode)return loadSupplierMail();
  if(inlineMode)return loadInlineMail();
  if(mailView==='drafts'){fullMode=false;recipientLoadState='ready';clearRecipientFilters('selected');render();void refreshVisibleHistory();return;}
@@ -807,7 +829,7 @@ async function guarded(id,fn,error='notice'){const b=$(id),previewOperation=['se
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();await guarded('login-button',async()=>{await login($('login-email').value,$('login-password').value);$('login-password').value='';authUI();await startMail();},'login-error');});
 $('login-form').querySelector('button').id='login-button';
 $('logout').addEventListener('click',async()=>{++epoch;loadController?.abort();historyController?.abort();historyController=null;lastHistoryScope='';historyReady=false;stopProgressPolling();try{await logout();}catch{}earlyCompose=false;quickMetadata=null;fullMode=false;newCustomerResult.textContent='';companies=[];contacts=[];messages=[];mailSafety=[];templates=[];configured=false;recipientLoadState='loading';selectedTemplates.clear();clearLocalImageCache();resetComposeSearch(true);$('template-pool').replaceChildren();$('template').replaceChildren();selected.clear();previewRows=[];savedDrafts=[];$('preview-dialog').close();$('mail-settings').close();$('draft-edit-dialog').close();$('template-tools').close();$('signature-tools').close();templateEditor.clear();editor.clear();signatureEditor.clear();loadedSignatureKey=null;paintedSignature=null;$('compose-signature-content').replaceChildren();$('compose-signature-content').hidden=true;$('compose-signature-state').textContent='';$('signature-enabled').checked=false;$('template-name').value='';$('subject').value='';setMailView('recipients');authUI();render();});
-$('refresh').addEventListener('click',()=>{if(mailView==='marketing')$('marketing-preview').click();else if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
+$('refresh').addEventListener('click',()=>{if(!supplierMode&&!inlineMode)void checkOutreachHold();if(mailView==='marketing')$('marketing-preview').click();else if(mailView==='drafts')void refreshVisibleHistory();else if(inlineMode||fullMode)load();else $('import-new-customers').click();});
 $('browse-directory').addEventListener('click',()=>{clearRecipientFilters();load();});$('purpose').addEventListener('change',renderTemplates);$('template').addEventListener('change',useTemplate);
 for(const id of ['search','crm-mail-search','stage','source','region','role','group','view-mode','one-per-company','recent-days']){
  const typing=['search','region','crm-mail-search'].includes(id);
