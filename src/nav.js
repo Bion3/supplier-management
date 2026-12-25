@@ -26,11 +26,11 @@ const pages=[
 const path=location.pathname==='/index.html'?'/':location.pathname;
 const pricePages={'/overseas-delivery.html':['境外配送','境外配送成本'],'/trucking.html':['国内运输','国内拖车费'],'/container-rental.html':['集装箱与箱务','集装箱租箱价格'],'/pickup-rates.html':['国内运输','本地提货费'],'/rates.html':['国内运输','国内干线费'],'/rail-rates.html':['国际运输','铁路拼箱运费'],'/fcl-rail.html':['国际运输','整箱铁路运费']};
 const customerView=new URLSearchParams(location.search).get('view');
-const currentPath=path==='/crm.html'&&['key','peers'].includes(customerView)?`/crm.html?view=${customerView}`:path;
+const currentPath=path==='/crm.html'&&['key','peers','government'].includes(customerView)?`/crm.html?view=${customerView}`:path;
 const activePath=pricePages[path]?'/pricing.html':path==='/crm.html'?'/crm.html':currentPath;
 const header=document.querySelector('body>header');
 if(header&&!embedded){
- const active=pricePages[path]?.[1]||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||(path==='/crm.html'&&customerView==='key'?'重点客户':path==='/crm.html'&&customerView==='peers'?'同行客户':document.title);
+ const active=pricePages[path]?.[1]||pages.flatMap(x=>x.items).find(([href])=>href===currentPath)?.[1]||(path==='/crm.html'&&customerView==='key'?'重点客户':path==='/crm.html'&&customerView==='peers'?'同行客户':path==='/crm.html'&&customerView==='government'?'政企档案':document.title);
  let saved={};try{saved=JSON.parse(localStorage.getItem('eurasiago-nav-groups')||'{}')||{};if(typeof saved!=='object'||Array.isArray(saved))saved={};}catch{}
  const link=(href,label)=>`<a href="${href}" ${(href===currentPath||path==='/crm.html'&&href==='/crm.html')?'aria-current="page"':''}>${label}</a>`;
  const items=section=>section.items.map(([href,label])=>{
