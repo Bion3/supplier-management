@@ -2,6 +2,7 @@ export const crmFilterFields={query:'search',business_region:'business-region-fi
 export function crmViewFilters(view, filters = {}) {
  if (view === 'key') return {focus:'key'};
  if (view === 'peers') return {...filters,role:'同行'};
+ if (view === 'government') return {...filters,role:'政企'};
  return filters;
 }
 export function mergeRows(previous,next){const rows=new Map(previous.map(r=>[r.id,r]));for(const row of next)rows.set(row.id,{...rows.get(row.id),...row});return [...rows.values()];}
@@ -13,7 +14,7 @@ export function compactCrmFilters(filters={}){return Object.fromEntries(Object.e
 
 // Follow-up and contact activity dates are independent of company creation.
 export function crmRecentScope(view,mode,filters={}){
- return view==='all'&&mode==='recent'&&!filters.query&&!filters.business_region&&!filters.mail_state&&!filters.mail_sent&&!filters.due&&!filters.contact_added_from&&!filters.contact_added_to;
+ return view==='all'&&mode==='recent'&&filters.role!=='政企'&&!filters.query&&!filters.business_region&&!filters.mail_state&&!filters.mail_sent&&!filters.due&&!filters.contact_added_from&&!filters.contact_added_to;
 }
 
 // Never treat hidden history, unknown outcomes, or draft creation as a sent timestamp.

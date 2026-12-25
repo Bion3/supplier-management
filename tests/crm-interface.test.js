@@ -309,3 +309,30 @@ test('data audit page is protected, paginated, and exposes only a bounded read R
  assert.match(read('scripts/build.mjs'),/'data-audit.html'/);
  assert.match(read('src/nav.js'),/\['\/data-audit.html','数据变更日志'\]/);
 });
+
+test('government archives have their own direct server-side scope and role options',async()=>{
+ const {crmViewFilters,crmRecentScope}=await import('../src/crm-page-model.js');
+ const {companyPatch}=await import('../src/crm-bulk.js');
+ const filters={role:'同行',region:'德国'};
+ assert.deepEqual(crmViewFilters('government',filters),{role:'政企',region:'德国'});
+ assert.deepEqual(crmViewFilters('all',filters),filters);
+ assert(!crmRecentScope('government','recent',{}));
+ assert(!crmRecentScope('all','recent',{role:'政企'}));
+ assert.match(read('crm.html'),/href="\/crm\.html\?view=government" data-customer-view="government">政企档案/);
+ assert.match(read('crm.html'),/<select id="role-filter">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option>政企<\/option>/);
+ assert.match(read('crm.html'),/<select name="role">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option>政企<\/option>/);
+ assert.equal(companyPatch({role:'政企'}).development_stage,'暂不开发');
+ assert.equal(companyPatch({role:'同行'}).development_stage,undefined);
+ assert.equal(companyPatch({role:'政企',development_stage:'开发中'}).development_stage,'开发中');
+});
+test('draft government SQL keeps existing marketing checks and strictly scopes new default',()=>{
+ const original=read('supabase/migrations/20261224120000_manual_marketing_guard.sql').split('create or replace function mail_private.marketing_check')[1].split('$$;')[0];
+ const draft=read('docs/government-role-migration-preview.sql');
+ const fn=draft.split('create or replace function mail_private.marketing_check')[1].split('$$;')[0];
+ const branch=" when exists(select from public.freight_companies c where c.id=x.company_id and c.role='政企')\n then '政企档案，不纳入自动营销'\n";
+ assert.equal(fn.replace(branch,''),original);
+ assert.match(fn,/select case\s+when exists[^\n]*role='政企'/);
+ assert.match(draft,/new\.channel='邮箱' and exists[\s\S]*?c\.id=new\.company_id and c\.role='政企'/);
+ assert.match(draft,/new\.email_allowed:=false/);
+ assert.match(draft,/before insert on public\.freight_contacts/);
+});
